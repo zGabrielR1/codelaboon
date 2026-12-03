@@ -29,15 +29,15 @@ class TaskCreateScreen(ModalScreen):
             with VerticalScroll(id='create-fields'):
                 yield Label('Objective');yield TextArea(id='create-objective')
                 yield Label('Project directory');yield Input(str(Path.cwd()),id='create-project')
-                yield Label('Scope / files and actions allowed');yield Input(placeholder='Describe the boundaries for this task',id='create-scope')
+                yield Label('Scope / files and actions allowed (optional)');yield Input(placeholder='Describe the boundaries for this task',id='create-scope')
                 yield Label('Installed engine')
                 yield Select(installed,allow_blank=not installed,id='create-engine',**({'value':installed[0][1]} if installed else {}))
                 if not installed:
                     yield Label('No task engine installed. Run one of:\n'+'\n'.join(row['prepare_command'] for row in self.engines),markup=False)
                 yield Label('Worker model');yield Input('free',id='create-model')
-                yield Label('Verification commands / JSON argument arrays, no shell expansion')
+                yield Label('Verification commands / optional JSON argument arrays')
                 yield TextArea(placeholder='[["python", "-m", "unittest", "discover", "-s", "tests"]]',id='create-checks')
-                yield Label('Verified cycles (0 = continuous until paused)');yield Input('1',id='create-cycles',type='integer')
+                yield Label('Successful cycles (0 = continuous until paused)');yield Input('1',id='create-cycles',type='integer')
                 yield Label('Coding profile; default tool permissions; no elevation. Models and prompts can be edited in Settings.',markup=False)
             yield Label('',id='create-error',markup=False)
             with Horizontal(id='create-buttons'):
@@ -53,7 +53,7 @@ class TaskCreateScreen(ModalScreen):
             body={key:self.query_one('#create-'+key,Input).value for key in ('project','scope','model')}
             body.update(objective=self.query_one('#create-objective',TextArea).text,
                 engine=self.query_one('#create-engine',Select).value,
-                checks=json.loads(self.query_one('#create-checks',TextArea).text),
+                checks=json.loads(self.query_one('#create-checks',TextArea).text.strip() or '[]'),
                 cycles=int(self.query_one('#create-cycles',Input).value),profile='coding')
             button.disabled=True
             self.submitting=True

@@ -1,3 +1,9 @@
+## 1.0.0rc59
+
+- Make scope, file allowlists and verification commands optional for standard coding swarms. Add read-only, objective-related and entire-project scope presets, optional reviewer timing and configured model suggestions.
+- Count successful runs without independent checks while recording verification as skipped. Keep explicit scope and checks for security and elevated tasks.
+- Enforce the cycle timeout even when no verification time is reserved. Record missing, empty or unreadable separate-planner output as an attempt failure without dispatching workers.
+
 ## 1.0.0rc58
 
 - Keep the task queue running when a supervision interruption record is missing or damaged. Show the failure in task history and conversation.

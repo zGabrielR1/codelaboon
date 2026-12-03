@@ -88,8 +88,6 @@ def enqueue(task, workers=4, timeout=1800, checks=(), model='free', controller='
                                   controller=controller, interval=interval, cycles=cycles,engine=engine))
     if foreground_desktop:
         options = validate_swarm({**options, 'foreground_desktop': True})
-    if not checks:
-        raise ValueError('Continuous swarms require at least one independent --check command')
     from codelaboon.paths import config_dir
     target = Path(config) if config else config_dir()/'work.json'
     if not target.exists():
@@ -101,7 +99,9 @@ def enqueue(task, workers=4, timeout=1800, checks=(), model='free', controller='
         if 'continuous-swarm' not in features:
             raise ValueError('The running worker predates continuous swarms. Use work stop, wait until stopped, '
                              'then work start after upgrading; no task was queued.')
-    task_id = work.add(project or Path.cwd(), task, checks, target, swarm=options,permissions=permissions,profile=profile,supervise=supervise,scope=scope,review_interval=review_interval,allowed_paths=allowed_paths,elevation=elevation,execution_settings=execution_settings)
+        if not checks and 'optional-swarm-checks' not in features:
+            raise ValueError('Restart the background worker before queueing a swarm without checks')
+    task_id = work.add(project or Path.cwd(), task, list(checks), target, swarm=options,permissions=permissions,profile=profile,supervise=supervise,scope=scope,review_interval=review_interval,allowed_paths=allowed_paths,elevation=elevation,execution_settings=execution_settings)
     if start_worker:work.start(target)
     print('Continuous swarm: ' + task_id + ' | controller: ' + controller)
     print('Use swarm --status, --pause ID, --resume ID or --stop ID. work enable persists across reboots.')

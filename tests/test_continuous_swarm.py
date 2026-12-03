@@ -187,12 +187,9 @@ class ContinuousSwarmTests(unittest.TestCase):
             config, _, runtime = self.configure(Path(directory))
             self.assertFalse(pending_work(json.loads(config.read_text()), runtime))
 
-    def test_enqueue_requires_checks_and_valid_limits_before_writing_queue(self):
+    def test_enqueue_validates_limits_before_writing_queue(self):
         with tempfile.TemporaryDirectory() as directory:
             config = Path(directory)/'work.json'
-            with self.assertRaises(ValueError):
-                swarm.enqueue('task', config=config)
-            self.assertFalse(config.exists())
             with self.assertRaises(ValueError):
                 swarm.enqueue('task', checks=[['check']], interval=0, config=config)
             self.assertFalse(config.exists())

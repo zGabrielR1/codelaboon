@@ -42,7 +42,8 @@ def validate_inbox_task(task):
             raise ValueError(f'Invalid task {field}')
         value.encode('utf-8')
     checks = task.get('verify_argv')
-    if not isinstance(checks, list) or not checks or not all(
+    if not isinstance(checks, list) or (not checks and ('swarm' not in task or task.get('regression') or
+            task.get('elevation','none')!='none' or task.get('profile')=='security')) or not all(
             isinstance(check, list) and check and all(isinstance(part, str) for part in check)
             for check in checks):
         raise ValueError('verify_argv must contain nonempty lists of string arguments')

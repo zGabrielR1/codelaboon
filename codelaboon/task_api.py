@@ -200,11 +200,11 @@ def control(identity,action):
 
 def enqueue(body):
     if not isinstance(body,dict):raise ValueError('Invalid task request')
-    def text(key,limit):
+    def text(key,limit,required=True):
         value=body.get(key,'')
-        if not isinstance(value,str) or not value.strip() or len(value)>limit:raise ValueError('Provide a valid '+key)
+        if not isinstance(value,str) or (required and not value.strip()) or len(value)>limit:raise ValueError('Provide a valid '+key)
         return value.strip()
-    objective=text('objective',12000);project=text('project',4096);scope=text('scope',4096);model=text('model',512)
+    objective=text('objective',12000);project=text('project',4096);scope=text('scope',4096,required=False);model=text('model',512)
     if not Path(project).expanduser().is_dir():raise ValueError('Select an existing project directory')
     from codelaboon.engine_tasks import catalog
     engine=body.get('engine','jcode')
@@ -215,8 +215,8 @@ def enqueue(body):
         raise ValueError('Invalid task policy')
     if type(body.get('supervise',False)) is not bool:raise ValueError('Invalid supervision selection')
     if permissions=='full' and body.get('confirm_full') is not True:raise ValueError('Explicitly acknowledge full native tool permissions')
-    checks=body.get('checks')
-    if not isinstance(checks,list) or not checks or len(checks)>20 or any(not isinstance(argv,list) or not argv or len(argv)>100 or any(not isinstance(part,str) or not part or len(part)>4096 for part in argv) for argv in checks):
+    checks=body.get('checks',[])
+    if not isinstance(checks,list) or len(checks)>20 or any(not isinstance(argv,list) or not argv or len(argv)>100 or any(not isinstance(part,str) or not part or len(part)>4096 for part in argv) for argv in checks):
         raise ValueError('Verification must contain nonempty argument arrays, not shell strings')
     foreground=body.get('foreground_desktop',False)
     if type(foreground) is not bool:raise ValueError('Invalid desktop selection')
@@ -228,7 +228,7 @@ def enqueue(body):
     from codelaboon.swarm import enqueue as add
     identity=add(objective,checks=checks,model=model,controller='worker',project=Path(project).expanduser(),
         permissions=permissions,profile=body.get('profile','security'),scope=scope,
-        supervise=body.get('supervise',False),allowed_paths=allowed,
+        supervise=body.get('supervise',False),allowed_paths=allowed,review_interval=body.get('review_interval',15),
         elevation=body.get('elevation','none'),engine=engine,start_worker=False,execution_settings=body.get('execution_settings'),foreground_desktop=foreground,**options)
     from codelaboon.work import start
     try:start()

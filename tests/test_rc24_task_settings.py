@@ -66,7 +66,7 @@ class Settings(unittest.TestCase):
 
 
 class CheckpointExecution(unittest.TestCase):
-    def exercise(self,fail_plan):
+    def exercise(self,fail_plan,missing_plan=False):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);config=root/'work.json';work.initialize(config)
             identity=work.add(root,'Only the fixture files',[[sys.executable,'-c','from pathlib import Path;Path("checked").write_text("verified")']],config,swarm={'controller':'worker','model':'free','engine':'jcode','workers':1,'cycles':1,'interval':1,'timeout':30})
@@ -78,7 +78,7 @@ class CheckpointExecution(unittest.TestCase):
                 calls.append(argv)
                 if any(part.endswith('task_orchestrator.py') for part in argv):
                     output.write_text('fixture planning')
-                    if not fail_plan:Path(argv[-1]).write_text('Fixture plan: add regression evidence')
+                    if not (fail_plan or missing_plan):Path(argv[-1]).write_text('Fixture plan: add regression evidence')
                     return 1 if fail_plan else 0
                 return original_execute(argv,cwd,output,timeout,**options)
             def harness(task):
@@ -87,11 +87,13 @@ class CheckpointExecution(unittest.TestCase):
             with patch.object(watch,'execute',side_effect=execute),patch.object(watch,'swarm_harness',side_effect=harness):watch.run(config,once=True)
             result=json.loads(next(runtime.glob('*/result.json')).read_text())
             self.assertEqual(result['execution_settings']['revision'],revision)
-            self.assertEqual((root/'checked').exists(),not fail_plan)
-            self.assertEqual(result['status'],'failed' if fail_plan else 'succeeded')
-            self.assertEqual(len(calls),1 if fail_plan else 3)
+            failed=fail_plan or missing_plan
+            self.assertEqual((root/'checked').exists(),not failed)
+            self.assertEqual(result['status'],'failed' if failed else 'succeeded')
+            self.assertEqual(len(calls),1 if failed else 3)
     def test_plan_worker_and_independent_checks_share_checkpoint_settings(self):self.exercise(False)
     def test_planner_failure_never_dispatches_workers_or_accepts_cycle(self):self.exercise(True)
+    def test_missing_plan_after_successful_exit_never_dispatches_workers(self):self.exercise(False,missing_plan=True)
 
 
 class ProjectChanges(unittest.TestCase):

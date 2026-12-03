@@ -69,6 +69,16 @@ class TaskGui(unittest.TestCase):
         row=self.client.get(self.url+'/api/tasks',headers=self.headers).json()['tasks'][0]
         self.assertEqual(row['state'],'paused');self.assertEqual(row['engine'],'jcode')
         self.assertEqual(self.post('/api/tasks/control',{'task':identity,'action':'resume'}).status_code,202)
+    def test_coding_task_accepts_omitted_scope_checks_and_allowlist(self):
+        body = {**self.body(), 'profile': 'coding'}
+        for field in ('scope', 'checks'):
+            del body[field]
+        response = self.post('/api/tasks', body)
+        self.assertEqual(response.status_code, 202, response.text)
+        row = self.client.get(self.url+'/api/tasks', headers=self.headers).json()['tasks'][0]
+        self.assertEqual(row['scope'], '')
+        self.assertEqual(row['verification'], [])
+
     def test_explicit_full_and_elevated_queue_never_runs_a_privilege_case(self):
         body={**self.body(),'permissions':'full','elevation':'administrator'}
         self.assertEqual(self.post('/api/tasks',body).status_code,400)

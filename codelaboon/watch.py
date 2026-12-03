@@ -345,7 +345,9 @@ def supervise(config, base, root, once):
             else:
                 if plan_text is not None:
                     content += '\nCloud-authored plan:\n' + plan_text
-                content += '\nImplement the plan and run these checks:\n' + json.dumps(task['verify_argv'])
+                content += '\nImplement the plan.'
+                if task['verify_argv']:
+                    content += '\nRun these checks:\n' + json.dumps(task['verify_argv'])
             previous = state['last_attempts'].get(task['id'])
             if previous:
                 content += '\nPrevious attempt logs (inspect if needed): ' + previous
@@ -421,9 +423,9 @@ def supervise(config, base, root, once):
             from codelaboon.task_diagnostics import reserve_seconds
             cycle_budget=float(task['swarm']['timeout']) if task.get('swarm') else budget
             reserved=reserve_seconds(task,stage,cycle_budget)
-            budget=min(budget,cycle_budget-reserved) if reserved else budget
+            budget=min(budget,cycle_budget-reserved)
             record['verification_reserved_seconds']=reserved
-            if stage!='plan':content+='\n\nIndependent project checks (run these before reporting completion):\n'+json.dumps(task.get('verify_argv',[]))+'\nKeep implementation within '+str(round(budget,1))+' seconds; time is reserved for independent verification.'
+            if stage!='plan' and task.get('verify_argv'):content+='\n\nIndependent project checks (run these before reporting completion):\n'+json.dumps(task.get('verify_argv',[]))+'\nKeep implementation within '+str(round(budget,1))+' seconds; time is reserved for independent verification.'
             prompt.write_text(content,encoding='utf-8');values['prompt']=content
             argv=[part.format_map(values) for part in harness['argv']]
             code=0
@@ -457,10 +459,19 @@ def supervise(config, base, root, once):
                 planner=[sys.executable,str(Path(__file__).with_name('task_orchestrator.py')),str(settings_file),str(prompt),str(plan_file)]
                 code=execute(planner,project,attempt/'orchestrator.log',min(180,budget),**execution)
                 if code==0:
-                    content+='\n\nPlanning orchestrator output (within the immutable scope):\n'+plan_file.read_text(encoding='utf-8')
-                    prompt.write_text(content,encoding='utf-8')
-                    values['prompt']=content
-                    argv=[part.format_map(values) for part in harness['argv']]
+                    try:
+                        planned=plan_file.read_text(encoding='utf-8').strip()
+                        if not planned:
+                            raise ValueError('empty plan')
+                    except (OSError, ValueError) as error:
+                        with (attempt/'orchestrator.log').open('a',encoding='utf-8') as log:
+                            log.write('\nPlanning output unavailable: '+str(error)+'\n')
+                        code=125
+                    else:
+                        content+='\n\nPlanning orchestrator output (within the immutable scope):\n'+planned
+                        prompt.write_text(content,encoding='utf-8')
+                        values['prompt']=content
+                        argv=[part.format_map(values) for part in harness['argv']]
             remaining=budget-(time.monotonic()-build_started) if regression or (settings and settings['orchestrator_mode']!='worker') else budget
             if code==0:
                 record['phase']='working';save(attempt/'result.json',record)
@@ -492,7 +503,7 @@ def supervise(config, base, root, once):
             if not output_text.strip():
                 code = 125
         checks_run=False
-        if code == 0 and stage != 'plan':
+        if code == 0 and stage != 'plan' and task.get('verify_argv'):
             record['phase']='verifying';save(attempt/'result.json',record)
             for number, check in enumerate(task.get('verify_argv', [])):
                 checks_run=True

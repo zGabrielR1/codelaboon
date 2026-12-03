@@ -160,5 +160,7 @@ def iter_attempt_events(root, identity):
                 yield {'id':attempt.name+'-result','created':finished,'role':'orchestrator','kind':'error','text':text,'failure_kind':kind}
             elif state=='succeeded':
                 text='Planning is complete. The workers will execute the plan.' if row.get('stage')=='plan' else 'This cycle passed its independent checks. The orchestrator will continue automatically if more cycles are scheduled; you can reply here to continue the conversation.'
+                if row.get('stage')!='plan' and row.get('verification')=='not_run':
+                    text='The worker completed this cycle. No independent verification commands were configured.'
                 yield {'id':attempt.name+'-result','created':finished,'role':'orchestrator','kind':'status','text':text}
         except (OSError,ValueError,TypeError,KeyError):continue
