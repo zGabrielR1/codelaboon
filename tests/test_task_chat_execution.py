@@ -76,6 +76,32 @@ class TaskChatExecution(unittest.TestCase):
             self.assertTrue(any('Now explain the fixture result' in text and 'Worker answer 1' in text for text in prompts))
             self.assertIn(identity,json.loads((runtime/'state.json').read_text())['done'])
 
+    def test_unverified_swarm_completes_within_its_cycle_budget(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, CODELABOON_CONFIG_DIR=directory):
+            root = Path(directory)
+            config = root / 'work.json'
+            work.initialize(config)
+            identity = work.add(root, 'Inspect the fixture', [], config, swarm={
+                'controller': 'worker', 'engine': 'opencode', 'workers': 1,
+                'timeout': 30, 'interval': 60, 'cycles': 1, 'model': 'free',
+            })
+            runtime = root / 'work-runtime'
+
+            def execute(argv, cwd, output, timeout, **kwargs):
+                self.assertLessEqual(timeout, 30)
+                output.write_text('Worker completed the task', encoding='utf-8')
+                return 0
+
+            with patch('codelaboon.watch.execute', side_effect=execute) as runner:
+                watch.run(config, once=True)
+            runner.assert_called_once()
+            state = json.loads((runtime / 'state.json').read_text())
+            self.assertIn(identity, state['done'])
+            result = json.loads((Path(state['last_attempts'][identity]) / 'result.json').read_text())
+            self.assertEqual(result['verification'], 'not_run')
+            events = task_conversation.attempt_events(runtime, identity)
+            self.assertTrue(any('No independent verification' in event['text'] for event in events))
+
     def test_followup_does_not_remove_pause_stop_or_provider_cooldown(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);identity='fixture';task={'id':identity,'swarm':{'cycles':1}}

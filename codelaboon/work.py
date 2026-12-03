@@ -163,10 +163,14 @@ def add(project, instruction, checks, path=None, swarm=None, permissions='defaul
     project = Path(project).resolve()
     if not project.is_dir():
         raise ValueError('Project directory does not exist')
-    if not instruction.strip() or not checks or not all(
+    if not instruction.strip():
+        raise ValueError('An instruction is required')
+    if not checks and (swarm is None or regression or elevation!='none' or profile=='security'):
+        raise ValueError('At least one acceptance command is required for this task policy')
+    if not all(
             isinstance(check, list) and check and all(isinstance(p, str) for p in check)
             for check in checks):
-        raise ValueError('An instruction and at least one acceptance command are required')
+        raise ValueError('Acceptance commands must be nonempty argument arrays')
     if (regression or foreground or execution_settings is not None or supervise or permissions!='default' or profile!='coding' or (swarm and swarm.get('engine','jcode')!='jcode')) and running(root):
         info=root/'service-info.json';features=json.loads(info.read_text()).get('features',[]) if info.exists() else []
         required={'task-execution-policy'} | ({'active-supervision'} if supervise else set()) | ({'privilege-cases'} if elevation!='none' else set())
