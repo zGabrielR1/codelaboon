@@ -726,6 +726,7 @@ class CodelaboonCLI:
         update_parser.add_argument("--prepare-runtime", action="store_true", help="Prepare the engine now instead of on first use")
         update_parser.add_argument('--no-runtime-check', action='store_true', help='Skip automatic checks/repair of installed source runtimes')
         update_parser.add_argument('--no-engine-update', action='store_true', help='Do not refresh installed engines to this release\'s pinned versions')
+        update_parser.add_argument('--check', action='store_true', help='Only report whether a newer release is published (exit 2 when one is)')
         update_parser.add_argument("--engine", choices=["opencode", "omp", "kilo", "claude", "crush", "jcode", "codex", "antigravity"], default="opencode", help='Engine to prepare when --prepare-runtime is selected')
 
         web_parser = subparsers.add_parser("web", help="Open the localhost web workspace")
@@ -767,6 +768,9 @@ class CodelaboonCLI:
             return
 
         if args.command == "update":
+            if getattr(args, 'check', False):
+                from codelaboon.update import print_check
+                sys.exit(print_check())
             from codelaboon.update import update
 
             if not update(editable=not args.no_editable, pull=not args.no_pull,
@@ -942,6 +946,11 @@ class CodelaboonCLI:
 def run_tui(engine="opencode", arguments=(), profile="coding", local_only=False, theme=None) -> None:
     """Launch the actual source fork; never silently fall back to Textual."""
     try:
+        from codelaboon.update import launch_update_notice
+        launch_update_notice()
+    except Exception:
+        pass
+    try:
         from codelaboon.task_console import launcher, main as tasks_main
         arguments=list(arguments)
         if arguments[:1]==['--tasks']:
@@ -983,6 +992,9 @@ def main() -> None:
                 stream.reconfigure(errors="replace")
             except (OSError, ValueError):
                 pass
+    if sys.argv[1:3] == ['update', '--background'] or (len(sys.argv) > 2 and sys.argv[1] == 'update' and '--background' in sys.argv[2:]):
+        from codelaboon.update import main as update_main
+        raise SystemExit(update_main(sys.argv[2:]))
     if sys.argv[1:2] and sys.argv[1] in ("opencode", "omp", "kilo", "claude", "crush", "jcode", "codex", "antigravity"):
         run_tui(sys.argv[1], sys.argv[2:])
         return

@@ -14,9 +14,12 @@ is reinstalled.
 
 from __future__ import annotations
 
+import json
+import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -140,11 +143,220 @@ def finish_runtime_update(root, prepare, engine, check_runtime=True, engine_upda
     return True
 
 
+RELEASES_URL = 'https://api.github.com/repos/zGabrielR1/codelaboon/releases?per_page=20'
+DEFAULT_INTERVAL_SECONDS = 86400
+
+
+def _truthy(value):
+    return str(value or '').strip().lower() in ('1', 'true', 'yes', 'on')
+
+
+def _falsy(value):
+    return str(value or '').strip().lower() in ('0', 'false', 'no', 'off')
+
+
+def checks_enabled():
+    return not _falsy(os.environ.get('CODELABOON_UPDATE_CHECK'))
+
+
+def auto_update_enabled():
+    return not _truthy(os.environ.get('CODELABOON_NO_AUTO_UPDATE')) and not _falsy(os.environ.get('CODELABOON_AUTO_UPDATE'))
+
+
+def _interval_seconds():
+    try:
+        value = int(os.environ.get('CODELABOON_UPDATE_INTERVAL_SECONDS', ''))
+        return value if value > 0 else DEFAULT_INTERVAL_SECONDS
+    except ValueError:
+        return DEFAULT_INTERVAL_SECONDS
+
+
+def _cache_path():
+    from codelaboon.paths import config_dir
+    return config_dir() / 'update-check.json'
+
+
+def _read_cache():
+    try:
+        value = json.loads(_cache_path().read_text(encoding='utf-8'))
+        if isinstance(value, dict) and isinstance(value.get('latest_tag'), str) and value['latest_tag']:
+            return {'checked_at': int(value.get('checked_at', 0)), 'latest_tag': value['latest_tag']}
+    except (OSError, ValueError, TypeError):
+        pass
+    return None
+
+
+def _write_cache(tag, when=None):
+    path = _cache_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name('.update-check-' + str(os.getpid()) + '.tmp')
+    try:
+        with os.fdopen(os.open(temporary, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), 'w', encoding='utf-8') as stream:
+            json.dump({'checked_at': int(time.time() if when is None else when), 'latest_tag': tag}, stream)
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def fetch_latest_tag():
+    """Newest published release tag (prereleases included), or None."""
+    import requests
+    from codelaboon.release_update import version as version_key
+    with requests.get(RELEASES_URL, timeout=(2, 4)) as response:
+        response.raise_for_status()
+        releases = response.json()
+    if not isinstance(releases, list):
+        return None
+    for release in releases:
+        if not isinstance(release, dict) or release.get('draft'):
+            continue
+        tag = release.get('tag_name')
+        if not isinstance(tag, str):
+            continue
+        try:
+            version_key(tag)
+        except ValueError:
+            continue
+        return tag
+    return None
+
+
+def _available(latest_tag, current):
+    from codelaboon.release_update import version as version_key
+    try:
+        return bool(latest_tag) and version_key(latest_tag) > version_key(current)
+    except ValueError:
+        return False
+
+
+def check_for_update(force=False, now=None):
+    """Current vs latest published version, using a throttled on-disk cache."""
+    from codelaboon import __version__
+    now = int(time.time()) if now is None else int(now)
+    result = {'current': __version__, 'latest_tag': None, 'available': False,
+              'checked_at': 0, 'enabled': checks_enabled()}
+    if not result['enabled']:
+        return result
+    cache = _read_cache()
+    if cache and not force and now - cache['checked_at'] < _interval_seconds():
+        result.update(latest_tag=cache['latest_tag'], checked_at=cache['checked_at'])
+    else:
+        try:
+            tag = fetch_latest_tag()
+        except Exception:
+            tag = None
+        if tag:
+            _write_cache(tag, now)
+            result.update(latest_tag=tag, checked_at=now)
+        elif cache:
+            result.update(latest_tag=cache['latest_tag'], checked_at=cache['checked_at'])
+        else:
+            return result
+    result['available'] = _available(result['latest_tag'], __version__)
+    return result
+
+
+def print_check():
+    """`codelaboon update --check`: 0 current, 2 update available, 1 unknown."""
+    info = check_for_update(force=True)
+    if not info['enabled']:
+        print('Update checks are disabled (CODELABOON_UPDATE_CHECK).')
+        return 0
+    if not info['latest_tag']:
+        print('Could not determine the latest release (network unavailable?).')
+        return 1
+    if info['available']:
+        print(f"Update available: {info['latest_tag']} (current {info['current']}). Run: codelaboon update")
+        return 2
+    print(f"Codelaboon is up to date ({info['current']}).")
+    return 0
+
+
+def _lock_path():
+    from codelaboon.paths import config_dir
+    return config_dir() / 'update-in-progress.json'
+
+
+def _update_running():
+    try:
+        data = json.loads(_lock_path().read_text(encoding='utf-8'))
+        pid, started = int(data['pid']), int(data['started_at'])
+    except (OSError, ValueError, TypeError, KeyError):
+        return False
+    if time.time() - started > 7200:
+        return False
+    if os.name == 'nt':
+        return True
+    try:
+        os.kill(pid, 0)
+    except (OSError, TypeError, ValueError):
+        return False
+    return True
+
+
+def _spawn_background():
+    if _update_running():
+        return False
+    from codelaboon.paths import config_dir
+    log_dir = config_dir() / 'logs'
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log = open(log_dir / 'update.log', 'ab')
+    try:
+        kwargs = {'creationflags': getattr(subprocess, 'DETACHED_PROCESS', 0)} if os.name == 'nt' else {'start_new_session': True}
+        subprocess.Popen([sys.executable, '-m', 'codelaboon', 'update', '--background'],
+                         stdin=subprocess.DEVNULL, stdout=log, stderr=log, **kwargs)
+    finally:
+        log.close()
+    return True
+
+
+def launch_update_notice():
+    """At engine launch: report a cached newer release and keep the check and
+    auto-update running in the background (once per interval, single-flight)."""
+    if not checks_enabled():
+        return None
+    from codelaboon import __version__
+    cache = _read_cache()
+    now = int(time.time())
+    available = bool(cache) and _available(cache['latest_tag'], __version__)
+    stale = not cache or now - cache['checked_at'] >= _interval_seconds()
+    if available:
+        if auto_update_enabled():
+            print(f"Update available: {cache['latest_tag']} (current {__version__}). "
+                  'Updating in the background — restart Codelaboon to use it.', file=sys.stderr)
+        else:
+            print(f"Update available: {cache['latest_tag']} (current {__version__}). "
+                  'Run `codelaboon update` to install it.', file=sys.stderr)
+    if stale or (available and auto_update_enabled()):
+        _spawn_background()
+    return cache
+
+
+def _background_main():
+    lock = _lock_path()
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    lock.write_text(json.dumps({'pid': os.getpid(), 'started_at': int(time.time())}), encoding='utf-8')
+    try:
+        info = check_for_update(force=True)
+        if info['available'] and auto_update_enabled():
+            print(f"Auto-updating Codelaboon to {info['latest_tag']}...", flush=True)
+            update()
+        elif info['available']:
+            print(f"Update available {info['latest_tag']}; auto-update is disabled.", flush=True)
+    finally:
+        lock.unlink(missing_ok=True)
+    return 0
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    if '--background' in argv:
+        return _background_main()
+    if '--check' in argv:
+        return print_check()
     editable = "--no-editable" not in argv
     pull = "--no-pull" not in argv
-    engine = argv[argv.index("--engine") + 1] if "--engine" in argv else "opencode"
+    engine = argv[argv.index("--engine") + 1] if "--engine" in argv and argv.index("--engine") + 1 < len(argv) else "opencode"
     return 0 if update(editable=editable, pull=pull,
                        runtime="--prepare-runtime" in argv, engine=engine,
                        check_runtime='--no-runtime-check' not in argv,

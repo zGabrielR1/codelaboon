@@ -56,6 +56,25 @@ overriding the operating system's package protections. Fish profiles use
 `fish_add_path`. Source updates stop on a failed fast-forward pull; `--no-pull`
 explicitly reinstalls local work. Setup needs network access and disk space.
 
+## Update detection at launch (RC63)
+
+Engine launches (including the default `codelaboon` workspace) check whether
+a newer Codelaboon release is published, the way opencode/codex do: the last
+answer is cached in `update-check.json` in the config directory and the
+listing is asked at most once per interval (default 24 h,
+`CODELABOON_UPDATE_INTERVAL_SECONDS` overrides). A cached newer release
+prints one line at launch; a detached background process (single-flight lock
+in `update-in-progress.json`, log at `logs/update.log`) re-checks and runs
+the normal verified update — core plus installed engines — so the *next*
+launch uses it. The running instance is never replaced under itself.
+Opt-outs: `CODELABOON_UPDATE_CHECK=0` disables check and notice entirely;
+`CODELABOON_NO_AUTO_UPDATE=1` keeps the check and notice but never
+auto-runs. `codelaboon update --check` reports manually (exit 0 current,
+2 update available, 1 unknown). The reusable form of this logic — throttle
+cache, version ordering with `rc` segments, pure verdict — is documented
+for versioned projects in Foundry's `docs/install-and-update.md`
+(`foundry.updatecheck`, decision 0005).
+
 ## Windows: damaged runtime dependencies
 
 After the RC21 release, a Windows launch failed with `Cannot find module

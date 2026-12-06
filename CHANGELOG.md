@@ -1,3 +1,7 @@
+## 1.0.0rc63
+
+- Detect newer releases at engine launch (daily-throttled, cached) and auto-update in a detached background process; `CODELABOON_UPDATE_CHECK=0` / `CODELABOON_NO_AUTO_UPDATE=1` opt out, and `codelaboon update --check` reports manually.
+
 ## 1.0.0rc62
 
 - Rewrite the curl/PowerShell installers to fetch the checksum-verified release wheel by default (latest release or pinned `--version`), with `--source` retaining the git-checkout flow; stage both installers as release assets.

@@ -4,6 +4,11 @@ Done / in progress / blocked tracking; objective continuity across sessions.
 
 ## Session History
 
+### Session 2026-12-05 — RC63 launch update detection and Foundry procedure
+
+- Launch-time update detection in `codelaboon/update.py`: daily-throttled cached check against the GitHub release listing (prereleases included), one-line notice at `run_tui` launch, detached single-flight background auto-update (`update --background`, lock file, `logs/update.log`), env opt-outs (`CODELABOON_UPDATE_CHECK`, `CODELABOON_NO_AUTO_UPDATE`, interval), and `codelaboon update --check` (0 current / 2 available / 1 unknown). Updating uses the same verified release flow as the curl installer.
+- Foundry (`ppp/projects/foundry`): new stdlib-only `foundry.updatecheck` module (version ordering incl. rc, env-resolved policy, injected transport, atomic cache, pure verdict), `docs/install-and-update.md` procedure standard for versioned projects, decision `0005`, and MODULES/AGENTS index rows. Foundry `scripts/verify.py` green; committed locally there without sweeping its unrelated dirty files.
+
 ### Session 2026-12-05 — RC62 curl installers and publishing RC60–RC62
 
 - Installers: `scripts/install.sh`/`install.ps1` default to the release-wheel flow (resolve latest or pinned version, download wheel + SHA256SUMS from GitHub releases, verify SHA-256, extract and run `codelaboon install --wheel`); `--source` retains clone/checkout install. Python ≥3.11 discovery covers Homebrew and the Windows `py` launcher. `codelaboon install` gains `--wheel PATH` (artifact support in `install_package`).

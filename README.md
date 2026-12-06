@@ -59,6 +59,12 @@ Updating also refreshes every already-installed engine (managed binaries and
 vendored runtimes) to the versions this release pins; engines you have never
 installed stay lazy. Use `--no-engine-update` to skip that step, or
 `codelaboon runtime update` to refresh engines on their own.
+At launch, Codelaboon also checks (throttled to once a day, cached) whether
+a newer release is published and, when one is, updates itself in the
+background — the next launch uses it. Opt out with
+`CODELABOON_UPDATE_CHECK=0` (no check) or `CODELABOON_NO_AUTO_UPDATE=1`
+(notify only); `codelaboon update --check` reports manually. Re-running the
+curl installer above upgrades an existing installation the same way.
 `codelaboon runtime disable --engine X` hides an engine (files kept) and
 `codelaboon runtime remove --engine X` deletes the installs Codelaboon manages
 for it (the engine stays enabled and reinstalls on next use) — they are

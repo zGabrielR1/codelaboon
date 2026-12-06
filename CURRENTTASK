@@ -1,1 +1,1 @@
-RC62 makes releases curl-installable (wheel mode by default, source mode retained) and publishes RC60, RC61 and RC62 tags to GitHub. See RELEASE-RC62.md.
+RC63 adds launch-time update detection with background auto-update, and documents the install/update procedure in Foundry. See RELEASE-RC63.md.
