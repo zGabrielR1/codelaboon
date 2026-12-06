@@ -69,14 +69,20 @@ Use `--no-pull` to reinstall only, or `--no-editable` for a regular user
 install. If changes don't seem to take effect, updating/reinstalling (and
 restarting `codelaboon`) ensures the running command uses the current code.
 
-Scripted installers are available too:
+Scripted installers are available too. By default they download the latest
+published release wheel, verify its SHA-256 checksum from the release's
+`SHA256SUMS`, and install it (no git clone needed); pin a version with
+`CODELABOON_VERSION=1.0.0rc62`, or use `--source` for the checkout flow:
 
 ```bash
-# Linux / macOS
+# Linux / macOS (latest release)
 curl -fsSL https://raw.githubusercontent.com/zGabrielR1/codelaboon/main/scripts/install.sh | bash
 
-# Windows PowerShell
-powershell -ExecutionPolicy Bypass -File scripts/install.ps1
+# Linux / macOS (pinned release asset)
+curl -fsSL https://github.com/zGabrielR1/codelaboon/releases/download/v1.0.0-rc.62/install.sh | bash
+
+# Windows PowerShell (latest release)
+powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/zGabrielR1/codelaboon/main/scripts/install.ps1 | iex"
 ```
 
 Running from the source checkout works without installing at all:

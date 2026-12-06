@@ -1,3 +1,7 @@
+## 1.0.0rc62
+
+- Rewrite the curl/PowerShell installers to fetch the checksum-verified release wheel by default (latest release or pinned `--version`), with `--source` retaining the git-checkout flow; stage both installers as release assets.
+
 ## 1.0.0rc61
 
 - Add distinct engine operations: `runtime disable`/`enable` hide or restore an engine without touching its files, while `runtime remove` deletes Codelaboon-managed installs (optional `--delete-system` for the system binary file) and leaves the engine enabled to reinstall lazily.

@@ -74,6 +74,10 @@ jobs:
         if: github.ref_name != 'v1.0.0-rc.42'
         run: python scripts/build_vscode.py dist/codelaboon-vscode.vsix
 
+      - name: Stage curl installers
+        if: github.ref_name != 'v1.0.0-rc.42'
+        run: cp scripts/install.sh scripts/install.ps1 dist/
+
       - name: Write checksums
         if: github.ref_name != 'v1.0.0-rc.42'
         run: cd dist && sha256sum * > SHA256SUMS

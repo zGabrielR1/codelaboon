@@ -284,7 +284,7 @@ def on_path(directory: Path) -> bool:
     return any(os.path.normcase(entry) == wanted for entry in os.environ.get("PATH", "").split(os.pathsep))
 
 
-def install(editable: bool = False, update_path: bool = True, runtime: bool = False, engine="opencode") -> bool:
+def install(editable: bool = False, update_path: bool = True, runtime: bool = False, engine="opencode", artifact=None) -> bool:
     interactive = callable(getattr(sys.stdout, "isatty", None)) and sys.stdout.isatty()
     interactive = interactive and not os.environ.get("CODELABOON_PLAIN_INSTALL")
     directory = user_scripts_dir()
@@ -295,7 +295,7 @@ def install(editable: bool = False, update_path: bool = True, runtime: bool = Fa
 
         def do_install() -> tuple[bool, str]:
             nonlocal pip_output
-            code, output = install_package(editable=editable, quiet=True)
+            code, output = install_package(editable=editable, quiet=True, artifact=artifact)
             pip_output = output
             if code != 0:
                 return False, "pip install failed"
@@ -346,7 +346,7 @@ def install(editable: bool = False, update_path: bool = True, runtime: bool = Fa
         return True
 
     # Non-interactive: keep plain, script-friendly output.
-    code, output = install_package(editable=editable, quiet=False)
+    code, output = install_package(editable=editable, quiet=False, artifact=artifact)
     if code != 0:
         print("pip install failed; PATH was not changed.")
         return False
@@ -391,8 +391,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     editable = "--editable" in argv or "-e" in argv
     update_path = "--no-path" not in argv
     engine = argv[argv.index("--engine") + 1] if "--engine" in argv else "opencode"
+    artifact = None
+    for flag in ("--wheel", "--artifact"):
+        if flag in argv:
+            artifact = argv[argv.index(flag) + 1]
     return 0 if install(editable=editable, update_path=update_path,
-                        runtime="--prepare-runtime" in argv, engine=engine) else 1
+                        runtime="--prepare-runtime" in argv, engine=engine, artifact=artifact) else 1
 
 
 if __name__ == "__main__":

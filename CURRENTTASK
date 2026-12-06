@@ -1,1 +1,1 @@
-RC61 adds distinct engine disable/remove operations and ships the engine-aware harness-framework skill to every enabled engine. See RELEASE-RC61.md.
+RC62 makes releases curl-installable (wheel mode by default, source mode retained) and publishes RC60, RC61 and RC62 tags to GitHub. See RELEASE-RC62.md.

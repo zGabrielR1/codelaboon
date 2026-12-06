@@ -4,6 +4,12 @@ Done / in progress / blocked tracking; objective continuity across sessions.
 
 ## Session History
 
+### Session 2026-12-05 — RC62 curl installers and publishing RC60–RC62
+
+- Installers: `scripts/install.sh`/`install.ps1` default to the release-wheel flow (resolve latest or pinned version, download wheel + SHA256SUMS from GitHub releases, verify SHA-256, extract and run `codelaboon install --wheel`); `--source` retains clone/checkout install. Python ≥3.11 discovery covers Homebrew and the Windows `py` launcher. `codelaboon install` gains `--wheel PATH` (artifact support in `install_package`).
+- Release workflow stages `install.sh`/`install.ps1` into `dist/` before checksums, so each tagged release carries its own pinned curl installer.
+- Publishing: RC60 tag at the stacked RC60+RC61 code commit (version-stamped rc60), RC61 at the version-bump commit, RC62 at the installer commit; all pushed to GitHub `zGabrielR1/codelaboon` to trigger per-tag release workflows.
+
 ### Session 2026-12-05 — RC61 engine disable/remove and harness skill
 
 - Disable ≠ remove (confirmed with user): `runtime disable` persists hidden engines in `engine-state.json` (+ `CODELABOON_DISABLED_ENGINES`), enforced at launch/setup/update/catalog/session-sync; `runtime remove` deletes managed downloads and vendored runtimes (reporting freed bytes, optional `--delete-system` for just the system binary) and leaves the engine enabled to reinstall lazily. Neither touches profiles/sessions/credentials.

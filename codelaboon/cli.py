@@ -711,6 +711,7 @@ class CodelaboonCLI:
             "--no-path", action="store_true", help="Do not modify PATH"
         )
         install_parser.add_argument("--prepare-runtime", action="store_true", help="Prepare the default engine now instead of on first use")
+        install_parser.add_argument("--wheel", metavar="PATH", help="Install from a downloaded release wheel instead of the current checkout")
         install_parser.add_argument("--engine", choices=["opencode", "omp", "kilo", "claude", "crush", "jcode", "codex", "antigravity"], default="opencode", help=argparse.SUPPRESS)
 
         update_parser = subparsers.add_parser(
@@ -754,7 +755,7 @@ class CodelaboonCLI:
             from codelaboon.install import install
 
             if not install(editable=args.editable, update_path=not args.no_path,
-                           runtime=args.prepare_runtime, engine=args.engine):
+                           runtime=args.prepare_runtime, engine=args.engine, artifact=args.wheel):
                 sys.exit(1)
             try:
                 from codelaboon.skills import install_skills
