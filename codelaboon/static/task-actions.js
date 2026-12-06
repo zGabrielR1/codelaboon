@@ -11,7 +11,7 @@
   const remove=mode==='delete';$('#task-action-title').textContent=remove?'Delete this task?':'Open task in an engine';
   $('#task-action-description').textContent=remove?'Remove this task from your conversations and stop future cycles. Active work and checks finish safely. Project files and local attempt logs are kept.':'Continue this same conversation in a native terminal. Task history and connections are shared.';
   $('#task-action-engine-label').hidden=remove;$('#task-action-confirm').textContent=remove?'Delete task':'Open engine';
-  const supported=['opencode','omp','kilo','jcode','codex','claude','crush'];const rows=engines.filter(e=>e.installed&&supported.includes(e.id));
+  const supported=['opencode','omp','kilo','jcode','codex','claude','crush','antigravity'];const rows=engines.filter(e=>e.installed&&supported.includes(e.id));
   $('#task-action-engine').replaceChildren(...rows.map(e=>new Option(e.id,e.id)));
   if(rows.some(e=>e.id===preferred))$('#task-action-engine').value=preferred;
   $('#task-action-confirm').disabled=!remove&&!rows.length;

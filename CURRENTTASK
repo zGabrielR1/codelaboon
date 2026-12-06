@@ -1,1 +1,1 @@
-RC58 keeps the worker running after damaged supervision records. See RELEASE-RC58.md.
+RC61 adds distinct engine disable/remove operations and ships the engine-aware harness-framework skill to every enabled engine. See RELEASE-RC61.md.

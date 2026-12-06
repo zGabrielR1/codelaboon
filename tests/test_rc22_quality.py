@@ -74,7 +74,7 @@ class QualityOfLife(unittest.TestCase):
         file_patch.start();self.addCleanup(file_patch.stop)
         with patch('codelaboon.install.install_package',return_value=(0,'')), patch.object(update.subprocess,'call',return_value=0) as call, patch('sys.stdout',new_callable=io.StringIO):
             self.assertTrue(update.update(pull=False))
-            self.assertEqual(call.call_args.args[0], [sys.executable,'-m','codelaboon.runtime_management','maintain'])
+            self.assertEqual(call.call_args.args[0], [sys.executable,'-m','codelaboon.runtime_management','maintain','--update-installed'])
         with patch('codelaboon.install.install_package',return_value=(0,'')), patch.object(update.subprocess,'call',return_value=1), patch('sys.stdout',new_callable=io.StringIO) as output:
             self.assertFalse(update.update(pull=False))
             self.assertIn('Core installation finished, but runtime verification failed',output.getvalue())

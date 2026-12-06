@@ -4,6 +4,8 @@ When running from a source checkout this pulls the latest changes (if it is a
 git repository) and reinstalls the package for the current user so a new
 terminal/session picks up the updated ``codelaboon`` command. When no checkout
 is available, it installs a checksum-verified newer official release wheel.
+Either way, engines that are already installed are then refreshed to the
+versions this release pins (``--no-engine-update`` opts out).
 
 This addresses the common "I changed or pulled code but it didn't take effect"
 case: the running interpreter may still import an older installed copy until it
@@ -37,7 +39,7 @@ def _run(command: list[str], cwd: Path) -> tuple[int, str]:
     return completed.returncode, output
 
 
-def update(editable: bool = True, pull: bool = True, runtime: bool = False, engine="opencode", check_runtime=True) -> bool:
+def update(editable: bool = True, pull: bool = True, runtime: bool = False, engine="opencode", check_runtime=True, engine_update=True) -> bool:
     """Update from the current source checkout and reinstall.
 
     Returns True on success.
@@ -56,7 +58,7 @@ def update(editable: bool = True, pull: bool = True, runtime: bool = False, engi
         ok, _ = _step('Install verified release', install_latest)
         if not ok:
             return False
-        if not finish_runtime_update(root, runtime, engine, check_runtime):
+        if not finish_runtime_update(root, runtime, engine, check_runtime, engine_update):
             return False
         print('Restart Codelaboon to use the update.')
         return True
@@ -105,7 +107,7 @@ def update(editable: bool = True, pull: bool = True, runtime: bool = False, engi
             print("  " + "\n  ".join(tail.splitlines()))
         return False
 
-    if not finish_runtime_update(root, runtime, engine, check_runtime):
+    if not finish_runtime_update(root, runtime, engine, check_runtime, engine_update):
         return False
 
     scripts = user_scripts_dir()
@@ -117,14 +119,16 @@ def update(editable: bool = True, pull: bool = True, runtime: bool = False, engi
     return True
 
 
-def finish_runtime_update(root, prepare, engine, check_runtime=True):
+def finish_runtime_update(root, prepare, engine, check_runtime=True, engine_update=True):
     if not check_runtime and not prepare:
         print('Runtime verification skipped (--no-runtime-check).')
         return True
-    print('\n  Check and repair installed runtimes (unused engines remain lazy)', flush=True)
+    print('\n  Check and repair installed runtimes, then update installed engines (unused engines remain lazy)', flush=True)
     from codelaboon.install import installation_python
     interpreter, _ = installation_python()
     command = [interpreter, '-m', 'codelaboon.runtime_management', 'maintain']
+    if engine_update:
+        command.append('--update-installed')
     if prepare:
         command.extend(['--prepare', engine])
     # A fresh interpreter imports the updated repair code after pull/install.
@@ -143,7 +147,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     engine = argv[argv.index("--engine") + 1] if "--engine" in argv else "opencode"
     return 0 if update(editable=editable, pull=pull,
                        runtime="--prepare-runtime" in argv, engine=engine,
-                       check_runtime='--no-runtime-check' not in argv) else 1
+                       check_runtime='--no-runtime-check' not in argv,
+                       engine_update='--no-engine-update' not in argv) else 1
 
 
 if __name__ == "__main__":

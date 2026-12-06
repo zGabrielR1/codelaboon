@@ -4,6 +4,39 @@ Codelaboon keeps a shared session library for OpenCode, Kilo, Codex, Claude Code
 OMP, Jcode and Crush. A universal ID identifies the conversation; native engines
 receive a projection in their own format. Their UI, tools and resume machinery
 remain native. The central library can recreate a destination projection.
+Antigravity (`agy`) is a launchable engine but not part of the library: its
+conversations are an opaque protobuf trajectory store, so use
+`codelaboon antigravity --conversation <id>` for native resume. An engine
+disabled with `codelaboon runtime disable` also cannot be a resume target
+until re-enabled; its library sessions remain listed and exportable.
+
+## One-step handoff (fastest path)
+
+Start from the native ID printed by the other agent (for Codex, the
+`codex resume <id>` line). Import-and-enter in one command, through
+Codelaboon's engine launch:
+
+```bash
+codelaboon sessions open 01a2485a-291a-72b2-b31d-da7a03073d04 --from codex --engine opencode
+codelaboon sessions open <native-id> --from codex --engine codex   # back into Codex, via the library
+```
+
+`open` prints the universal ID, then resumes. `sessions resume <native-id>
+--from codex --engine opencode` does the same import-first fallback.
+Registering without entering, and one-time conversions, have positional
+shorthands (the `--engine`/`--source`/`--from`/`--to` flags still work):
+
+```bash
+codelaboon sessions import codex <native-id>                       # prints the universal ID
+codelaboon sessions convert codex <native-id> opencode             # ./opencode-session.json by default
+codelaboon sessions export <native-id> --from codex --engine opencode --output ./mine.json
+```
+
+Default output names never overwrite an existing file (`-2`, `-3`, …).
+For OpenCode destinations the export format follows the installed binary:
+OpenCode 2.x gets the v2 typed-message format (`opencode session import`),
+1.x gets the v1 format (`opencode import`); force either with
+`--format v1|v2`. Both formats are read back from files and databases.
 
 ## Import and Export buttons
 
@@ -76,9 +109,13 @@ Codelaboon backend when continuing in the destination.
 ```bash
 codelaboon sessions convert --from codex --source YOUR_CODEX_ID \
   --to opencode --output ./opencode-session.json --model YOUR_PROVIDER/YOUR_MODEL
-opencode import ./opencode-session.json
+opencode import ./opencode-session.json        # OpenCode 2.x: opencode session import …
 opencode --session PRINTED_NATIVE_ID --model YOUR_PROVIDER/YOUR_MODEL
 ```
+
+The converter prints the exact follow-up commands for the export format it
+wrote (v2 for installed OpenCode 2.x binaries, v1 otherwise); `--format`
+forces a choice.
 
 Kilo uses the same export/import pattern with `--to kilo` and `kilo import`.
 Choose a provider/model already configured in the independent destination agent.

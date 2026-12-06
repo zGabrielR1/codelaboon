@@ -16,13 +16,19 @@ import zipfile
 
 import requests
 
-from codelaboon.paths import config_dir
+from codelaboon.paths import config_dir, home
 
 CLAUDE_RELEASES = "https://downloads.claude.ai/claude-code-releases"
+ANTIGRAVITY_MANIFESTS = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests"
+OPENCODE_VERSION = "2.4.5"
 KILO_VERSION = "7.8.27"
 CRUSH_VERSION = "0.101.0"
 JCODE_VERSION = "0.99.1"
 CODEX_VERSION = "0.169.0"
+BUN_VERSION = "1.4.4"
+_BINARY_ENV = {"opencode": "CODELABOON_OPENCODE_BIN", "omp": "CODELABOON_OMP_BIN",
+               "antigravity": "CODELABOON_ANTIGRAVITY_BIN"}
+_BINARY_NAMES = {"antigravity": ("agy", "antigravity")}
 
 
 def target(engine):
@@ -50,8 +56,170 @@ def metadata(url):
         return response.json()
 
 
+def version_tuple(value):
+    match = re.search(r"(\d+)\.(\d+)\.(\d+)", str(value or ""))
+    return tuple(int(part) for part in match.groups()) if match else None
+
+
+def executable_version(path):
+    try:
+        output = subprocess.check_output([str(path), "--version"], text=True, timeout=10,
+                                         stderr=subprocess.STDOUT)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return version_tuple(output)
+
+
+def pinned_version(engine):
+    return {"opencode": OPENCODE_VERSION, "kilo": KILO_VERSION, "crush": CRUSH_VERSION,
+            "jcode": JCODE_VERSION, "codex": CODEX_VERSION, "bun": BUN_VERSION}.get(engine)
+
+
+def stable_version(engine):
+    """Version an update would install: the pin, or upstream's current stable channel."""
+    pinned = pinned_version(engine)
+    if pinned:
+        return pinned
+    if engine == "claude":
+        with requests.get(CLAUDE_RELEASES + "/stable", timeout=(10, 30)) as response:
+            response.raise_for_status()
+            version = response.text.strip()
+        if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+            raise RuntimeError("Claude Code returned an invalid release version")
+        return version
+    if engine == "devin":
+        version = metadata('https://static.devin.ai/cli/current/manifest.json').get('version', '')
+        if not isinstance(version, str) or not re.fullmatch(r'[0-9][A-Za-z0-9._-]{0,79}', version):
+            raise RuntimeError('Invalid Devin release version')
+        return version
+    if engine == "antigravity":
+        return _antigravity_manifest()['version']
+    return None
+
+
+def _antigravity_platform():
+    system_name = {"Linux": "linux", "Darwin": "darwin", "Windows": "windows"}[platform.system()]
+    arch = "arm64" if platform.machine().lower() in ("aarch64", "arm64") else "amd64"
+    name = f"{system_name}_{arch}"
+    if system_name == "linux" and platform.libc_ver()[0] == "musl":
+        name += "_musl"
+    return name
+
+
+def _antigravity_manifest():
+    manifest = metadata(f"{ANTIGRAVITY_MANIFESTS}/{_antigravity_platform()}.json")
+    version, url, digest = manifest.get('version', ''), manifest.get('url', ''), manifest.get('sha512', '')
+    if not re.fullmatch(r'[0-9][A-Za-z0-9._-]{0,79}', str(version)):
+        raise RuntimeError('Invalid Antigravity release version')
+    from urllib.parse import urlsplit
+    parsed = urlsplit(str(url))
+    if parsed.scheme != 'https' or parsed.hostname != 'storage.googleapis.com' or parsed.username \
+            or parsed.password or parsed.query or parsed.fragment or '/antigravity-cli/' not in parsed.path:
+        raise RuntimeError('Unexpected Antigravity release asset host/path')
+    if not re.fullmatch(r'[a-fA-F0-9]{128}', str(digest)):
+        raise RuntimeError('Antigravity release lacks a valid SHA-512 checksum')
+    return {'version': str(version), 'url': str(url), 'sha512': str(digest)}
+
+
+def _managed_record(engine):
+    marker = config_dir() / "runtime/native-clis" / engine / "current.json"
+    try:
+        data = json.loads(marker.read_text(encoding="utf-8"))
+        path = Path(data["executable"]).resolve()
+        if path.is_relative_to(marker.parent.resolve()) and path.is_file():
+            return {"engine": engine, "version": str(data.get("version", "")),
+                    "executable": path, "marker": marker}
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError):
+        pass
+    return None
+
+
+def current_managed(engine):
+    """The Codelaboon-managed install of an engine, if one was ever downloaded."""
+    return _managed_record(engine)
+
+
+def cleanup_managed(engine, keep_executable):
+    """Remove superseded managed installs, keeping the active version directory."""
+    directory = (config_dir() / "runtime/native-clis" / engine).resolve()
+    keep = Path(keep_executable).resolve()
+    active = next((parent for parent in keep.parents if parent.parent == directory), None)
+    removed = []
+    if not directory.is_dir():
+        return removed
+    for child in directory.iterdir():
+        if child.is_dir() and child.resolve() != active:
+            shutil.rmtree(child, ignore_errors=True)
+            if not child.exists():
+                removed.append(child)
+    return removed
+
+
+def opencode_asset():
+    system_name = {"Linux": "linux", "Darwin": "darwin", "Windows": "windows"}[platform.system()]
+    arch = "arm64" if platform.machine().lower() in ("aarch64", "arm64") else "x64"
+    name = f"opencode-{system_name}-{arch}"
+    if arch == "x64":
+        name += "-baseline"
+    if system_name == "linux" and platform.libc_ver()[0] == "musl":
+        name += "-musl"
+    return name + (".zip" if system_name in ("windows", "darwin") else ".tar.gz")
+
+
+def _existing_candidates(engine):
+    candidates = []
+    override = os.environ.get(_BINARY_ENV.get(engine, ""), "").strip()
+    if override:
+        candidates.append(Path(override).expanduser())
+    for name in _BINARY_NAMES.get(engine, (engine,)):
+        found = shutil.which(name)
+        if found:
+            candidates.append(Path(found))
+    if engine == "opencode":
+        candidates.append(home() / ".opencode/bin/opencode")
+    for name in _BINARY_NAMES.get(engine, (engine,)):
+        candidates.append(home() / ".local/bin" / name)
+    return candidates
+
+
+def existing_binary(engine):
+    """First existing (non-managed) installation path for an engine, or None."""
+    for candidate in _existing_candidates(engine):
+        if candidate.is_file():
+            return str(candidate.resolve())
+    return None
+
+
+def resolved_binary(engine, download=False):
+    """Existing (or Codelaboon-managed) engine binary as ``(path, version)`` or None.
+
+    Existing installations win so Codelaboon rides the user's own engine updates;
+    ``download=True`` additionally fetches the managed OpenCode binary as a fallback.
+    """
+    if engine not in ("opencode", "omp"):
+        raise ValueError("Unknown binary-reused engine")
+    explicit = bool(os.environ.get(_BINARY_ENV.get(engine, ""), "").strip())
+    for index, candidate in enumerate(_existing_candidates(engine)):
+        if not candidate.is_file():
+            continue
+        version = executable_version(candidate)
+        if version is None:
+            if explicit and index == 0:
+                return str(candidate.resolve()), None
+            continue
+        if engine == "opencode" and version < (1, 0, 0):
+            continue
+        return str(candidate.resolve()), version
+    managed = current_managed(engine)
+    if managed:
+        return str(managed["executable"]), version_tuple(managed["version"])
+    if download and engine == "opencode":
+        return str(setup("opencode")), version_tuple(OPENCODE_VERSION)
+    return None
+
+
 def setup(engine):
-    if engine not in ("kilo", "claude", "bun", "crush", "jcode", "codex", "devin"):
+    if engine not in ("kilo", "claude", "bun", "crush", "jcode", "codex", "devin", "opencode", "antigravity"):
         raise ValueError("Unknown optional engine")
     directory = config_dir() / "runtime" / "native-clis" / engine
     directory.mkdir(parents=True, exist_ok=True)
@@ -78,6 +246,11 @@ def setup(engine):
         parsed=urlsplit(url)
         if parsed.scheme!='https' or parsed.hostname!='static.devin.ai' or parsed.username or parsed.password or parsed.query or parsed.fragment or not parsed.path.startswith('/cli/'+version+'/'):raise RuntimeError('Unexpected Devin release asset host/path')
         if not re.fullmatch(r'[a-fA-F0-9]{64}',digest):raise RuntimeError('Devin release lacks a valid checksum')
+    elif engine == "antigravity":
+        manifest = _antigravity_manifest()
+        version, url = manifest['version'], manifest['url']
+        # The manifest carries a hex SHA-512; setup compares base64 digests.
+        algorithm, digest = "sha512", base64.b64encode(bytes.fromhex(manifest['sha512'])).decode()
     elif engine == "codex":
         version = CODEX_VERSION
         arch = "aarch64" if platform.machine() in ("aarch64", "arm64") else "x86_64"
@@ -86,6 +259,17 @@ def setup(engine):
         url = release["tarball"]
         algorithm, digest = release["integrity"].split("-",1)
         if algorithm != "sha512": raise RuntimeError("Codex package lacks SHA-512 integrity")
+    elif engine == "opencode":
+        version = OPENCODE_VERSION
+        filename = opencode_asset()
+        base = f"https://github.com/anomalyco/opencode/releases/download/v{version}"
+        with requests.get(base + "/SHA256SUMS", timeout=(10, 30)) as response:
+            response.raise_for_status()
+            digest = next((line.split()[0] for line in response.text.splitlines()
+                           if len(line.split()) == 2 and line.split()[1].lstrip('*') == filename), "")
+        if not re.fullmatch(r"[a-fA-F0-9]{64}", digest):
+            raise RuntimeError("OpenCode release has no valid checksum for this platform")
+        algorithm, url = "sha256", base + "/" + filename
     elif engine == "jcode":
         version = JCODE_VERSION
         operating_system, architecture = system.split("-", 1)
@@ -115,7 +299,7 @@ def setup(engine):
             raise RuntimeError("Crush release has no valid checksum for this platform")
         algorithm, url = "sha256", base + "/" + filename
     else:
-        version = "1.4.4" if engine == "bun" else KILO_VERSION
+        version = BUN_VERSION if engine == "bun" else KILO_VERSION
         package = f"@oven/bun-{system}" if engine == "bun" else f"@kilocode/cli-{system}"
         release = metadata(f"https://registry.npmjs.org/{package}/{version}")["dist"]
         url = release["tarball"]
@@ -142,13 +326,13 @@ def setup(engine):
             raise RuntimeError(f"{engine} download checksum mismatch")
         content = staging / "content"
         content.mkdir()
-        if engine == "claude":
+        if engine == "claude" or (engine == "antigravity" and url.endswith(".exe")):
             shutil.move(download, content / binary_name)
-        elif engine in ("crush","devin") and system.startswith("windows-"):
+        elif url.endswith(".zip"):
             with zipfile.ZipFile(download) as archive:
                 for member in archive.infolist():
                     if not (content / member.filename).resolve().is_relative_to(content.resolve()):
-                        raise RuntimeError("Unsafe path in Crush archive")
+                        raise RuntimeError("Unsafe path in engine archive")
                 archive.extractall(content)
         else:
             with tarfile.open(download) as archive:
@@ -188,7 +372,12 @@ def managed_executable(engine):
 def executable(engine):
     if engine == "jcode" and os.environ.get("CODELABOON_JCODE_BIN"):
         return str(Path(os.environ["CODELABOON_JCODE_BIN"]).resolve())
-    existing = None if engine == "jcode" else shutil.which(engine)
+    existing = None
+    if engine != "jcode":
+        for name in _BINARY_NAMES.get(engine, (engine,)):
+            existing = shutil.which(name)
+            if existing:
+                break
     if existing and engine == "crush":
         try:
             with Path(existing).open("rb") as stream:
@@ -222,7 +411,7 @@ def launch(engine, arguments=(), profile="coding", local_only=False):
     cli = CodelaboonCLI()
     cli.load_providers()
     providers = {"local": cli.providers["local"]} if local_only else cli.providers
-    if engine in ("claude", "crush", "jcode", "codex") and not local_only:
+    if engine in ("claude", "crush", "jcode", "codex", "antigravity") and not local_only:
         from codelaboon.native_gateway import COMPATIBLE
         providers = {name: provider for name, provider in providers.items()
                      if name in COMPATIBLE}
@@ -243,6 +432,9 @@ def launch(engine, arguments=(), profile="coding", local_only=False):
         if engine == "claude":
             from codelaboon.claude_engine import launch as launch_claude
             return launch_claude(binary, arguments, profile, local_only, rows, url, gateway.token)
+        if engine == "antigravity":
+            from codelaboon.antigravity_engine import launch as launch_antigravity
+            return launch_antigravity(binary, arguments, profile, local_only, rows, url, gateway.token)
         config = opencode_config(rows, url, gateway.token)
         from codelaboon.desktop_mcp import configure_opencode
         configure_opencode(config, profile)

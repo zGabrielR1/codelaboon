@@ -1,0 +1,8 @@
+# RC60 reuses installed engines and one-step session handoff
+
+- `codelaboon sessions open <native-id> --from codex --engine opencode` imports a native session and enters it in another engine in one command; `resume --from`, positional `import`/`convert`, native-source `export --from`, default non-overwriting output names and errors that show the corrected command remove the guesswork from session handoff.
+- OpenCode and OMP launches now reuse an existing installation (PATH, `~/.opencode/bin`, or `CODELABOON_OPENCODE_BIN`/`CODELABOON_OMP_BIN`) and apply Codelaboon's gateway config, themes and private profile as a launch-time overlay instead of a vendored fork. With no installation present, OpenCode falls back to a checksum-verified managed upstream binary (pinned at 2.4.5), then to the vendored source runtime. Session export format follows the installed OpenCode major (v1/v2 files and databases are both read).
+- `codelaboon update` now also updates every installed engine: managed binaries refresh to the pinned/stable versions, vendored runtimes refresh to the bundled pin with superseded copies removed, system Antigravity runs `agy update`, and unused engines stay lazy. Use `codelaboon runtime update [--engine X]`, `codelaboon runtime status` for the resolved version of every engine, and `--no-engine-update` to opt out.
+- Add Antigravity CLI (`agy`) as a launchable and task engine on the gateway's Gemini lane, with a managed checksum-verified download fallback and native conversation resume. Its opaque protobuf conversation store is not part of the shared session library yet.
+
+Restart the background worker after upgrading so queued tasks launch through the new engine resolution.

@@ -601,6 +601,7 @@ class CodelaboonCLI:
         subparsers.add_parser("codex", help="Open native Codex on the Codelaboon backend")
         subparsers.add_parser("jcode", help="Open the native Jcode UI (Rust, automatic setup, free backend)")
         subparsers.add_parser("crush", help="Open the optional Crush native UI on Codelaboon free models")
+        subparsers.add_parser("antigravity", help="Open Antigravity CLI (agy) on Codelaboon's Gemini gateway lane")
 
         # List providers command
         providers_parser = subparsers.add_parser("providers", help="Provider management")
@@ -685,7 +686,7 @@ class CodelaboonCLI:
 
         # TUI command
         tui_parser = subparsers.add_parser("tui", help="Native OpenCode/OMP source TUI")
-        tui_parser.add_argument("--engine", choices=["opencode", "omp", "kilo", "claude", "crush", "jcode", "codex"], default="opencode", help='Native engine to open (default: opencode)')
+        tui_parser.add_argument("--engine", choices=["opencode", "omp", "kilo", "claude", "crush", "jcode", "codex", "antigravity"], default="opencode", help='Native engine to open (default: opencode)')
         tui_parser.add_argument("--setup", action="store_true", help="Install the selected fork's dependencies")
         tui_parser.add_argument("--profile", choices=["coding", "security"], default="coding")
         tui_parser.add_argument("--local-only", action="store_true", help="Use only local inference; disable cloud model fallback")
@@ -710,7 +711,7 @@ class CodelaboonCLI:
             "--no-path", action="store_true", help="Do not modify PATH"
         )
         install_parser.add_argument("--prepare-runtime", action="store_true", help="Prepare the default engine now instead of on first use")
-        install_parser.add_argument("--engine", choices=["opencode", "omp", "kilo", "claude", "crush", "jcode", "codex"], default="opencode", help=argparse.SUPPRESS)
+        install_parser.add_argument("--engine", choices=["opencode", "omp", "kilo", "claude", "crush", "jcode", "codex", "antigravity"], default="opencode", help=argparse.SUPPRESS)
 
         update_parser = subparsers.add_parser(
             "update", help="Pull latest source changes and reinstall codelaboon"
@@ -723,7 +724,8 @@ class CodelaboonCLI:
         )
         update_parser.add_argument("--prepare-runtime", action="store_true", help="Prepare the engine now instead of on first use")
         update_parser.add_argument('--no-runtime-check', action='store_true', help='Skip automatic checks/repair of installed source runtimes')
-        update_parser.add_argument("--engine", choices=["opencode", "omp", "kilo", "claude", "crush", "jcode", "codex"], default="opencode", help='Engine to prepare when --prepare-runtime is selected')
+        update_parser.add_argument('--no-engine-update', action='store_true', help='Do not refresh installed engines to this release\'s pinned versions')
+        update_parser.add_argument("--engine", choices=["opencode", "omp", "kilo", "claude", "crush", "jcode", "codex", "antigravity"], default="opencode", help='Engine to prepare when --prepare-runtime is selected')
 
         web_parser = subparsers.add_parser("web", help="Open the localhost web workspace")
         web_parser.add_argument("--port", type=int, default=8765)
@@ -754,13 +756,21 @@ class CodelaboonCLI:
             if not install(editable=args.editable, update_path=not args.no_path,
                            runtime=args.prepare_runtime, engine=args.engine):
                 sys.exit(1)
+            try:
+                from codelaboon.skills import install_skills
+                written = install_skills()
+                if written:
+                    print(f'Harness-framework skill installed for enabled engines ({len(written)} files).')
+            except Exception as error:
+                print(f'Skill installation skipped: {error}', file=sys.stderr)
             return
 
         if args.command == "update":
             from codelaboon.update import update
 
             if not update(editable=not args.no_editable, pull=not args.no_pull,
-                          runtime=args.prepare_runtime, engine=args.engine, check_runtime=not args.no_runtime_check):
+                          runtime=args.prepare_runtime, engine=args.engine, check_runtime=not args.no_runtime_check,
+                          engine_update=not args.no_engine_update):
                 sys.exit(1)
             return
 
@@ -950,7 +960,7 @@ def run_tui(engine="opencode", arguments=(), profile="coding", local_only=False,
         code = launch(engine, arguments, profile, local_only, theme)
     except (ValueError, RuntimeError, OSError, subprocess.CalledProcessError, requests.RequestException) as error:
         print(str(error), file=sys.stderr)
-        if engine in ('opencode', 'omp'):
+        if engine in ('opencode', 'omp', 'antigravity'):
             print(f'Inspect: codelaboon runtime status --engine {engine}\nRepair:  codelaboon runtime repair --engine {engine} --force', file=sys.stderr)
         sys.exit(2)
     if code:
@@ -972,7 +982,7 @@ def main() -> None:
                 stream.reconfigure(errors="replace")
             except (OSError, ValueError):
                 pass
-    if sys.argv[1:2] and sys.argv[1] in ("opencode", "omp", "kilo", "claude", "crush", "jcode", "codex"):
+    if sys.argv[1:2] and sys.argv[1] in ("opencode", "omp", "kilo", "claude", "crush", "jcode", "codex", "antigravity"):
         run_tui(sys.argv[1], sys.argv[2:])
         return
     if sys.argv[1:2] == ['accounts']:

@@ -4,6 +4,20 @@ Done / in progress / blocked tracking; objective continuity across sessions.
 
 ## Session History
 
+### Session 2026-12-05 — RC61 engine disable/remove and harness skill
+
+- Disable ≠ remove (confirmed with user): `runtime disable` persists hidden engines in `engine-state.json` (+ `CODELABOON_DISABLED_ENGINES`), enforced at launch/setup/update/catalog/session-sync; `runtime remove` deletes managed downloads and vendored runtimes (reporting freed bytes, optional `--delete-system` for just the system binary) and leaves the engine enabled to reinstall lazily. Neither touches profiles/sessions/credentials.
+- Engine catalog: `runtime status --json` rows now carry `enabled`, `launch_command`, `prepare_command`, `task_engine`, `session_library`.
+- Skill: improved `harness-framework` (FrameworkPrompting) shipped at `codelaboon/skills/harness-framework/SKILL.md` — engine visibility first (`runtime status --json` / generated `ENGINES.md`), disabled/missing/removed recovery, cross-engine handoff and delegation mechanisms, then the observe→model→experiment→verify→synthesize loop. Installed into each enabled engine's skills directory by `codelaboon install` / `ide install`, refreshed at launch (`ide skills` manages it manually).
+
+### Session 2026-12-05 — RC60 engine reuse, updates and session handoff
+
+- Sessions: one-step `sessions open <native-id> --from <engine> --engine <dest>` (import + enter), `resume --from` fallback, positional import/convert, native-source export, default non-overwriting output names, and load errors that print the corrected command. OpenCode exports follow the installed major (v1 files/databases and v2 typed-message files/`session_v2` tables both read and written).
+- Engines: OpenCode/OMP launches reuse existing installations with a launch-time overlay (gateway config, themes, private profile, env disables) replacing the functional fork patches; fallback order is existing → managed checksum-verified binary (OpenCode pinned 2.4.5) → vendored source (1.2.27/13.18.0, versions now recorded in `engines.json` and read by `import_upstreams.py`).
+- Updates: `codelaboon update` and `codelaboon runtime update` refresh every installed engine (managed to pin/stable, vendored to the bundled pin with legacy runtimes removed, system Antigravity via `agy update`); `runtime status` reports the resolved installation/version for all ten engines. `--no-engine-update` opts out.
+- Antigravity (`agy`) added as a launchable/task engine on the Gemini gateway lane with a manifest-verified managed download; its protobuf conversation store stays native-only (documented).
+- Verified against OpenCode 2.4.5 and agy 1.5.25 binaries in sandboxes (v2 session import/export and database read; agy custom-model Gemini endpoint call). Next objective: RC61 may retire the vendored bundles once binary reuse is proven in the field.
+
 ### Session 2026-11-26 — RC58 supervision record recovery
 
 - Record missing or invalid supervision interventions as failed attempts and keep the scheduler available to other tasks.

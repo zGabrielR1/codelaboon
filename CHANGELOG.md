@@ -1,3 +1,14 @@
+## 1.0.0rc61
+
+- Add distinct engine operations: `runtime disable`/`enable` hide or restore an engine without touching its files, while `runtime remove` deletes Codelaboon-managed installs (optional `--delete-system` for the system binary file) and leaves the engine enabled to reinstall lazily.
+- Ship the engine-aware harness-framework skill in the package and install it into every enabled engine's skills directory (on install and refreshed at launch), with a generated ENGINES.md catalog; `runtime status --json` gains enabled/launch/task/session capability fields.
+
+## 1.0.0rc60
+
+- Add one-step session handoff (`sessions open`, `resume --from`, positional import/convert, native-source export, default output names) and read/write OpenCode v1 and v2 session formats according to the installed binary.
+- Reuse existing OpenCode/OMP installations with a launch-time Codelaboon overlay, fall back to a managed checksum-verified OpenCode 2.4.5 binary, then to the vendored source runtime. `codelaboon update` and `codelaboon runtime update` refresh every installed engine; `runtime status` shows the resolved version per engine.
+- Add Antigravity CLI (`agy`) as a gateway-lane engine with managed download and native conversation resume.
+
 ## 1.0.0rc59
 
 - Make scope, file allowlists and verification commands optional for standard coding swarms. Add read-only, objective-related and entire-project scope presets, optional reviewer timing and configured model suggestions.

@@ -55,6 +55,16 @@ To pull the latest source and refresh the installed command in one step, run:
 python3 -m codelaboon update
 ```
 
+Updating also refreshes every already-installed engine (managed binaries and
+vendored runtimes) to the versions this release pins; engines you have never
+installed stay lazy. Use `--no-engine-update` to skip that step, or
+`codelaboon runtime update` to refresh engines on their own.
+`codelaboon runtime disable --engine X` hides an engine (files kept) and
+`codelaboon runtime remove --engine X` deletes the installs Codelaboon manages
+for it (the engine stays enabled and reinstalls on next use) — they are
+different operations. The `harness-framework` skill is installed into every
+enabled engine's skills directory on install and refreshed at launch
+(`codelaboon ide skills` manages it manually).
 Use `--no-pull` to reinstall only, or `--no-editable` for a regular user
 install. If changes don't seem to take effect, updating/reinstalling (and
 restarting `codelaboon`) ensures the running command uses the current code.
@@ -335,10 +345,14 @@ python3 -m codelaboon chat openrouter my-model "Hello" --temperature 0.2 --max-t
 
 ## Terminal UI (the main interface)
 
-Running `codelaboon` opens the pinned OpenCode source fork on `free (Auto)`.
-It runs OpenCode's own OpenTUI components, tool executor, themes, history,
+Running `codelaboon` opens OpenCode on `free (Auto)` — your existing OpenCode
+installation when one is present (with Codelaboon's gateway configuration,
+themes and private profile applied as a launch-time overlay), otherwise a
+checksum-verified managed OpenCode binary, otherwise the pinned vendored
+source fork. It runs OpenCode's own components, tool executor, themes, history,
 sessions and context compaction. The Python process keeps provider credentials
 and forwards the native wire protocols through a token-protected loopback gateway.
+`codelaboon runtime status` shows which installation and version each engine resolves to.
 
 ```bash
 python3 -m codelaboon install           # small core; engine dependencies fetched on first use
@@ -348,6 +362,7 @@ codelaboon omp                         # OMP; dependencies install automatically
 codelaboon kilo                        # optional official Kilo CLI and provider gateway
 codelaboon claude                      # Claude Code UI on free (Auto); no Claude subscription
 codelaboon crush                       # official Crush UI on free (Auto); automatic setup
+codelaboon antigravity                 # Antigravity CLI (agy) on the Gemini gateway lane
 codelaboon jcode                       # native Rust UI; free backend, persistent project sessions
 codelaboon tui --theme codelaboon-kilo   # explicit native Kilo-derived palette
 codelaboon tui --profile security       # authorized pentesting workflow
@@ -1017,6 +1032,9 @@ same free backend. **Disconnect Codex** restores the previous CLI setting.
 
 Shared sessions are available with `codelaboon sessions list` and
 `codelaboon sessions resume UNIVERSAL_ID --engine codex` (or another engine).
+To enter a session created by another agent in one step — for example a Codex
+session continued in Codelaboon's OpenCode — use
+`codelaboon sessions open NATIVE_ID --from codex --engine opencode`.
 A one-time `sessions convert` also exports native sessions for independent agents
 without adding them to the library or requiring Codelaboon at continuation time.
 See [universal sessions and standalone conversion](docs/universal-sessions.md).

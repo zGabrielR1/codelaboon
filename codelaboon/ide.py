@@ -83,6 +83,10 @@ def install(code=None,engine="claude"):
         package=build_vsix(Path(temporary)/'codelaboon.vsix',bootstrap)
         if engine == 'codex': subprocess.run([code,'--install-extension','openai.chatgpt'],check=True)
         subprocess.run([code,'--install-extension',str(package),'--force'],check=True)
+    from codelaboon.skills import install_skills
+    written = install_skills()
+    if written:
+        print(f'Harness-framework skill installed for enabled engines ({len(written)} files).')
     print('Codelaboon VS Code extension installed. Use Codelaboon: Open '+('Codex' if engine=='codex' else 'Claude Code')+'.')
 
 
@@ -119,11 +123,22 @@ def main(arguments=None):
     if args[:1]==['--claude-wrapper']:
         return claude_wrapper(args[1:])
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action',choices=['install','wrapper-path'])
+    parser.add_argument('action',choices=['install','wrapper-path','skills'])
     parser.add_argument('--code')
     parser.add_argument('--engine',choices=['claude','codex'],default='claude')
+    parser.add_argument('--skill-engine',choices=['opencode','omp','kilo','claude','crush','jcode','codex','devin','antigravity'],
+                        help='Install the harness skill for one engine only')
+    parser.add_argument('--remove',action='store_true',help='With "skills": delete the installed harness-framework skill copies')
     options=parser.parse_args(args)
     if options.action=='install': install(options.code,options.engine)
+    elif options.action=='skills':
+        from codelaboon.skills import install_skills, remove_skills
+        if options.remove:
+            removed = remove_skills()
+            print('\n'.join('Removed: '+path for path in removed) or 'No harness-framework skill copies found.')
+        else:
+            written = install_skills([options.skill_engine] if options.skill_engine else None)
+            print('\n'.join('Installed: '+path for path in written) or 'Harness-framework skill is already current for enabled engines.')
     else: print(wrapper_path())
 
 

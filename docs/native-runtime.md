@@ -1,13 +1,45 @@
 # Native runtimes and continuous workers
 
-## Source and packaging
+## Engine resolution and launch-time overlay (RC60)
 
-The default UI executes OpenCode v1.2.27, revision
-`4ee426ba549131c4903a71dfb6259200467aca81`. The OMP option executes
-Oh My Pi v13.18.0, revision `3f60ba602abead98563fdab1d9d3db6b28cef429`.
+Engines are reused, not duplicated. For OpenCode and OMP, launch resolution is:
+
+1. **An existing installation** — `$CODELABOON_OPENCODE_BIN`/`$CODELABOON_OMP_BIN`,
+   then PATH, then the vendor installers' locations (`~/.opencode/bin/opencode`,
+   `~/.local/bin/…`). This is how an up-to-date OpenCode 2.4.5 is used as-is.
+2. **A Codelaboon-managed binary** downloaded once and checksum-verified
+   (OpenCode: the pinned upstream release binary; see `OPENCODE_VERSION`).
+3. **The vendored source runtime** (OpenCode v1.2.27, revision
+   `4ee426ba549131c4903a71dfb6259200467aca81`; Oh My Pi v13.18.0, revision
+   `3f60ba602abead98563fdab1d9d3db6b28cef429`) as the offline fallback.
+
+Codelaboon's patches are applied at launch instead of by forking: the gateway
+provider configuration is injected (`OPENCODE_CONFIG_CONTENT`, OMP
+`models.json` + settings defaults in the private profile), themes are
+installed into the Codelaboon profile, XDG/agent directories point at the
+private profile, and autoupdate/model-fetch/default-plugin checks are
+disabled by environment. What the fork patches additionally changed inside
+the UI (animated logo, prompt spinner, task sidebar) only exists on the
+vendored source path; those details are upstream's own UI on a reused binary.
+Session files follow the binary in use: OpenCode 2.x sessions are written and
+read in the v2 typed-message format, 1.x in the v1 format.
+
+Updating engines: `codelaboon update` (and `codelaboon runtime update`)
+refreshes every engine that is already installed — managed binaries move to
+the pinned/stable version shipped with the release, vendored runtimes move
+to the bundled pin (superseded runtime directories are removed), and a
+system Antigravity installation runs its own `agy update`. Engines that were
+never installed stay lazy; `--prepare` installs one. `codelaboon runtime
+status` shows, per engine, how it resolves and which version is in use.
+`--no-engine-update` on `codelaboon update` skips the refresh step.
+
 Reference clones live under `~/.cache/codelaboon/development/forks/`. Runtime workspaces are imported by
-`scripts/import_upstreams.py`; reproducible patches live in `scripts/patches/`.
-`scripts/bundle_sources.py` builds separate, pinned release assets. The small
+`scripts/import_upstreams.py` (versions/revisions now come from
+`codelaboon/_vendor/engines.json`); reproducible patches live in `scripts/patches/`.
+To bump a vendored pin: update `version`/`revision` in the manifest, rebase
+the patch, re-import, rebuild with `scripts/bundle_sources.py`, verify with
+`scripts/verify_bundles.py`, and point the manifest URL/sha256 at the new
+release asset. `scripts/bundle_sources.py` builds separate, pinned release assets. The small
 wheel and source distribution contain the asset manifest, without engine bundles.
 Only provenance-listed files enter those archives; dependencies, sessions and
 credentials are excluded. Each archive includes upstream licenses, original file
@@ -318,3 +350,61 @@ installer but native execution on those hosts has not been verified here.
 See [lean runtime operations](lean-runtime.md) for external development caches,
 non-destructive storage relocation, native Jcode workers, bounded swarms and
 resource measurement scope. OpenCode remains the default interactive interface.
+
+## Disabling and removing engines (RC61)
+
+Disable and remove are different operations:
+
+| | `codelaboon runtime disable --engine X` | `codelaboon runtime remove --engine X` |
+|---|---|---|
+| Files | Kept untouched | Managed downloads and vendored runtimes deleted (freed space reported) |
+| Visibility | Hidden: launch, setup/repair, updates, task catalogs and session sync all skip it; `runtime status` shows `disabled` | Still enabled and visible; reinstalls lazily on next launch or `runtime update --prepare` |
+| Undo | `runtime enable --engine X` | Launch/prepare (or `runtime update --engine X --prepare`) |
+
+State is durable in `engine-state.json` in the configuration directory;
+`CODELABOON_DISABLED_ENGINES=a,b` adds temporary disables for one
+environment. Removal only deletes what Codelaboon manages. A system
+installation (found on PATH or in the vendor's install location) is kept and
+reported, unless `--delete-system` is passed, which deletes just that binary
+file — its data/profile stays with its own installer. Neither operation
+deletes engine profiles, sessions, or credentials.
+
+## Harness skill for every engine (RC61)
+
+Codelaboon implements the harness/FrameworkPrompting workflow by default
+(state files, verification commands, multi-engine launch), so the
+`harness-framework` skill ships inside the package
+(`codelaboon/skills/harness-framework/`) and is installed into each enabled
+engine's own skills directory by `codelaboon install` and `codelaboon ide
+install`, refreshed whenever an engine is launched through Codelaboon, and
+manageable directly with `codelaboon ide skills [--engine X] [--remove]`.
+Alongside `SKILL.md` it writes a generated `ENGINES.md` catalog (from
+`runtime status --json`: enabled state, version, launch command, task-engine
+and session-library capability) so agents can see all engines — including
+disabled ones, marked as such — before choosing or delegating. The skill
+teaches the observe→model→experiment→verify→synthesize loop plus the
+Codelaboon mechanisms for cross-engine session handoff (`sessions open`),
+durable task workers, and headless runs.
+
+## Antigravity CLI (RC60)
+
+`codelaboon antigravity` launches Google's Antigravity CLI (`agy`), reusing an
+existing installation (`agy`/`antigravity` on PATH, `~/.local/bin/agy`, or
+`$CODELABOON_ANTIGRAVITY_BIN`) or a checksum-verified managed download from
+Google's release manifest (SHA-512). agy only speaks the Gemini native
+protocol to a custom endpoint, so the Codelaboon overlay for this engine is a
+settings override file at `~/.gemini/antigravity-cli/codelaboon-settings.json`
+(the user's own `settings.json` is never rewritten) containing
+`modelProvider: gemini` and one custom model per gateway model served over
+the Google channel, plus `GOOGLE_GEMINI_BASE_URL` (gateway root) and
+`GEMINI_API_KEY` (the per-launch gateway token) in the environment. It needs
+a Gemini-lane model: sign in with `codelaboon login gemini` or configure a
+Gemini connection. Installation/account subcommands (`update`, `models`,
+`conversations`, …) run plain, without the overlay. Conversations stay in
+agy's own store, so `codelaboon antigravity --conversation <id>` resumes
+natively; because that store is an opaque protobuf trajectory format,
+Antigravity is not part of the shared session library (see
+[universal sessions](universal-sessions.md)). Headless print mode
+(`agy -p …`) works as the task engine protocol. `codelaboon runtime update`
+refreshes a managed Antigravity download from the stable manifest, or runs
+`agy update` for a system installation.

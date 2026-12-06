@@ -6,12 +6,12 @@ import shutil
 import subprocess
 import sys
 
-ENGINES = ('jcode','opencode','omp','kilo','claude','codex','crush','devin')
+ENGINES = ('jcode','opencode','omp','kilo','claude','codex','crush','devin','antigravity')
 
 
 def catalog():
     from codelaboon.external_engines import managed_executable
-    from codelaboon.runtime_management import inspect
+    from codelaboon.runtime_management import inspect, is_enabled
     rows=[]
     for engine in ENGINES:
         if engine=='devin':
@@ -21,10 +21,14 @@ def catalog():
         elif engine in ('opencode','omp'):
             state=inspect(engine)
             installed=state['state'] not in ('not_installed','unavailable')
+        elif engine=='antigravity':
+            from codelaboon.external_engines import existing_binary
+            installed=bool(existing_binary(engine)) or managed_executable(engine) is not None
         else:
             installed=bool(shutil.which(engine)) if engine!='jcode' else bool(os.environ.get('CODELABOON_JCODE_BIN') and Path(os.environ['CODELABOON_JCODE_BIN']).is_file())
             installed=installed or managed_executable(engine) is not None
-        rows.append({'id':engine,'installed':installed,'native_swarm':engine=='jcode',
+        enabled=is_enabled(engine)
+        rows.append({'id':engine,'installed':installed and enabled,'enabled':enabled,'native_swarm':engine=='jcode',
             'worker_limit':1000 if engine=='jcode' else 1,
             'coordination':'native swarm' if engine=='jcode' else 'portable coordinator',
             'native_account':engine=='devin',
@@ -48,6 +52,7 @@ def command(engine, model, prompt_file):
     if engine=='claude':return ['-p',prompt,'--output-format','json','--model',wire_model]
     if engine=='codex':return ['exec','--skip-git-repo-check','--json','--model',wire_model,prompt]
     if engine=='crush':return ['run','--quiet',prompt]
+    if engine=='antigravity':return ['-p',prompt]
     return ['--model',wire_model,'run','--json',prompt]
 
 
@@ -68,10 +73,10 @@ def run(engine, model, prompt_file, runtime):
     process=subprocess.Popen([sys.executable,str(source),'tui','--engine',engine,'--',*arguments],
         stdout=subprocess.PIPE,stderr=sys.stderr,text=True,encoding='utf-8',errors='replace',env=env,start_new_session=os.name!='nt')
     try:
-        if engine in ('claude','crush','jcode'):
+        if engine in ('claude','crush','jcode','antigravity'):
             output,_=process.communicate()
             if process.returncode:raise RuntimeError(f'{engine} task failed (exit={process.returncode})')
-            if engine=='crush':text=output
+            if engine in ('crush','antigravity'):text=output
             else:
                 try:
                     result = json.loads(output)

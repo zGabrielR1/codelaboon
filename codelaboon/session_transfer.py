@@ -85,19 +85,46 @@ def codex_history(path,seen=None,depth=0,value=None):
 def decode(engine,value,source=''):
     messages=[];native='';cwd='';title='';timestamp=now()
     if engine in ('opencode','kilo'):
-        info=value['info'];native=info['id'];cwd=info.get('directory','');title=info.get('title','')
+        info=value['info'];native=info['id'];title=info.get('title','')
         source_messages=value.get('messages',[])
-        reverted=info.get('revert',{}).get('messageID')
-        if reverted:
-            if not any(r['info'].get('id')==reverted for r in source_messages):raise ValueError('Reverted source checkpoint is absent')
-            source_messages=source_messages[:next(i for i,r in enumerate(source_messages) if r['info'].get('id')==reverted)]
-        for row in source_messages:
-            info=row['info'];parts=row.get('parts',[]);blocks=[]
-            for part in parts:
-                if part.get('type')=='text':blocks.append(part.get('text',''))
-                elif part.get('type')=='tool':blocks.append('[Source tool record] '+json.dumps(part,ensure_ascii=False))
-                elif part.get('type')=='file':blocks.append('[Source attachment] '+json.dumps(part,ensure_ascii=False))
-            if blocks:messages.append({'role':info['role'],'content':'\n'.join(blocks)})
+        if 'location' in info or (source_messages and isinstance(source_messages[0],dict)
+                                  and 'info' not in source_messages[0] and 'type' in source_messages[0]):
+            # OpenCode 2.x typed-message export (SessionTransfer.Data).
+            cwd=(info.get('location') or {}).get('directory','')
+            for row in source_messages:
+                if not isinstance(row,dict):continue
+                kind=row.get('type')
+                if kind=='user':
+                    content=row.get('text','')
+                    if row.get('files'):content+='\n[Source attachment] '+json.dumps(row['files'],ensure_ascii=False)
+                    if content:messages.append({'role':'user','content':content})
+                elif kind=='assistant':
+                    blocks=[]
+                    for part in row.get('content',[]) or []:
+                        if not isinstance(part,dict):continue
+                        part_kind=part.get('type')
+                        if part_kind=='text':blocks.append(part.get('text',''))
+                        elif part_kind=='tool':blocks.append('[Source tool record] '+json.dumps(part,ensure_ascii=False))
+                        elif part_kind in ('file','media','image'):blocks.append('[Source attachment] '+json.dumps(part,ensure_ascii=False))
+                    if blocks:messages.append({'role':'assistant','content':'\n'.join(blocks)})
+                elif kind in ('system','synthetic'):
+                    if row.get('text'):messages.append({'role':'system','content':row['text']})
+                elif kind=='compaction':
+                    summary=row.get('text') or row.get('summary') or ''
+                    if summary:messages.append({'role':'user','content':'[Source compaction summary]\n'+summary})
+        else:
+            cwd=info.get('directory','')
+            reverted=info.get('revert',{}).get('messageID')
+            if reverted:
+                if not any(r['info'].get('id')==reverted for r in source_messages):raise ValueError('Reverted source checkpoint is absent')
+                source_messages=source_messages[:next(i for i,r in enumerate(source_messages) if r['info'].get('id')==reverted)]
+            for row in source_messages:
+                info=row['info'];parts=row.get('parts',[]);blocks=[]
+                for part in parts:
+                    if part.get('type')=='text':blocks.append(part.get('text',''))
+                    elif part.get('type')=='tool':blocks.append('[Source tool record] '+json.dumps(part,ensure_ascii=False))
+                    elif part.get('type')=='file':blocks.append('[Source attachment] '+json.dumps(part,ensure_ascii=False))
+                if blocks:messages.append({'role':info['role'],'content':'\n'.join(blocks)})
     elif engine=='jcode':
         native=value['id'];cwd=value.get('working_dir','');title=value.get('custom_title') or value.get('title','');timestamp=value.get('created_at',timestamp)
         messages=[{'role':row['role'].lower(),'content':text(row.get('content',[]))} for row in value.get('messages',[])]
@@ -213,8 +240,30 @@ def save(document,identity=None):
 
 def load(identity):
     with library() as db:row=db.execute('SELECT document FROM sessions WHERE id=?',(identity,)).fetchone()
-    if not row:raise ValueError('Unknown universal session ID')
+    if not row:raise ValueError('Unknown universal session ID: '+str(identity)+'. Import a native session first with '
+        '"codelaboon sessions import --engine <engine> --source <id>", or open one directly with '
+        '"codelaboon sessions open <id> --from <engine> --engine <destination>"')
     return json.loads(zlib.decompress(row[0]))
+
+
+def opencode_format(requested='auto'):
+    """Session export format for OpenCode: v2 for installed 2.x binaries, else v1."""
+    if requested in ('v1','v2'):return requested
+    try:
+        from codelaboon.external_engines import resolved_binary
+        resolved=resolved_binary('opencode')
+    except Exception:
+        resolved=None
+    return 'v2' if resolved and resolved[1] and resolved[1]>=(2,0,0) else 'v1'
+
+
+def resolve_universal(identity,source_engine=None,source=None,home=None):
+    """Universal ID for a library ID, importing a native session when asked."""
+    try:
+        load(identity);return identity
+    except ValueError:
+        if not source_engine:raise
+    return save(read_source(source_engine,source or identity,home))
 
 
 def native_home(engine,private=False):
@@ -243,6 +292,22 @@ def from_database(engine,path,identity=None):
                     metadata=path.parent/'.codelaboon-project.json'
                     cwd=json.loads(metadata.read_text()).get('cwd','') if metadata.exists() else (str(path.parent.parent) if path.parent.name=='.crush' else '')
                     yield decode(engine,{'session':dict(row),'messages':messages,'cwd':cwd},path)
+            return
+        tables={row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if 'session_v2' in tables and 'session_message' in tables:
+            # OpenCode 2.x storage: typed messages in session_message.data.
+            args=(identity,) if identity else ()
+            query='SELECT id, directory, title FROM session_v2'+(' WHERE id=?' if identity else '')
+            for sid,cwd_dir,title in db.execute(query,args):
+                messages=[]
+                for kind,raw in db.execute('SELECT type, data FROM session_message WHERE session_id=? ORDER BY seq, time_created, id',(sid,)):
+                    try:message=json.loads(raw)
+                    except (ValueError,TypeError):continue
+                    if isinstance(message,dict):
+                        message.setdefault('type',kind);messages.append(message)
+                if messages:
+                    try:yield decode(engine,{'info':{'id':sid,'title':title,'location':{'directory':cwd_dir or ''}},'messages':messages},path)
+                    except ValueError:continue
             return
         query='SELECT id, project_id, directory, title, version, time_created, time_updated FROM session'
         args=()
@@ -300,7 +365,7 @@ def portable_messages(document):
         yield {'role':role,'content':content}
 
 
-def encode(document,engine,cwd=None,model=None):
+def encode(document,engine,cwd=None,model=None,opencode_format='v1'):
     identity=str(uuid.uuid4());stamp=now();cwd=str(Path(cwd or document.get('cwd') or Path.cwd()).expanduser().resolve())
     provider,_,model_id=(model or 'historical/imported-context').partition('/')
     messages=list(portable_messages(document));ms=int(datetime.now(timezone.utc).timestamp()*1000)
@@ -313,6 +378,23 @@ def encode(document,engine,cwd=None,model=None):
                          'messages':[{'id':str(uuid.uuid4()),'session_id':identity,'role':m['role'],'parts':json.dumps([{'type':'text','data':{'text':m['content']}}]),
                                       'created_at':int(ms/1000)-len(messages)+index,'updated_at':int(ms/1000)-len(messages)+index,'finished_at':int(ms/1000)-len(messages)+index} for index,m in enumerate(messages)]}
     if engine in ('opencode','kilo'):
+        if engine=='opencode' and opencode_format=='v2':
+            identity='ses_'+secrets.token_hex(13);rows=[];ms=int(datetime.now(timezone.utc).timestamp()*1000)
+            sequence=messages if messages and messages[0]['role']=='user' else [{'role':'user','content':'Continue this imported historical conversation.'}]+messages
+            for index,message in enumerate(sequence):
+                mid='msg_'+f'{ms+index:013x}'+secrets.token_hex(6);created=ms-len(sequence)+index
+                if message['role']=='user':
+                    rows.append({'id':mid,'time':{'created':created},'text':message['content'],'files':[],'type':'user'})
+                else:
+                    rows.append({'id':mid,'time':{'created':created,'completed':created},'type':'assistant','agent':'build',
+                                 'model':{'id':model_id,'providerID':provider,'variant':'default'},
+                                 'content':[{'type':'text','text':message['content']}],'finish':'stop','cost':0,
+                                 'tokens':{'input':0,'output':0,'reasoning':0,'cache':{'read':0,'write':0}}})
+            info={'id':identity,'projectID':'global','cost':0,
+                  'tokens':{'input':0,'output':0,'reasoning':0,'cache':{'read':0,'write':0}},
+                  'time':{'created':ms,'updated':ms},'title':document['title'],'location':{'directory':cwd}}
+            if model:info['model']={'id':model_id,'providerID':provider,'variant':'default'}
+            return identity,{'info':info,'messages':rows}
         identity='ses_'+secrets.token_hex(13);rows=[];parent=None
         for index,message in enumerate(messages):
             mid='msg_'+f'{ms+index:013x}'+secrets.token_hex(6)
@@ -392,8 +474,10 @@ def install_export(engine,value,identity,home,cwd):
 
 def sync_private():
     """Index changed Codelaboon profiles; independent homes remain opt-in."""
+    from codelaboon.runtime_management import is_enabled
     count=0
     for engine in ENGINES:
+        if not is_enabled(engine):continue
         root=data_dir()/'jcode' if engine=='jcode' else (config_dir()/'crush/projects' if engine=='crush' else native_home(engine,True))
         if not root.exists():continue
         pattern='**/sessions/*.json' if engine=='jcode' else ('**/crush.db' if engine=='crush' else '*.db'  if engine in ('opencode','kilo') else ('projects/*/*.jsonl' if engine=='claude' else 'sessions/**/*.jsonl'))
@@ -432,7 +516,7 @@ def bind(identity,engine,path,native):
 def resume(identity,engine,prompt=None,directory=None,model="free"):
     document=load(identity);cwd=Path(directory or document.get('cwd') or Path.cwd()).expanduser().resolve()
     if not cwd.is_dir():raise ValueError('Original project is absent. Export with --cwd to select another project.')
-    native,value=encode(document,engine,str(cwd),'codelaboon/'+model)
+    native,value=encode(document,engine,str(cwd),'codelaboon/'+model,opencode_format=opencode_format())
     previous=Path.cwd()
     from codelaboon.native_tui import launch
     try:
@@ -462,18 +546,52 @@ def resume(identity,engine,prompt=None,directory=None,model="free"):
         sync_private()
 
 
+def _default_output(engine):
+    extension='.jsonl' if engine in ('codex','claude','omp') else '.json'
+    candidate=Path.cwd()/f'{engine}-session{extension}';number=2
+    while candidate.exists():
+        candidate=Path.cwd()/f'{engine}-session-{number}{extension}';number+=1
+    return candidate
+
+
 def main(arguments=None):
-    parser=argparse.ArgumentParser(description=__doc__);sub=parser.add_subparsers(dest='action',required=True)
+    examples=("Examples:\n"
+              "  codelaboon sessions open <native-id> --from codex --engine opencode\n"
+              "  codelaboon sessions import codex <native-id>\n"
+              "  codelaboon sessions export <universal-id> --engine opencode\n"
+              "  codelaboon sessions convert codex <native-id> opencode --model provider/model")
+    parser=argparse.ArgumentParser(description=__doc__,epilog=examples);sub=parser.add_subparsers(dest='action',required=True)
     listing=sub.add_parser('list');listing.add_argument('--json',action='store_true');sub.add_parser('sync')
-    res=sub.add_parser('resume');res.add_argument('id');res.add_argument('--engine',choices=ENGINES,default='opencode');res.add_argument('--prompt',help='Run a single continuation headlessly');res.add_argument('--cwd',help='Continue in another project directory')
-    imp=sub.add_parser('import');imp.add_argument('--engine',choices=ENGINES,required=True);imp.add_argument('--source',required=True);imp.add_argument('--home')
-    export=sub.add_parser('export');export.add_argument('id');export.add_argument('--engine',choices=ENGINES,required=True)
-    convert=sub.add_parser('convert');convert.add_argument('--from',dest='source_engine',choices=ENGINES,required=True);convert.add_argument('--source',required=True);convert.add_argument('--home');convert.add_argument('--to',dest='engine',choices=ENGINES,required=True)
+    res=sub.add_parser('resume',help='Resume a universal session, optionally importing a native ID first with --from')
+    res.add_argument('id');res.add_argument('--engine',choices=ENGINES,default='opencode');res.add_argument('--from',dest='source_engine',choices=ENGINES,help='Source engine when the ID is a native session to import first')
+    res.add_argument('--prompt',help='Run a single continuation headlessly');res.add_argument('--cwd',help='Continue in another project directory');res.add_argument('--model',default='free');res.add_argument('--home')
+    opn=sub.add_parser('open',help='Import a native session (or take a universal ID) and enter it in an engine')
+    opn.add_argument('id');opn.add_argument('--engine',choices=ENGINES,default='opencode');opn.add_argument('--from',dest='source_engine',choices=ENGINES,help='Source engine when the ID is a native session to import first')
+    opn.add_argument('--prompt',help='Run a single continuation headlessly');opn.add_argument('--cwd',help='Continue in another project directory');opn.add_argument('--model',default='free');opn.add_argument('--home')
+    imp=sub.add_parser('import',help='Register a native session in the shared library, printing its universal ID')
+    imp.add_argument('engine',nargs='?',choices=ENGINES,metavar='ENGINE');imp.add_argument('source_pos',nargs='?',metavar='SOURCE')
+    imp.add_argument('--engine',dest='engine_opt',choices=ENGINES);imp.add_argument('--source',dest='source_opt');imp.add_argument('--home')
+    export=sub.add_parser('export',help='Export a library session (or a native session with --from) to a destination engine file')
+    export.add_argument('id');export.add_argument('--engine',choices=ENGINES,required=True);export.add_argument('--from',dest='source_engine',choices=ENGINES,help='Source engine when the ID is a native session, exported without the library');export.add_argument('--home')
+    convert=sub.add_parser('convert',help='Convert one native session to another engine file without the library')
+    convert.add_argument('convert_engine',nargs='?',choices=ENGINES,metavar='SOURCE_ENGINE');convert.add_argument('convert_source',nargs='?',metavar='SOURCE');convert.add_argument('convert_dest',nargs='?',choices=ENGINES,metavar='DEST_ENGINE')
+    convert.add_argument('--from',dest='source_engine',choices=ENGINES);convert.add_argument('--source',dest='source_opt');convert.add_argument('--home');convert.add_argument('--to',dest='engine',choices=ENGINES)
     for cmd in (export,convert):
-        cmd.add_argument('--output',required=True);cmd.add_argument('--cwd');cmd.add_argument('--install',action='store_true');cmd.add_argument('--target-home');cmd.add_argument('--model',help='Destination provider/model for native OpenCode/Kilo')
+        cmd.add_argument('--output',help='Export file (default: ./<engine>-session.json, never overwriting)');cmd.add_argument('--cwd');cmd.add_argument('--install',action='store_true');cmd.add_argument('--target-home');cmd.add_argument('--model',help='Destination provider/model for native OpenCode/Kilo');cmd.add_argument('--format',choices=('auto','v1','v2'),default='auto',help='OpenCode export format (auto follows the installed OpenCode major version)')
     args=parser.parse_args(arguments)
+    if args.action=='import':
+        args.engine=args.engine_opt or args.engine;args.source=args.source_opt or args.source_pos
+        if not args.engine or not args.source:
+            imp.error('import needs an engine and a source: codelaboon sessions import <engine> <id-or-path>')
+    if args.action=='convert':
+        args.source_engine=args.source_engine or args.convert_engine;args.source=args.source_opt or args.convert_source;args.engine=args.engine or args.convert_dest
+        if not args.source_engine or not args.source or not args.engine:
+            convert.error('convert needs source engine, source and destination: codelaboon sessions convert <source-engine> <id-or-path> <dest-engine>')
     try:
-        if args.action=='resume':raise SystemExit(resume(args.id,args.engine,args.prompt,args.cwd))
+        if args.action in ('resume','open'):
+            universal=resolve_universal(args.id,args.source_engine,home=getattr(args,'home',None))
+            if args.action=='open':print('Universal ID:',universal)
+            raise SystemExit(resume(universal,args.engine,args.prompt,args.cwd,args.model))
         if args.action=='sync':print('Indexed',sync_private(),'native sessions');return
         if args.action=='list':
             sync_private()
@@ -484,14 +602,19 @@ def main(arguments=None):
                 for row in rows:print('\t'.join(str(row[key]).replace('\n',' ').replace('\t',' ') for key in ('id','title','cwd')))
             return
         if args.action=='import':print(save(read_source(args.engine,args.source,args.home)));return
-        document=load(args.id) if args.action=='export' else read_source(args.source_engine,args.source,args.home)
-        identity,value=encode(document,args.engine,args.cwd,args.model)
-        path=write_export(args.output,value)
+        if args.action=='export':
+            document=read_source(args.source_engine,args.id,args.home) if args.source_engine else load(args.id)
+        else:
+            document=read_source(args.source_engine,args.source,args.home)
+        fmt=opencode_format(getattr(args,'format','auto'))
+        identity,value=encode(document,args.engine,args.cwd,args.model,opencode_format=fmt)
+        path=write_export(args.output or _default_output(args.engine),value)
         print('Export:',path,'\nNative ID:',identity)
         if args.install:
             installed=install_export(args.engine,value,identity,args.target_home or native_home(args.engine),args.cwd or document['cwd'])
             print('Installed:',installed)
-        if args.engine in ('opencode','kilo'):print('Next:',args.engine,'import',str(path),'\nThen:',args.engine,'--session',identity,'--model',args.model or '<your-provider/model>')
+        if args.engine=='opencode' and fmt=='v2':print('Next: opencode session import',str(path),'\nThen: opencode --session',identity,'(model comes from the destination configuration)')
+        elif args.engine in ('opencode','kilo'):print('Next:',args.engine,'import',str(path),'\nThen:',args.engine,'--session',identity,'--model',args.model or '<your-provider/model>')
         elif args.engine=='codex':print('Next: codex resume',identity,'(after --install into the Codex home)')
         elif args.engine=='claude':print('Next: claude --resume',identity,'(after --install into the Claude home)')
         elif args.engine=='omp':print('Next: omp --session',str(path))

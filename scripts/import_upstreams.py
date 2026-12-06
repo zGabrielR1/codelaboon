@@ -16,12 +16,17 @@ import sys
 sys.path.insert(0, str(ROOT))
 from codelaboon.paths import development_dir
 DEV = development_dir()
+# The shipped manifest is the single source of truth for bundled versions:
+# bump version/revision there, rebase scripts/patches/<name>.patch, then run
+# this script, scripts/bundle_sources.py and scripts/verify_bundles.py.
+_MANIFEST = json.loads((ROOT / "codelaboon/_vendor/engines.json").read_text(encoding="utf-8"))["engines"]
+_ENTRIES = {"opencode": "opencode", "omp": "@oh-my-pi/pi-coding-agent"}
 SPECS = {
-    "opencode": ("https://github.com/anomalyco/opencode", "v1.2.27", "opencode"),
-    "oh-my-pi": ("https://github.com/can1357/oh-my-pi", "v13.18.0", "@oh-my-pi/pi-coding-agent"),
+    "opencode": (_MANIFEST["opencode"]["repository"], "v" + _MANIFEST["opencode"]["version"], _ENTRIES["opencode"]),
+    "oh-my-pi": (_MANIFEST["omp"]["repository"], "v" + _MANIFEST["omp"]["version"], _ENTRIES["omp"]),
 }
-REVISIONS = {"opencode": "4ee426ba549131c4903a71dfb6259200467aca81",
-             "oh-my-pi": "3f60ba602abead98563fdab1d9d3db6b28cef429"}
+REVISIONS = {"opencode": _MANIFEST["opencode"]["revision"],
+             "oh-my-pi": _MANIFEST["omp"]["revision"]}
 
 
 def import_source(name, url, ref, entry):

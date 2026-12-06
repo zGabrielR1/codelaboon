@@ -134,7 +134,9 @@ def check_startup(engine, root, bun):
 
 
 def setup(engine, force=False):
-    if engine in ("claude", "kilo", "crush", "jcode", "codex"):
+    from codelaboon.runtime_management import require_enabled
+    require_enabled(engine)
+    if engine in ("claude", "kilo", "crush", "jcode", "codex", "antigravity"):
         from codelaboon.external_engines import setup as install_external
         return install_external(engine)
     root = source_root(engine)
@@ -190,9 +192,12 @@ def setup(engine, force=False):
     print('Verifying '+engine+' dependency manifests and startup imports...', file=sys.stderr)
     snapshot = dependency_snapshot(root)
     check_startup(engine, root, bun)
+    from codelaboon.engine_assets import record
+    info = record(engine)
     temporary_marker = root / ('.codelaboon-ready-'+uuid.uuid4().hex+'.tmp')
     temporary_marker.write_text(json.dumps({'format':3, 'engine':engine,
         'development':os.environ.get('CODELABOON_DEV_RUNTIME') == '1',
+        'version':info.get('version'), 'archive_sha256':info.get('sha256'),
         'dependency_manifests':snapshot})+'\n', encoding='utf-8')
     temporary_marker.replace(marker)
 
@@ -265,20 +270,113 @@ def omp_config(rows, url):
     }}}
 
 
+def _binary_resolution(engine):
+    """Existing/managed engine binary with its version, or None to use vendored source.
+
+    OpenCode falls back to a checksum-verified managed download when no existing
+    installation is found; the vendored source runtime stays the last resort.
+    """
+    from codelaboon.external_engines import resolved_binary
+    try:
+        resolved = resolved_binary(engine)
+    except Exception:
+        resolved = None
+    if resolved:
+        return resolved
+    if engine != "opencode":
+        return None
+    try:
+        return resolved_binary(engine, download=True)
+    except Exception as error:
+        print(f'No usable OpenCode binary found ({error}); using the vendored source runtime.',
+              file=sys.stderr)
+        return None
+
+
+def _opencode_binary_args(version, arguments, project):
+    """Adapt Codelaboon's engine arguments to an installed OpenCode binary."""
+    args = list(arguments)
+    if args[:1] in (["--version"], ["--help"], ["-v"], ["-h"]):
+        return args
+    modern = bool(version and version >= (2, 0, 0))
+    head = ["--standalone"] if modern else []
+    if args and args[0] in ("import", "export"):
+        return head + (["session", args[0], *args[1:]] if modern else args)
+    if args and args[0] in ("run", "session"):
+        return head + args
+    if modern:
+        # The 2.x TUI takes its model from configuration, not a --model flag.
+        cleaned = []
+        skip = False
+        for item in args:
+            if skip:
+                skip = False
+                continue
+            if item == "--model":
+                skip = True
+                continue
+            if item.startswith("--model="):
+                continue
+            cleaned.append(item)
+        args = cleaned
+    return head + [str(project), *args]
+
+
+def _omp_overlay(state, rows, url, theme, local_only):
+    """Write the launch-time OMP overlay (models + settings) into the private profile.
+
+    This replaces the vendored fork patches when an existing OMP installation is
+    reused: the gateway models file and the settings defaults are plain files
+    the upstream binary reads from its agent directory.
+    """
+    state = Path(state)
+    state.mkdir(parents=True, exist_ok=True)
+    (state / "models.json").write_text(json.dumps(omp_config(rows, url)), encoding="utf-8")
+    settings_path = state / "settings.json"
+    try:
+        settings = json.loads(settings_path.read_text(encoding="utf-8"))
+        if not isinstance(settings, dict):
+            settings = {}
+    except (OSError, ValueError):
+        settings = {}
+    from codelaboon import native_themes
+    dark = theme or os.environ.get("CODELABOON_THEME") or native_themes.DEFAULT
+    settings.update({
+        "theme.dark": dark,
+        "theme.light": f"{dark}-light",
+        "startup.checkUpdate": False,
+        "collapseChangelog": True,
+        "compaction.reserveTokens": 1024 if local_only else 4096,
+        "compaction.keepRecentTokens": 2048 if local_only else 8192,
+    })
+    settings_path.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+    return state / "models.json"
+
+
 def launch(engine="opencode", arguments=(), profile="coding", local_only=False, theme=None):
     from codelaboon.execution_policy import profile as task_profile
+    from codelaboon.runtime_management import require_enabled
+    require_enabled(engine)
+    try:
+        from codelaboon.skills import ensure_engine_skill
+        ensure_engine_skill(engine)
+    except Exception:
+        pass
     profile=task_profile(profile)
-    if engine in ("claude", "kilo", "crush", "jcode", "codex"):
+    if engine in ("claude", "kilo", "crush", "jcode", "codex", "antigravity"):
         from codelaboon.external_engines import launch as launch_external
         return launch_external(engine, arguments, profile, local_only)
     from codelaboon.cli import CodelaboonCLI
     from codelaboon.native_gateway import serve
 
-    root = source_root(engine)
-    if not ready(root):
-        print(f"Preparing or repairing {engine} runtime...", file=sys.stderr)
-        setup(engine)
-    bun = bun_executable()
+    binary = _binary_resolution(engine)
+    root = bun = None
+    if binary is None:
+        root = source_root(engine)
+        if not ready(root):
+            print(f"Preparing or repairing {engine} runtime...", file=sys.stderr)
+            setup(engine)
+        bun = bun_executable()
     project = Path.cwd().resolve()
     cli = CodelaboonCLI()
     cli.load_providers()
@@ -315,6 +413,9 @@ def launch(engine="opencode", arguments=(), profile="coding", local_only=False, 
             if os.environ.get("CODELABOON_TASK_CHAT_MODEL"):
                 config["small_model"]="codelaboon/free"
                 config["compaction"]["auto"]=False
+            if binary:
+                # Launch-time overlay replacing the vendored fork's theme patch.
+                config["theme"] = theme or os.environ.get("CODELABOON_THEME") or native_themes.DEFAULT
             if local_only:
                 config["enabled_providers"] = ["codelaboon"]
                 config["compaction"]["reserved"] = 1024
@@ -327,31 +428,39 @@ def launch(engine="opencode", arguments=(), profile="coding", local_only=False, 
             env["OPENCODE_DISABLE_MODELS_FETCH"] = "true"
             env["OPENCODE_DISABLE_DEFAULT_PLUGINS"] = "true"
             env["CODELABOON_RUNTIME"] = "1"
-            snapshot = root / ".codelaboon-models.json"
-            if snapshot.is_file():
-                env["OPENCODE_MODELS_PATH"] = str(snapshot)
+            if not binary:
+                snapshot = root / ".codelaboon-models.json"
+                if snapshot.is_file():
+                    env["OPENCODE_MODELS_PATH"] = str(snapshot)
             state = Path(env.get("CODELABOON_NATIVE_DIR") or config_dir() / "native")
             native_themes.install(engine, state / "config/opencode")
             for kind in ("CONFIG", "DATA", "STATE", "CACHE"):
                 env[f"XDG_{kind}_HOME"] = str(state / kind.lower())
-            package = root / "packages/opencode"
-            command = [bun, "run", "--conditions=browser", "--preload",
-                       str(root / "node_modules/@opentui/solid/scripts/preload.ts"), str(package / "src/index.ts")]
-            command.extend(arguments if arguments and arguments[0] in ("run", "export", "import", "session")
-                           else [str(project), *arguments])
+            if binary:
+                command = [binary[0], *_opencode_binary_args(binary[1], arguments, project)]
+            else:
+                package = root / "packages/opencode"
+                command = [bun, "run", "--conditions=browser", "--preload",
+                           str(root / "node_modules/@opentui/solid/scripts/preload.ts"), str(package / "src/index.ts")]
+                command.extend(arguments if arguments and arguments[0] in ("run", "export", "import", "session")
+                               else [str(project), *arguments])
             cwd = project
         else:
             if local_only:
                 env["CODELABOON_SMALL_CONTEXT"] = "1"
-            models = Path(temporary) / "models.json"
-            models.write_text(json.dumps(omp_config(rows, url)), encoding="utf-8")
-            env["CODELABOON_MODELS_FILE"] = str(models)
             state = Path(env["CODELABOON_NATIVE_DIR"]) / "omp" if env.get("CODELABOON_NATIVE_DIR") else config_dir() / "omp"
+            if binary:
+                models = _omp_overlay(state, rows, url, theme, local_only)
+                command = [binary[0], "--model", "codelaboon/" + default, *arguments]
+            else:
+                models = Path(temporary) / "models.json"
+                models.write_text(json.dumps(omp_config(rows, url)), encoding="utf-8")
+                command = [bun, str(root / "packages/coding-agent/src/cli.ts"),
+                           "--model", "codelaboon/" + default, *arguments]
+            env["CODELABOON_MODELS_FILE"] = str(models)
             native_themes.install(engine, state)
             env["PI_CONFIG_DIR"] = str(state)
             env["PI_CODING_AGENT_DIR"] = str(state)
-            command = [bun, str(root / "packages/coding-agent/src/cli.ts"),
-                       "--model", "codelaboon/" + default, *arguments]
             if profile == "security":
                 command.extend(["--append-system-prompt", str(Path(__file__).parent / "prompts/security.md")])
             cwd = project
