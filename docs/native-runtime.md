@@ -12,6 +12,8 @@ Engines are reused, not duplicated. For OpenCode and OMP, launch resolution is:
 3. **The vendored source runtime** (OpenCode v1.2.27, revision
    `4ee426ba549131c4903a71dfb6259200467aca81`; Oh My Pi v13.18.0, revision
    `3f60ba602abead98563fdab1d9d3db6b28cef429`) as the offline fallback.
+   `CODELABOON_ENGINE_SOURCE=vendored` forces this path (the native UI smoke
+   checks use it, since they verify the fork's own UI).
 
 Codelaboon's patches are applied at launch instead of by forking: the gateway
 provider configuration is injected (`OPENCODE_CONFIG_CONTENT`, OMP
