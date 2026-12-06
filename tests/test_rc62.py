@@ -29,6 +29,15 @@ class WheelArtifactInstall(unittest.TestCase):
         self.assertEqual(install.call_args.kwargs['artifact'], '/tmp/codelaboon.whl')
 
 
+class VendoredSourceSelection(unittest.TestCase):
+    def test_vendored_env_skips_binary_resolution(self):
+        from codelaboon import native_tui
+        with patch.dict(os.environ, CODELABOON_ENGINE_SOURCE='vendored'), \
+                patch('codelaboon.external_engines.resolved_binary') as resolved:
+            self.assertIsNone(native_tui._binary_resolution('opencode'))
+            resolved.assert_not_called()
+
+
 class InstallerScripts(unittest.TestCase):
     def test_shell_installer_is_verified_wheel_flow_with_source_fallback(self):
         text = (ROOT / 'scripts/install.sh').read_text(encoding='utf-8')
