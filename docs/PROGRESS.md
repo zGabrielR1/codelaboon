@@ -4,6 +4,11 @@ Done / in progress / blocked tracking; objective continuity across sessions.
 
 ## Session History
 
+### Session 2026-12-05 — RC65 Hermes as an opt-in task engine
+
+- Judgement call (user asked): a full Hermes clone as the default worker would trade away Codelaboon's multi-engine choice, scope supervision, privilege cases and independent verification for duplicated memory/skills machinery. Kept RC64's Hermes-like supervisor as default; added genuine Hermes as an opt-in engine instead.
+- `codelaboon/hermes_engine.py`: isolated `HERMES_HOME` profile (per worker runtime dir), auth.json symlinked from the user's Hermes login or seeded from the Codelaboon `login hermes` session, minimal `config.yaml`, concrete model always passed (task model, else the user's Hermes default — fresh profiles without `-m` otherwise resolve to paid defaults and fail on free accounts). Wired into `native_tui.launch/setup`, `engine_tasks` (catalog/command/run text protocol), cloud worker choices, task-actions supported list, VS Code picker, skill dirs, and runtime registries (system installation; `runtime update` leaves it to its installer). Smoke-verified live with a fresh isolated profile.
+
 ### Session 2026-12-05 — RC64 Hermes provider and Hermes-style continuous tasks
 
 - Smoke fix: RC63's main-push verify failed `opencode-80: reply did not reach expected state` (home screen correct; fixture reply timed out). Contributory hazard: RC63's launch-time background updater can now spawn inside smoke runs. Fixture and tmux command set `CODELABOON_UPDATE_CHECK=0` (hermetic smoke), reply wait 60 s → 120 s.

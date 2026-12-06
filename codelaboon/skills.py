@@ -39,6 +39,7 @@ def skill_dirs(engine):
         'jcode': [shared, data_dir() / 'jcode' / 'skills', home() / '.jcode' / 'skills'],
         'antigravity': [shared, home() / '.gemini' / 'antigravity-cli' / 'skills'],
         'devin': [shared],
+        'hermes': [shared, config_dir() / 'hermes' / 'skills', home() / '.hermes' / 'skills'],
     }
     return mapping.get(engine, [shared])
 

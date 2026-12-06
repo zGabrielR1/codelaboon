@@ -391,6 +391,7 @@ codelaboon kilo                        # optional official Kilo CLI and provider
 codelaboon claude                      # Claude Code UI on free (Auto); no Claude subscription
 codelaboon crush                       # official Crush UI on free (Auto); automatic setup
 codelaboon antigravity                 # Antigravity CLI (agy) on the Gemini gateway lane
+codelaboon hermes                      # Hermes Agent itself, in an isolated Codelaboon profile
 codelaboon jcode                       # native Rust UI; free backend, persistent project sessions
 codelaboon tui --theme codelaboon-kilo   # explicit native Kilo-derived palette
 codelaboon tui --profile security       # authorized pentesting workflow

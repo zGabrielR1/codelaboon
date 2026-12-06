@@ -136,6 +136,9 @@ def check_startup(engine, root, bun):
 def setup(engine, force=False):
     from codelaboon.runtime_management import require_enabled
     require_enabled(engine)
+    if engine == "hermes":
+        from codelaboon.hermes_engine import setup as hermes_setup
+        return hermes_setup()
     if engine in ("claude", "kilo", "crush", "jcode", "codex", "antigravity"):
         from codelaboon.external_engines import setup as install_external
         return install_external(engine)
@@ -366,6 +369,9 @@ def launch(engine="opencode", arguments=(), profile="coding", local_only=False, 
         ensure_engine_skill(engine)
     except Exception:
         pass
+    if engine == "hermes":
+        from codelaboon.hermes_engine import launch as launch_hermes, resolve_binary
+        return launch_hermes(resolve_binary(), arguments, profile, local_only)
     profile=task_profile(profile)
     if engine in ("claude", "kilo", "crush", "jcode", "codex", "antigravity"):
         from codelaboon.external_engines import launch as launch_external

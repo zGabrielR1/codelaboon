@@ -236,5 +236,57 @@ class SmokeHermetic(unittest.TestCase):
         self.assertIn('timeout=120', smoke)
 
 
+class HermesEngineTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.root = Path(self.directory.name)
+        env = patch.dict(os.environ, HOME=str(self.root / 'home'),
+                         CODELABOON_CONFIG_DIR=str(self.root / 'config'),
+                         CODELABOON_NATIVE_DIR=str(self.root / 'native'))
+        env.start(); self.addCleanup(env.stop)
+        (self.root / 'home/.hermes').mkdir(parents=True)
+        (self.root / 'home/.hermes/auth.json').write_text('{"providers": {}}', encoding='utf-8')
+        (self.root / 'home/.hermes/config.yaml').write_text(
+            'model:\n  default: "some/free-model"\n  provider: nous\n', encoding='utf-8')
+
+    def test_command_and_catalog(self):
+        from codelaboon import engine_tasks
+        with tempfile.TemporaryDirectory() as directory:
+            prompt = Path(directory) / 'task.txt'
+            prompt.write_text('do it', encoding='utf-8')
+            self.assertEqual(engine_tasks.command('hermes', 'free', prompt), ['-z', 'do it'])
+        with patch('codelaboon.external_engines.managed_executable', return_value=None), \
+                patch('codelaboon.external_engines.existing_binary', return_value='/bin/hermes'), \
+                patch.object(engine_tasks.shutil, 'which', return_value=None):
+            rows = {row['id']: row for row in engine_tasks.catalog()}
+        self.assertTrue(rows['hermes']['installed'])
+        self.assertEqual(rows['hermes']['prepare_command'], 'hermes portal login')
+
+    def test_launch_seeds_profile_and_passes_model(self):
+        from codelaboon import hermes_engine
+        captured = {}
+        def fake_call(command, cwd=None, env=None):
+            captured['command'], captured['env'] = command, env
+            return 0
+        with patch.dict(os.environ, CODELABOON_TASK_MODEL='free'), \
+                patch.object(hermes_engine.subprocess, 'call', side_effect=fake_call):
+            self.assertEqual(hermes_engine.launch('/bin/hermes', ['-z', 'hi']), 0)
+        home = self.root / 'native/hermes'
+        self.assertEqual(captured['env']['HERMES_HOME'], str(home))
+        self.assertIn('-m', captured['command'])
+        self.assertIn('some/free-model', captured['command'])
+        self.assertTrue((home / 'auth.json').is_symlink() or (home / 'auth.json').exists())
+        self.assertIn('provider: nous', (home / 'config.yaml').read_text(encoding='utf-8'))
+
+    def test_native_tui_routes_to_hermes_engine(self):
+        from codelaboon import native_tui
+        with patch('codelaboon.skills.ensure_engine_skill', return_value=[]), \
+                patch('codelaboon.hermes_engine.resolve_binary', return_value='/bin/hermes'), \
+                patch('codelaboon.hermes_engine.launch', return_value=7) as launch:
+            self.assertEqual(native_tui.launch('hermes', ['-z', 'hi']), 7)
+        launch.assert_called_once_with('/bin/hermes', ['-z', 'hi'], 'coding', False)
+
+
 if __name__ == '__main__':
     unittest.main()

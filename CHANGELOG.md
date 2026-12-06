@@ -1,3 +1,7 @@
+## 1.0.0rc65
+
+- Add Hermes Agent itself as an opt-in task/launch engine in an isolated profile (read-only auth seeding, explicit model selection, `hermes -z` headless protocol), keeping the Codelaboon supervisor as the default worker.
+
 ## 1.0.0rc64
 
 - Add the Hermes (Nous Portal) provider with device-code sign-in and read-only reuse of a Hermes Agent login, live model discovery, and `hermes/<model>` routing.

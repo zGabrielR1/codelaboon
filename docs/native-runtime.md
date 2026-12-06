@@ -429,3 +429,25 @@ Antigravity is not part of the shared session library (see
 (`agy -p …`) works as the task engine protocol. `codelaboon runtime update`
 refreshes a managed Antigravity download from the stable manifest, or runs
 `agy update` for a system installation.
+
+## Hermes as an opt-in task engine (RC65)
+
+Default task workers are Codelaboon's supervisor with Hermes-*like*
+coordination (RC64): durable queue, dependencies, review gate, notepad,
+heartbeat reclaim, independent verification. That remains the default
+because it keeps the guarantees a clone would lose — multi-engine choice,
+scope supervision, privilege cases, and acceptance checks independent of
+the worker.
+
+For task owners who want the genuine Hermes runtime instead (its own
+memory, skills, kanban-backed profile state), `hermes` is now a task
+engine: `codelaboon hermes …` launches the installed Hermes Agent in an
+isolated `HERMES_HOME` profile (auth seeded read-only from an existing
+Hermes login or a Codelaboon `login hermes` session; a concrete model is
+always passed — the task model, or your Hermes default from
+`~/.hermes/config.yaml`). Headless runs use `hermes -z <prompt>`; task
+models named `hermes/<model>` (or any explicit Nous model) select the
+model, while `free` falls back to your Hermes default. Hermes is not
+downloaded by `runtime update` — it is a system installation owned by its
+own installer, like Devin; `runtime status` reports it as an existing
+installation.

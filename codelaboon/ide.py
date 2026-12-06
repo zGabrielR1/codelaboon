@@ -126,7 +126,7 @@ def main(arguments=None):
     parser.add_argument('action',choices=['install','wrapper-path','skills'])
     parser.add_argument('--code')
     parser.add_argument('--engine',choices=['claude','codex'],default='claude')
-    parser.add_argument('--skill-engine',choices=['opencode','omp','kilo','claude','crush','jcode','codex','devin','antigravity'],
+    parser.add_argument('--skill-engine',choices=['opencode','omp','kilo','claude','crush','jcode','codex','devin','antigravity','hermes'],
                         help='Install the harness skill for one engine only')
     parser.add_argument('--remove',action='store_true',help='With "skills": delete the installed harness-framework skill copies')
     options=parser.parse_args(args)

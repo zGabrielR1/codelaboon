@@ -62,7 +62,7 @@ function serialized(fn) { const next = operation.then(fn, fn); operation = next.
 function connect(context, quiet = false) { return serialized(() => connectImpl(context, quiet)); }
 function disconnect(context) { return serialized(() => disconnectImpl(context)); }
 function openTerminal(context, engine = 'opencode') {
-  const choices = { opencode: [], omp: ['omp'], kilo: ['kilo'], claude: ['claude'], crush: ['crush'], jcode: ['jcode'], codex: ['codex'], antigravity: ['antigravity'] };
+  const choices = { opencode: [], omp: ['omp'], kilo: ['kilo'], claude: ['claude'], crush: ['crush'], jcode: ['jcode'], codex: ['codex'], antigravity: ['antigravity'], hermes: ['hermes'] };
   if (!Object.hasOwn(choices, engine)) throw new Error('Unknown Codelaboon engine');
   const editor = vscode.window.activeTextEditor;
   const folder = (editor && vscode.workspace.getWorkspaceFolder(editor.document.uri)) || vscode.workspace.workspaceFolders?.[0];
@@ -95,7 +95,7 @@ function activate(context) {
   context.subscriptions.push(output);
   context.subscriptions.push(vscode.commands.registerCommand('codelaboon.openTerminal', () => openTerminal(context)));
   context.subscriptions.push(vscode.commands.registerCommand('codelaboon.openEngineTerminal', async () => {
-    const engine = await vscode.window.showQuickPick(['opencode','omp','kilo','claude','crush','jcode','codex','antigravity'], {title:'Open a native Codelaboon engine'});
+    const engine = await vscode.window.showQuickPick(['opencode','omp','kilo','claude','crush','jcode','codex','antigravity','hermes'], {title:'Open a native Codelaboon engine'});
     if (engine) openTerminal(context,engine);
   }));
   const guarded = fn => async (...args) => { try { return await fn(...args); } catch (error) { output.appendLine(error.message); vscode.window.showErrorMessage(error.message); throw error; } };

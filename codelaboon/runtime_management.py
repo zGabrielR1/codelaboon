@@ -14,8 +14,8 @@ from codelaboon.paths import config_dir
 
 SOURCE_ENGINES = ('opencode', 'omp')
 ENGINES = SOURCE_ENGINES
-MANAGED_ENGINES = ('opencode', 'kilo', 'claude', 'crush', 'jcode', 'codex', 'devin', 'antigravity', 'bun')
-ALL_ENGINES = ('opencode', 'omp', 'kilo', 'claude', 'crush', 'jcode', 'codex', 'devin', 'antigravity', 'bun')
+MANAGED_ENGINES = ('opencode', 'kilo', 'claude', 'crush', 'jcode', 'codex', 'devin', 'antigravity', 'hermes', 'bun')
+ALL_ENGINES = ('opencode', 'omp', 'kilo', 'claude', 'crush', 'jcode', 'codex', 'devin', 'antigravity', 'hermes', 'bun')
 
 
 def _state_path():

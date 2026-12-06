@@ -1,1 +1,1 @@
-RC64 adds the Hermes provider and Hermes-style continuous tasks (dependencies, blocked/scheduled, review gate, notepad, heartbeat reclaim), plus the smoke hermeticity fix. See RELEASE-RC64.md.
+RC65 adds Hermes Agent itself as an opt-in task engine in an isolated profile, keeping the Hermes-like Codelaboon supervisor as the default worker. See RELEASE-RC65.md.
