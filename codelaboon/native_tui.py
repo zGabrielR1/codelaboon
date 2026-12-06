@@ -275,7 +275,11 @@ def _binary_resolution(engine):
 
     OpenCode falls back to a checksum-verified managed download when no existing
     installation is found; the vendored source runtime stays the last resort.
+    CODELABOON_ENGINE_SOURCE=vendored forces the vendored source runtime
+    (used by the native UI smoke checks, which verify the fork's own UI).
     """
+    if os.environ.get('CODELABOON_ENGINE_SOURCE') == 'vendored':
+        return None
     from codelaboon.external_engines import resolved_binary
     try:
         resolved = resolved_binary(engine)
