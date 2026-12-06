@@ -1,6 +1,7 @@
 """Shared durable scheduling rules for the service, supervisor and status UI."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import time
 
@@ -50,15 +51,160 @@ def validate_inbox_task(task):
     for field in ('execution_settings', 'supervision'):
         if field in task and not isinstance(task[field], dict):
             raise ValueError(f'Expected a task {field} object')
+    depends_on = task.get('depends_on', [])
+    if not isinstance(depends_on, list) or len(depends_on) > 100 or not all(
+            isinstance(item, str) and item and len(item) <= 128 for item in depends_on):
+        raise ValueError('depends_on must be a list of task IDs')
+    if task['id'] in depends_on:
+        raise ValueError('A task cannot depend on itself')
+    if 'review_required' in task and not isinstance(task['review_required'], bool):
+        raise ValueError('review_required must be a boolean')
+    if 'schedule_at' in task and (not isinstance(task['schedule_at'], (int, float))
+                                  or isinstance(task['schedule_at'], bool)):
+        raise ValueError('schedule_at must be an epoch timestamp')
     if 'swarm' in task:
         validate_swarm(task['swarm'])
 
 
+def parse_schedule_at(value):
+    """Epoch seconds from a number, numeric string, or ISO-8601 timestamp."""
+    if value is None:
+        return None
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    text = str(value).strip()
+    try:
+        return float(text)
+    except ValueError:
+        pass
+    from datetime import datetime
+    parsed = datetime.fromisoformat(text.replace('Z', '+00:00'))
+    return parsed.timestamp()
+
+
+def scheduled_at(root, identity):
+    """Park-until timestamp from the SCHEDULED control file, or 0."""
+    try:
+        value = json.loads((controls(root, identity) / 'SCHEDULED.json').read_text(encoding='utf-8'))
+        return float(value.get('at', 0)) if isinstance(value, dict) else 0
+    except (OSError, ValueError, TypeError):
+        return 0
+
+
 def ready(task, state, root, now=None):
+    moment = time.time() if now is None else now
     control = controls(root, task['id'])
-    return (task.get('elevation','none')=='none' and task['id'] not in state.get('done', [])
-            and not (control / 'PAUSE').exists() and not (control / 'STOP').exists() and not (control/'DELETED.json').exists()
-            and state.get('next_run', {}).get(task['id'], 0) <= (time.time() if now is None else now))
+    done = set(state.get('done', []))
+    return (task.get('elevation','none')=='none' and task['id'] not in done
+            and task['id'] not in state.get('review', {})
+            and all(dep in done for dep in task.get('depends_on', []))
+            and not (control / 'PAUSE').exists() and not (control / 'STOP').exists()
+            and not (control / 'BLOCKED').exists() and not (control/'DELETED.json').exists()
+            and scheduled_at(root, task['id']) <= moment
+            and float(task.get('schedule_at') or 0) <= moment
+            and state.get('next_run', {}).get(task['id'], 0) <= moment)
+
+
+def record_cycle_success(state, task):
+    """Count a verified cycle; finish, park for review, or continue.
+
+    Returns 'done', 'review', or 'continue'. Review-gated tasks wait in
+    state['review'] (not ready, not done) until an approve/request-changes
+    control is consumed by `consume_reviews`.
+    """
+    cycles = state.setdefault('cycles', {})
+    cycles[task['id']] = cycles.get(task['id'], 0) + 1
+    if task.get('review_required') and task.get('elevation', 'none') == 'none':
+        state.setdefault('review', {})[task['id']] = {'cycle': cycles[task['id']], 'at': time.time()}
+        state.setdefault('plans', {}).pop(task['id'], None)
+        return 'review'
+    swarm = task.get('swarm')
+    if swarm and (not swarm['cycles'] or cycles[task['id']] < swarm['cycles']):
+        state.setdefault('plans', {}).pop(task['id'], None)
+        return 'continue'
+    if task['id'] not in state.setdefault('done', []):
+        state['done'].append(task['id'])
+    return 'done'
+
+
+def consume_reviews(root, tasks, state):
+    """Apply REVIEW_APPROVE / REVIEW_CHANGES control files queued by operators."""
+    changed = False
+    for identity, task in tasks.items():
+        review = state.get('review', {})
+        if identity not in review:
+            continue
+        directory = controls(root, identity)
+        approve = directory / 'REVIEW_APPROVE'
+        changes = directory / 'REVIEW_CHANGES.json'
+        if approve.exists():
+            approve.unlink(missing_ok=True)
+            changes.unlink(missing_ok=True)
+            review.pop(identity, None)
+            if identity not in state.setdefault('done', []):
+                state['done'].append(identity)
+            changed = True
+        elif changes.exists():
+            message = ''
+            try:
+                value = json.loads(changes.read_text(encoding='utf-8'))
+                if isinstance(value, dict):
+                    message = str(value.get('message') or '')
+            except (OSError, ValueError):
+                pass
+            changes.unlink(missing_ok=True)
+            review.pop(identity, None)
+            state.setdefault('plans', {}).pop(identity, None)
+            state.setdefault('corrections', {})[identity] = (
+                message or 'Reviewer requested changes; address the feedback and continue.')
+            state.setdefault('next_run', {})[identity] = time.time()
+            changed = True
+    return changed
+
+
+def reclaim_stale(root, state, now=None, lease_seconds=300):
+    """Requeue attempts whose supervisor died mid-run (stale heartbeat).
+
+    The supervisor is the only writer of scheduling state and runs one
+    attempt at a time, so any 'running' record this loop can see at its top
+    belongs to a dead incarnation once its heartbeat (or start) is older
+    than the lease. Records are marked interrupted exactly like graceful
+    shutdowns; acceptance never counts them.
+    """
+    moment = time.time() if now is None else now
+    changed = False
+    for result_path in sorted(Path(root).glob('*/result.json')):
+        if not result_path.resolve().is_relative_to(Path(root).resolve()):
+            continue
+        try:
+            record = json.loads(result_path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(record, dict) or record.get('status') != 'running':
+            continue
+        heartbeat = result_path.parent / 'heartbeat'
+        try:
+            reference = heartbeat.stat().st_mtime if heartbeat.exists() else float(record.get('started', 0))
+        except OSError:
+            reference = float(record.get('started', 0) or 0)
+        if moment - reference <= lease_seconds:
+            continue
+        record.update(status='failed', finished=moment, exit_code=130,
+                      verification='not_run', failure_kind='interrupted',
+                      recovery='stale heartbeat reclaimed')
+        try:
+            temporary = result_path.with_name('.result-' + str(os.getpid()) + '.tmp')
+            with os.fdopen(os.open(temporary, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), 'w', encoding='utf-8') as stream:
+                json.dump(record, stream)
+            temporary.replace(result_path)
+        except OSError:
+            continue
+        identity = record.get('task')
+        if isinstance(identity, str):
+            state.setdefault('last_attempts', {})[identity] = str(result_path.parent)
+            state.get('next_run', {}).pop(identity, None)
+        changed = True
+    return changed
 
 
 def validate_swarm(options):

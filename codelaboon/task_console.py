@@ -68,6 +68,10 @@ def main(argv=None):
     parser.add_argument('--attempts',action='store_true',help='Inspect the last 50 attempts')
     parser.add_argument('--delete',action='store_true',help='Delete task scheduling; keep project files and local attempt logs')
     parser.add_argument('--retry',action='store_true',help='Retry a failed continuous task at its next checkpoint')
+    parser.add_argument('--notepad-list',action='store_true',help='List the durable per-task notepad')
+    parser.add_argument('--notepad-get',metavar='KEY',help='Read one notepad entry')
+    parser.add_argument('--notepad-set',metavar='KEY=VALUE',help='Set one notepad entry')
+    parser.add_argument('--notepad-delete',metavar='KEY',help='Delete one notepad entry')
     args=parser.parse_args(argv)
     try:
         if args.delete:
@@ -78,6 +82,16 @@ def main(argv=None):
             if not args.task:parser.error('Provide a task ID')
             from codelaboon import task_api
             print(json.dumps(task_api.control(args.task,'retry') if args.retry else task_api.attempts(args.task),indent=2));return
+        if args.notepad_list or args.notepad_get or args.notepad_set or args.notepad_delete:
+            if not args.task:parser.error('Provide a task ID')
+            from codelaboon import task_api
+            if args.notepad_set:
+                if '=' not in args.notepad_set:parser.error('--notepad-set needs KEY=VALUE')
+                key,value=args.notepad_set.split('=',1);body={'op':'set','key':key,'value':value}
+            elif args.notepad_get:body={'op':'get','key':args.notepad_get}
+            elif args.notepad_delete:body={'op':'delete','key':args.notepad_delete}
+            else:body={'op':'list'}
+            print(json.dumps(task_api.notepad(args.task,body),indent=2));return
         edits=any(value is not None for value in (args.worker_model,args.orchestrator,args.orchestrator_model,args.system_prompt_file,args.orchestrator_prompt_file))
         if args.settings or args.changes or edits:
             if not args.task:parser.error('Provide a task ID for settings/changes')

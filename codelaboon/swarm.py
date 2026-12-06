@@ -81,7 +81,7 @@ def execute(task, workers=4, timeout=1800, checks=(), model='free', engine='jcod
 
 
 def enqueue(task, workers=4, timeout=1800, checks=(), model='free', controller='local',
-            interval=60, cycles=0, config=None, project=None, permissions='default', profile='coding', supervise=None, scope='', review_interval=15, allowed_paths=None, elevation='none',engine='jcode',start_worker=True,execution_settings=None,foreground_desktop=False):
+            interval=60, cycles=0, config=None, project=None, permissions='default', profile='coding', supervise=None, scope='', review_interval=15, allowed_paths=None, elevation='none',engine='jcode',start_worker=True,execution_settings=None,foreground_desktop=False,depends_on=None,review_required=False,schedule_at=None):
     from codelaboon import work
     from codelaboon.work_queue import validate_swarm
     options = validate_swarm(dict(workers=workers, timeout=timeout, model=model,
@@ -101,20 +101,24 @@ def enqueue(task, workers=4, timeout=1800, checks=(), model='free', controller='
                              'then work start after upgrading; no task was queued.')
         if not checks and 'optional-swarm-checks' not in features:
             raise ValueError('Restart the background worker before queueing a swarm without checks')
-    task_id = work.add(project or Path.cwd(), task, list(checks), target, swarm=options,permissions=permissions,profile=profile,supervise=supervise,scope=scope,review_interval=review_interval,allowed_paths=allowed_paths,elevation=elevation,execution_settings=execution_settings)
+    task_id = work.add(project or Path.cwd(), task, list(checks), target, swarm=options,permissions=permissions,profile=profile,supervise=supervise,scope=scope,review_interval=review_interval,allowed_paths=allowed_paths,elevation=elevation,execution_settings=execution_settings,depends_on=depends_on,review_required=review_required,schedule_at=schedule_at)
     if start_worker:work.start(target)
     print('Continuous swarm: ' + task_id + ' | controller: ' + controller)
     print('Use swarm --status, --pause ID, --resume ID or --stop ID. work enable persists across reboots.')
     return task_id
 
 
-def control(action, task_id, config=None):
+def control(action, task_id, config=None, message=''):
     from codelaboon.work import configuration
     from codelaboon.work_queue import controls, task_index
     _, value, root = configuration(config)
     task = task_index(value.get('tasks', []), root).get(task_id)
     if not task or not task.get('swarm'):
         raise ValueError('Unknown swarm ID: ' + task_id)
+    if action in ('block', 'unblock', 'approve', 'request-changes', 'schedule'):
+        from codelaboon.work import control as work_control
+        work_control(action, config, task_id, message)
+        return
     directory = controls(root, task_id)
     directory.mkdir(parents=True, exist_ok=True)
     if action == 'resume':
@@ -151,6 +155,9 @@ def _main(arguments=None):
     parser.add_argument('--supervise',action=argparse.BooleanOptionalAction,default=None)
     parser.add_argument('--review-interval',type=int,default=15)
     parser.add_argument('--allow-path',action='append',default=[])
+    parser.add_argument('--depends-on',action='append',default=[],help='Task ID that must complete first; repeatable')
+    parser.add_argument('--review',action='store_true',help='Park for review after each verified cycle')
+    parser.add_argument('--schedule-at',help='Earliest start as epoch seconds or ISO-8601 timestamp')
     parser.add_argument('--json', action='store_true', help='Machine-readable status')
     parser.add_argument('--watch', action='store_true', help='Refresh --status every two seconds')
     parser.add_argument('--task', dest='task_id', help='Filter --status to one swarm ID')
@@ -178,7 +185,7 @@ def _main(arguments=None):
     checks = [shlex.split(item) for item in args.check]
     if args.continuous:
         enqueue(task, args.workers, args.timeout, checks, args.model, args.controller,
-                args.interval, args.cycles, args.config, args.project,args.permissions,args.profile,args.supervise,args.scope,args.review_interval,args.allow_path,args.elevation,args.engine,execution_settings=json.loads(args.execution_settings_file.read_text(encoding='utf-8')) if args.execution_settings_file else None, foreground_desktop=args.foreground_desktop)
+                args.interval, args.cycles, args.config, args.project,args.permissions,args.profile,args.supervise,args.scope,args.review_interval,args.allow_path,args.elevation,args.engine,execution_settings=json.loads(args.execution_settings_file.read_text(encoding='utf-8')) if args.execution_settings_file else None, foreground_desktop=args.foreground_desktop,depends_on=args.depends_on or None,review_required=args.review,schedule_at=args.schedule_at)
         return
     if args.foreground_desktop or args.elevation!='none' or args.permissions!='default' or args.profile!='coding' or args.scope or args.supervise is not None or args.allow_path:
         parser.error('Execution policy options belong to --continuous tasks')

@@ -226,7 +226,7 @@ def create_server(port=8765, cli=None):
                     if not save_provider_config(name,existing):raise ValueError('Could not save provider settings')
                     changed();cli.load_providers();return self.respond(200,{'provider':name,'configured':True})
                 except (OSError,ValueError,TypeError,AttributeError):return self.respond(400,{'error':'Provider settings could not be saved. Check the provider and key.'})
-            if self.path in ('/api/tasks','/api/tasks/control','/api/tasks/messages','/api/tasks/settings','/api/tasks/worker','/api/tasks/open','/api/tasks/gui'):
+            if self.path in ('/api/tasks','/api/tasks/control','/api/tasks/messages','/api/tasks/settings','/api/tasks/worker','/api/tasks/open','/api/tasks/gui','/api/tasks/notepad'):
                 from codelaboon import task_api
                 try:
                     length=int(self.headers.get('Content-Length','0'))
@@ -257,6 +257,8 @@ def create_server(port=8765, cli=None):
                         with task_lock:result=task_api.settings(body.get('task'),body)
                     elif self.path=='/api/tasks/messages':
                         with task_lock:result=task_api.message(body)
+                    elif self.path=='/api/tasks/notepad':
+                        with task_lock:result=task_api.notepad(body.get('task'),body)
                     elif self.path=='/api/tasks':
                         request_id=body.get('request_id')
                         if not isinstance(request_id,str) or not 1<=len(request_id)<=64:
@@ -271,7 +273,7 @@ def create_server(port=8765, cli=None):
                                 result=task_api.enqueue(body)
                                 if len(task_requests)>=128:task_requests.pop(next(iter(task_requests)))
                                 task_requests[request_id]=(digest,result)
-                    else:result=task_api.control(body['task'],body['action'])
+                    else:result=task_api.control(body['task'],body['action'],body.get('message',''))
                     return self.respond(202,result)
                 except (OSError,ValueError,KeyError,TypeError,RuntimeError) as error:
                     return self.respond(400,{'error':str(error)[:500]})

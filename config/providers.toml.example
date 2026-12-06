@@ -35,6 +35,14 @@ models = []
 api_key = ""
 models = []
 
+# Hermes (Nous Portal): leave api_key empty and run `codelaboon login hermes`
+# (device-code sign-in), or sign in with `hermes portal login` first — a valid
+# Hermes Agent login is reused read-only. HERMES_API_KEY / NOUS_API_KEY or a
+# key here takes precedence. Portal billing terms apply; not on free (Auto).
+[hermes]
+api_key = ""
+models = []
+
 # Qoder: leave api_key empty and run `codelaboon login qoder` to sign in
 # with a Qoder account (browser device flow — the same flow the Qoder CLI
 # uses). Qoder accounts include a free plan. Chat runs through the official

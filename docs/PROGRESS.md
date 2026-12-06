@@ -4,6 +4,12 @@ Done / in progress / blocked tracking; objective continuity across sessions.
 
 ## Session History
 
+### Session 2026-12-05 — RC64 Hermes provider and Hermes-style continuous tasks
+
+- Smoke fix: RC63's main-push verify failed `opencode-80: reply did not reach expected state` (home screen correct; fixture reply timed out). Contributory hazard: RC63's launch-time background updater can now spawn inside smoke runs. Fixture and tmux command set `CODELABOON_UPDATE_CHECK=0` (hermetic smoke), reply wait 60 s → 120 s.
+- Hermes provider: `providers/hermes` + `codelaboon/hermes_auth.py` — device-code login (same Portal flow as Hermes Agent, `hermes-cli` client, `inference:invoke`), own auto-refreshed session, read-only import of a valid Hermes login (agent/access token, never refresh-redeemed), live `/models` discovery with embedding filter, OpenAI-compatible chat. Registered in CLI mapping, `login hermes`, Connections/TUI account providers, package data. Verified live against the machine's Hermes login (380 models, chat reply OK).
+- Continuous tasks (Hermes kanban semantics on the existing queue): `depends_on` gating in `work_queue.ready`, BLOCKED/SCHEDULED control files, review gate (`record_cycle_success` → `review` state; `consume_reviews` applies approve/request-changes control files), durable per-task notepad (`task_notepad.py`, prompt injection, `tasks --notepad-*`, `/api/tasks/notepad`), heartbeat thread in `watch.execute` + `reclaim_stale` for dead-supervisor attempts, monitor labels (blocked/in review/waiting on dependencies/scheduled).
+
 ### Session 2026-12-05 — RC63 launch update detection and Foundry procedure
 
 - Launch-time update detection in `codelaboon/update.py`: daily-throttled cached check against the GitHub release listing (prereleases included), one-line notice at `run_tui` launch, detached single-flight background auto-update (`update --background`, lock file, `logs/update.log`), env opt-outs (`CODELABOON_UPDATE_CHECK`, `CODELABOON_NO_AUTO_UPDATE`, interval), and `codelaboon update --check` (0 current / 2 available / 1 unknown). Updating uses the same verified release flow as the curl installer.

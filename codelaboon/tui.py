@@ -273,7 +273,7 @@ class Picker(ModalScreen[str]):
         self.dismiss("")
 
 
-ACCOUNT_PROVIDERS = {"chatgpt", "claude", "gemini", "freebuff", "qoder", "copilot"}
+ACCOUNT_PROVIDERS = {"chatgpt", "claude", "gemini", "freebuff", "qoder", "copilot", "hermes"}
 ACCOUNT_LABELS = {
     "chatgpt": "ChatGPT",
     "claude": "Claude",

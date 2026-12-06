@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import signal
+import threading
 import time
 import uuid
 
@@ -59,10 +60,23 @@ def progress_tail(directory, limit=12000):
     return (status+'\nWorker reply:\n'+reply+('\nIndependent check feedback:\n'+checks if checks else ''))[-limit:]
 
 
-def execute(argv, cwd, output, timeout, env=None, monitor=None, review_interval=15):
+def execute(argv, cwd, output, timeout, env=None, monitor=None, review_interval=15, heartbeat=None):
     if env is None:
         from codelaboon.execution_policy import child_environment
         env=child_environment({})
+    if heartbeat is not None:
+        # Touch the heartbeat file until the supervisor drops heartbeat.stop
+        # beside it; reclaim_stale() uses its mtime to spot dead supervisors.
+        stop_file = Path(heartbeat).with_name('heartbeat.stop')
+        def _beat():
+            while not stop_file.exists():
+                try:
+                    Path(heartbeat).parent.mkdir(parents=True, exist_ok=True)
+                    Path(heartbeat).touch()
+                except OSError:
+                    pass
+                time.sleep(5)
+        threading.Thread(target=_beat, daemon=True).start()
     with output.open('wb') as log:
         process = subprocess.Popen(argv, cwd=cwd, stdout=log,
                                    stderr=subprocess.STDOUT,
@@ -178,6 +192,9 @@ def supervise(config, base, root, once):
         changed,retry_requests=consume(root,all_tasks,state)
         from codelaboon.task_conversation import pending_turns
         changed=pending_turns(root,all_tasks,state) or changed
+        from codelaboon.work_queue import consume_reviews, reclaim_stale
+        changed=consume_reviews(root,all_tasks,state) or changed
+        changed=reclaim_stale(root,state) or changed
         if changed:save(state_path,state)
         for request in retry_requests:request.unlink(missing_ok=True)
         from codelaboon.task_settings import apply as apply_settings
@@ -200,9 +217,8 @@ def supervise(config, base, root, once):
                 if not isinstance(case_id,str) or case_id in consumed:continue
                 consumed.append(case_id)
                 if result.get('exit_code')==0 and elevated_task['id'] not in state['done']:
-                    cycles=state['cycles'];cycles[elevated_task['id']]=cycles.get(elevated_task['id'],0)+1
-                    swarm=elevated_task.get('swarm')
-                    if not swarm or (swarm['cycles'] and cycles[elevated_task['id']]>=swarm['cycles']):state['done'].append(elevated_task['id'])
+                    from codelaboon.work_queue import record_cycle_success
+                    record_cycle_success(state,elevated_task)
                 elif result.get('exit_code')!=0:
                     (directory/'PAUSE').touch()
                 save(state_path,state)
@@ -371,6 +387,8 @@ def supervise(config, base, root, once):
         from codelaboon.task_conversation import context, included
         guidance,message_ids=context(root,task)
         content+=guidance
+        from codelaboon.task_notepad import prompt_section
+        content+=prompt_section(root,task['id'])
         prompt.write_text(content, encoding='utf-8')
         included(root,task['id'],message_ids,attempt.name)
         values = {'python': sys.executable, 'project': str(project),
@@ -485,7 +503,9 @@ def supervise(config, base, root, once):
                 if regression and regression['isolated']:
                     from codelaboon.regression import isolated_command
                     argv = isolated_command(argv)
-                code=execute(argv,project,attempt/'output.log',remaining,**execution) if remaining>0 else 124
+                code=execute(argv,project,attempt/'output.log',remaining,heartbeat=attempt/'heartbeat',**execution) if remaining>0 else 124
+                try:(attempt/'heartbeat.stop').touch()
+                except OSError:pass
             elif not (attempt/'output.log').exists():
                 (attempt/'output.log').write_text('Planning failed; workers were not dispatched. Inspect orchestrator.log.',encoding='utf-8')
         except KeyboardInterrupt:
@@ -608,12 +628,8 @@ def supervise(config, base, root, once):
             else:
                 state.setdefault('corrections',{}).pop(task['id'],None)
                 state.setdefault('redirects',{}).pop(task['id'],None)
-                state['cycles'][task['id']] = state['cycles'].get(task['id'], 0) + 1
-                swarm = task.get('swarm')
-                if swarm and (not swarm['cycles'] or state['cycles'][task['id']] < swarm['cycles']):
-                    state['plans'].pop(task['id'], None)
-                else:
-                    state['done'].append(task['id'])
+                from codelaboon.work_queue import record_cycle_success
+                record_cycle_success(state,task)
         else:
             state['cooldowns'][harness['id']] = time.time() + max(
                 60 if record.get('failure_kind')=='provider_unavailable' else 1, float(harness.get('cooldown_seconds', 3600)))

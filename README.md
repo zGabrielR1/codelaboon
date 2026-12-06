@@ -310,6 +310,22 @@ codelaboon models list qoder
 codelaboon chat qoder auto "Hello"
 ```
 
+## Hermes / Nous Portal
+
+`codelaboon login hermes` signs in to Nous Portal with the same device-code
+flow Hermes Agent uses (`hermes portal login`); a still-valid Hermes Agent
+login on the machine is reused read-only, and `HERMES_API_KEY`/`NOUS_API_KEY`
+or a `[hermes]` key takes precedence. Models are discovered live from the
+Nous inference API (embedding-only ids filtered out) and appear as
+`hermes/<model>` in pickers and workers. Portal billing terms apply; this
+lane is not on free (Auto).
+
+```bash
+codelaboon login hermes
+codelaboon models list hermes
+codelaboon chat hermes <model> "Hello"
+```
+
 ## Commands
 
 For a persistent task queue with project/harness rotation, see [WATCH.md](WATCH.md).
@@ -435,6 +451,8 @@ provider limits, background setup, security/local profiles and verification.
   free Code Assist tier
 - **Freebuff** (`freebuff`) — a Freebuff account on the ad-funded free tier
   (device-code login; no subscription, no API key)
+- **Hermes** (`hermes`) — Nous Portal models via Hermes sign-in (device-code
+  OAuth, or a valid Hermes Agent login reused read-only)
 - **Qoder** (`qoder`) — a Qoder account on the free plan (browser device
   login; chat runs through the official `qodercli` binary)
 - **NVIDIA Nemotron** (`nvidia`) — NVIDIA hosted endpoints

@@ -76,7 +76,7 @@ def status(path=None, *, include_active=True):
         from codelaboon.work_monitor import attempt_rows
         for _ in attempt_rows(root, active):
             pass
-    from codelaboon.work_queue import controls
+    from codelaboon.work_queue import controls, scheduled_at
     def task_status(task):
         from codelaboon.task_settings import apply as apply_settings
         task=apply_settings(root,task)
@@ -86,6 +86,10 @@ def status(path=None, *, include_active=True):
                 'swarm': task.get('swarm'), 'cycles_completed': state.get('cycles', {}).get(task['id'], 0),
                 'next_run': state.get('next_run', {}).get(task['id'], 0),
                 'paused': (control/'PAUSE').exists(), 'stopped': (control/'STOP').exists(),
+                'blocked': (control/'BLOCKED').exists(),
+                'depends_on': task.get('depends_on', []), 'review_required': bool(task.get('review_required')),
+                'scheduled_at': max(float(task.get('schedule_at') or 0), scheduled_at(root, task['id'])),
+                'review': state.get('review', {}).get(task['id']),
                 'permissions':task.get('permissions','default'),'profile':task.get('profile','coding'),
                 'scope':task.get('scope',''),'elevation':task.get('elevation','none'),'supervision':task.get('supervision',{'enabled':False})}
     alive = running(root)
@@ -93,7 +97,7 @@ def status(path=None, *, include_active=True):
     service_info = json.loads(info.read_text()) if info.exists() else {}
     return {'running': alive, 'service': service_info, 'stop_requested': (root / 'STOP').exists(),
             'paused': (root / 'PAUSE').exists(), 'config': str(path),
-            'runtime': str(root), 'completed': len(done),
+            'runtime': str(root), 'completed': len(done), 'done': sorted(done),
             'pending': [task_status(task) for task in tasks if task['id'] not in done and not (controls(root,task['id'])/'DELETED.json').exists()],
             'active_or_interrupted_attempts': active,
             'cooldowns': {key: round(until - time.time()) for key, until in
@@ -111,7 +115,7 @@ def start(path=None):
     background(path)
 
 
-def control(action, path=None, task_id=None):
+def control(action, path=None, task_id=None, message=''):
     _, config, root = configuration(path)
     if task_id:
         from codelaboon.work_queue import task_index
@@ -123,7 +127,27 @@ def control(action, path=None, task_id=None):
             if (directory/'STOP').exists():raise ValueError('Stopped tasks require a new queued task')
             (directory/'PAUSE').unlink(missing_ok=True)
             (directory/'RESET_SUPERVISION').touch()
-        else:(directory/('STOP' if action=='stop' else 'PAUSE')).touch()
+        elif action=='block':
+            (directory/'BLOCKED').touch()
+        elif action=='unblock':
+            (directory/'BLOCKED').unlink(missing_ok=True)
+        elif action=='approve':
+            if (directory/'STOP').exists():raise ValueError('Stopped tasks require a new queued task')
+            (directory/'REVIEW_APPROVE').touch()
+        elif action=='request-changes':
+            (directory/'REVIEW_CHANGES.json').write_text(json.dumps(
+                {'message': str(message or ''), 'created': time.time()}), encoding='utf-8')
+        elif action=='schedule':
+            from codelaboon.work_queue import parse_schedule_at
+            at = parse_schedule_at(message)
+            if at is None:raise ValueError('Schedule action needs an epoch or ISO timestamp (--at)')
+            (directory/'SCHEDULED.json').write_text(json.dumps({'at': at}), encoding='utf-8')
+        elif action=='stop':
+            (directory/'STOP').touch()
+        elif action=='pause':
+            (directory/'PAUSE').touch()
+        else:
+            raise ValueError(f'Unsupported task control: {action}')
         print(action.capitalize()+': '+task_id)
         return
     root.mkdir(parents=True, exist_ok=True)
@@ -135,7 +159,7 @@ def control(action, path=None, task_id=None):
         print('Resumed scheduling. Use work start if the service is stopped.')
 
 
-def add(project, instruction, checks, path=None, swarm=None, permissions='default', profile='coding', supervise=None, scope='', review_interval=15, allowed_paths=None, elevation='none',execution_settings=None,regression=None):
+def add(project, instruction, checks, path=None, swarm=None, permissions='default', profile='coding', supervise=None, scope='', review_interval=15, allowed_paths=None, elevation='none',execution_settings=None,regression=None,depends_on=None,review_required=False,schedule_at=None):
     path, config, root = configuration(path)
     if execution_settings is not None:
         from codelaboon.task_settings import validate as validate_settings
@@ -181,9 +205,20 @@ def add(project, instruction, checks, path=None, swarm=None, permissions='defaul
         if regression and regression.get('gui'):required.add('gui-regression')
         if execution_settings is not None:required.add('task-execution-settings')
         if not required.issubset(features):raise ValueError('Restart the background worker after upgrading before queuing supervised/policy tasks; nothing was queued')
+    if depends_on is not None and (not isinstance(depends_on, (list, tuple)) or len(depends_on) > 100
+            or not all(isinstance(item, str) and item and len(item) <= 128 for item in depends_on)):
+        raise ValueError('depends_on must be a list of task IDs')
+    if schedule_at is not None:
+        from codelaboon.work_queue import parse_schedule_at
+        schedule_at = parse_schedule_at(schedule_at)
     task_id = 'instruction-' + uuid.uuid4().hex
+    if depends_on and task_id in depends_on:
+        raise ValueError('A task cannot depend on itself')
     task = {'id': task_id, 'project': str(project), 'prompt': instruction,
             'verify_argv': checks}
+    if depends_on:task['depends_on']=list(dict.fromkeys(depends_on))
+    if review_required:task['review_required']=True
+    if schedule_at is not None:task['schedule_at']=float(schedule_at)
     if regression:task['regression']=regression
     if elevation!='none':task['elevation']=elevation
     if permissions!='default':task['permissions']=permissions
@@ -255,7 +290,8 @@ def logs(path=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', nargs='?', default='menu',
-                        choices=['menu', 'init', 'enable', 'disable', 'start', 'stop', 'pause', 'resume', 'status', 'logs', 'add'])
+                        choices=['menu', 'init', 'enable', 'disable', 'start', 'stop', 'pause', 'resume', 'status', 'logs', 'add',
+                                 'block', 'unblock', 'approve', 'request-changes', 'schedule'])
     parser.add_argument('instruction', nargs='?')
     parser.add_argument('--config')
     parser.add_argument('--project')
@@ -272,6 +308,11 @@ def main(argv=None):
     parser.add_argument('--supervise',action=argparse.BooleanOptionalAction,default=None)
     parser.add_argument('--review-interval',type=int,default=15)
     parser.add_argument('--allow-path',action='append',default=[],help='Relative file pattern; pause if observed edits leave this list')
+    parser.add_argument('--depends-on',action='append',default=[],help='Task ID that must complete before this one runs; repeatable')
+    parser.add_argument('--review',action='store_true',help='Park for review after each verified cycle instead of completing automatically')
+    parser.add_argument('--schedule-at',help='Earliest start as epoch seconds or ISO-8601 timestamp')
+    parser.add_argument('--at',help='Schedule timestamp for the schedule action (epoch or ISO-8601)')
+    parser.add_argument('--message',default='',help='Reviewer message for request-changes')
     parser.add_argument('--json', action='store_true')
     args = parser.parse_args(argv)
     if args.watch and args.action!='status':parser.error('--watch belongs to status')
@@ -291,8 +332,8 @@ def main(argv=None):
         menu(args.config)
     elif args.action == 'start':
         start(args.config)
-    elif args.action in ('stop', 'pause', 'resume'):
-        control(args.action, args.config,args.instruction)
+    elif args.action in ('stop', 'pause', 'resume', 'block', 'unblock', 'approve', 'request-changes', 'schedule'):
+        control(args.action, args.config,args.instruction,args.message or args.at or '')
     elif args.action == 'status':
         if args.watch or args.task_id:
             from codelaboon.work_monitor import watch
@@ -312,7 +353,7 @@ def main(argv=None):
         checks = json.loads(args.checks_json) if args.checks_json else [shlex.split(c) for c in args.check]
         if not checks:
             parser.error('provide --check or --checks-json')
-        add(args.project, args.instruction, checks, args.config,permissions=args.permissions,profile=args.profile,supervise=args.supervise,scope=args.scope,review_interval=args.review_interval,allowed_paths=args.allow_path,elevation=args.elevation)
+        add(args.project, args.instruction, checks, args.config,permissions=args.permissions,profile=args.profile,supervise=args.supervise,scope=args.scope,review_interval=args.review_interval,allowed_paths=args.allow_path,elevation=args.elevation,depends_on=args.depends_on or None,review_required=args.review,schedule_at=args.schedule_at)
 
 
 if __name__ == '__main__':

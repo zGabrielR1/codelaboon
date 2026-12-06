@@ -94,6 +94,7 @@ class CodelaboonCLI:
             "claude_browser": "providers.claude.browser_provider.ClaudeBrowserProvider",
             "gemini": "providers.gemini.gemini_provider.GeminiProvider",
             "freebuff": "providers.freebuff.freebuff_provider.FreebuffProvider",
+            "hermes": "providers.hermes.hermes_provider.HermesProvider",
             "qoder": "providers.qoder.qoder_provider.QoderProvider",
             "nvidia": "providers.nvidia.nvidia_provider.NVIDIAProvider",
             "openrouter": "providers.openrouter.openrouter_provider.OpenRouterProvider",
@@ -674,7 +675,7 @@ class CodelaboonCLI:
             "login", help="Sign in with an account for plan or free-tier access"
         )
         login_parser.add_argument(
-            "provider", choices=["chatgpt", "claude", "gemini", "freebuff", "qoder", "copilot", "windsurf", "devin"]
+            "provider", choices=["chatgpt", "claude", "gemini", "freebuff", "qoder", "copilot", "windsurf", "devin", "hermes"]
         )
 
         # Configure command
@@ -891,6 +892,8 @@ class CodelaboonCLI:
                 from codelaboon.gemini_auth import login
             elif args.provider == "freebuff":
                 from codelaboon.freebuff_auth import login
+            elif args.provider == "hermes":
+                from codelaboon.hermes_auth import login
             elif args.provider == "qoder":
                 from codelaboon.qoder_auth import login
 

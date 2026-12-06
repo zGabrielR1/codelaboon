@@ -1,3 +1,8 @@
+## 1.0.0rc64
+
+- Add the Hermes (Nous Portal) provider with device-code sign-in and read-only reuse of a Hermes Agent login, live model discovery, and `hermes/<model>` routing.
+- Continuous tasks gain Hermes-style coordination: dependencies, blocked/scheduled parking, a per-cycle review gate (approve / request-changes), a durable per-task notepad injected into worker prompts, and stale-heartbeat attempt reclaim. Fix the native UI smoke flake by making the fixture hermetic against launch-time update checks.
+
 ## 1.0.0rc63
 
 - Detect newer releases at engine launch (daily-throttled, cached) and auto-update in a detached background process; `CODELABOON_UPDATE_CHECK=0` / `CODELABOON_NO_AUTO_UPDATE=1` opt out, and `codelaboon update --check` reports manually.

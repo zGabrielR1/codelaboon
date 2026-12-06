@@ -74,6 +74,33 @@ write anywhere on the machine. Full access and strong isolation are separate
 choices. Keep one objective's scope explicit; use external isolation/per-tool
 controls when an operation needs prevention before execution.
 
+## Kanban-style coordination (RC64)
+
+Continuous tasks gained the durable-board semantics Hermes Agent's kanban
+uses, on the existing queue (no new database):
+
+- **Dependencies:** `--depends-on TASK_ID` (repeatable on `work add` and
+  `swarm --continuous`; `depends_on` in the API) — a task only becomes ready
+  when every dependency is done. Self-dependencies are rejected.
+- **Blocked vs scheduled:** `work block/unblock TASK_ID` parks a task behind
+  human/external input without pausing its supervision settings;
+  `--schedule-at <epoch|ISO>` (or `work schedule TASK_ID --at …`) parks it
+  until a time. Status labels show `blocked`, `scheduled`, and
+  `waiting on dependencies`.
+- **Review gate:** `--review` parks a task in `in review` after each verified
+  cycle instead of completing it. `work approve TASK_ID` completes it;
+  `work request-changes TASK_ID --message "…"` sends it back with the
+  reviewer's note as the next cycle's correction. (Web/API equivalents:
+  task control actions `approve` / `request-changes`.)
+- **Durable notepad:** `codelaboon tasks TASK_ID --notepad-set KEY=VALUE`
+  (also `--notepad-get/-list/-delete`, and `/api/tasks/notepad`) stores
+  persistent per-task memory that is injected into every worker prompt
+  across attempts and engines.
+- **Heartbeat reclaim:** running attempts touch a heartbeat file; if a
+  supervisor dies mid-attempt, the next supervisor reclaims attempts whose
+  heartbeat is stale (>5 min), records them interrupted (never counted as
+  completed cycles), and requeues the task automatically.
+
 ## What was actually checked
 
 The reproducible RC20 local evaluation passed 11/13 synthetic scope cases, with

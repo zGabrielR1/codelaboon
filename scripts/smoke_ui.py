@@ -68,7 +68,8 @@ with fixture(args.engine, args.setup, development=args.types) as (project, env, 
         directory = Path(root) if args.engine == "omp" else Path(root) / "packages/opencode"
         subprocess.run([bun, "run", check], cwd=directory, env=env, check=True, timeout=180)
     command = ["env", "CODELABOON_MODEL_CHECKS=0", f"CODELABOON_CONFIG_DIR={env['CODELABOON_CONFIG_DIR']}",
-               "CODELABOON_NO_ANIMATION=1", "CODELABOON_DIRECT=1", "CODELABOON_ENGINE_SOURCE=vendored", "COLORTERM=truecolor",
+               "CODELABOON_NO_ANIMATION=1", "CODELABOON_DIRECT=1", "CODELABOON_ENGINE_SOURCE=vendored",
+               "CODELABOON_UPDATE_CHECK=0", "COLORTERM=truecolor",
                *([shutil.which("codelaboon")] if args.installed else [sys.executable, str(ROOT / "codelaboon/cli.py")]),
                "tui", "--engine", args.engine,
                *([] if args.normal_startup else ["--local-only"])]
@@ -85,7 +86,7 @@ with fixture(args.engine, args.setup, development=args.types) as (project, env, 
         prompt = "native-ui-history-check"
         text(prompt)
         key("Enter")
-        wait("reply", lambda value: REPLY in value)
+        wait("reply", lambda value: REPLY in value, timeout=120)
         if args.engine == "omp":
             profile = Path(env["CODELABOON_CONFIG_DIR"]) / "omp"
             assert (profile / "logs").is_dir(), "OMP logs escaped the Codelaboon profile"

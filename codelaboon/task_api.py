@@ -38,6 +38,9 @@ def snapshot():
     for identity,task in records.items():
         row=pending.get(identity,{'id':identity,'state':'completed' if identity in done else 'queued',
             'cycles_completed':scheduling.get('cycles',{}).get(identity,0),
+            'blocked':False,'depends_on':task.get('depends_on',[]),
+            'review_required':bool(task.get('review_required')),'review':scheduling.get('review',{}).get(identity),
+            'scheduled_at':float(task.get('schedule_at') or 0),
             'last_attempt':state['latest_attempts'].get(identity)})
         result['tasks'].append({**row,'title':task.get('prompt','').splitlines()[0][:100] if task.get('prompt') else identity,
             'objective':task.get('prompt','')[:16000],'project':task['project'],'scope':task.get('scope',''),
@@ -173,7 +176,7 @@ def model_choices(cli):
     return {'models':rows,'notice':'Configured/default IDs, not availability guarantees. You may enter another provider/model ID. No model requests are made by this picker.'}
 
 
-def control(identity,action):
+def control(identity,action,message=''):
     if action=='delete':
         _,root,task=selected(identity,include_deleted=True)
         from codelaboon.task_lifecycle import delete
@@ -184,18 +187,40 @@ def control(identity,action):
         from codelaboon.work import status
         retry(root,task,status(path))
         return {'task':identity,'action':action,'message':'Retry queued at the next checkpoint; active work and verification policy are unchanged'}
-    if action not in ('pause','resume','stop'):raise ValueError('Unsupported task control')
+    if action not in ('pause','resume','stop','block','unblock','approve','request-changes','schedule'):raise ValueError('Unsupported task control')
     path,root,task=selected(identity)
     if action=='resume':
         from codelaboon.work_queue import controls
         reset=controls(root,identity)/'RESET_CHECK_FAILURES';reset.parent.mkdir(parents=True,exist_ok=True);reset.touch()
     if task.get('swarm'):
         from codelaboon.swarm import control as apply
-        apply(action,identity,path)
+        apply(action,identity,path,message)
     else:
         from codelaboon.work import control as apply
-        apply(action,path,identity)
+        apply(action,path,identity,message)
     return {'task':identity,'action':action,'message':'Control requested; active work may finish first'}
+
+
+def notepad(identity,body=None):
+    """Durable per-task notepad: list/get/set/delete persistent KV memory."""
+    _,root,_=selected(identity)
+    from codelaboon.task_notepad import delete_key, read, set_key
+    if body is None:
+        return {'task':identity,'values':read(root,identity)}
+    if not isinstance(body,dict):raise ValueError('Invalid notepad request')
+    operation=body.get('op','list')
+    if operation=='list':
+        return {'task':identity,'values':read(root,identity)}
+    if operation=='get':
+        values=read(root,identity)
+        return {'task':identity,'key':body.get('key'),'value':values.get(str(body.get('key') or '')),'values':values}
+    if operation=='set':
+        values=set_key(root,identity,body.get('key'),body.get('value'))
+        return {'task':identity,'key':body.get('key'),'values':values}
+    if operation=='delete':
+        values=delete_key(root,identity,body.get('key'))
+        return {'task':identity,'key':body.get('key'),'values':values}
+    raise ValueError('Unsupported notepad operation')
 
 
 def enqueue(body):
@@ -225,11 +250,15 @@ def enqueue(body):
     if any(type(value) is not int for value in options.values()):raise ValueError('Budgets must be whole numbers')
     allowed=body.get('allowed_paths',[])
     if not isinstance(allowed,list) or len(allowed)>100 or any(not isinstance(item,str) for item in allowed):raise ValueError('Invalid file allowlist')
+    depends_on=body.get('depends_on',[])
+    if not isinstance(depends_on,list) or len(depends_on)>100 or any(not isinstance(item,str) or not item or len(item)>128 for item in depends_on):
+        raise ValueError('Invalid depends_on selection')
+    if type(body.get('review_required',False)) is not bool:raise ValueError('Invalid review_required selection')
     from codelaboon.swarm import enqueue as add
     identity=add(objective,checks=checks,model=model,controller='worker',project=Path(project).expanduser(),
         permissions=permissions,profile=body.get('profile','security'),scope=scope,
         supervise=body.get('supervise',False),allowed_paths=allowed,review_interval=body.get('review_interval',15),
-        elevation=body.get('elevation','none'),engine=engine,start_worker=False,execution_settings=body.get('execution_settings'),foreground_desktop=foreground,**options)
+        elevation=body.get('elevation','none'),engine=engine,start_worker=False,execution_settings=body.get('execution_settings'),foreground_desktop=foreground,depends_on=depends_on or None,review_required=body.get('review_required',False),schedule_at=body.get('schedule_at'),**options)
     from codelaboon.work import start
     try:start()
     except (OSError,RuntimeError,ValueError):

@@ -47,12 +47,17 @@ def snapshot(config=None, task_id=None, swarm_only=False):
     attempts = latest_attempts(root, task_id, selected_ids if swarm_only and not task_id else None,
                                active=active)
     state['active_or_interrupted_attempts'] = active
+    done_ids = set(state.get('done', []))
     for row in tasks:
         latest = attempts.get(row['id'])
         row['last_attempt'] = latest
         row['cooldown_seconds'] = state['cooldowns'].get('swarm-'+row['id'], 0)
         if row['stopped']: label='stopped'
         elif row['paused'] or state['paused']: label='paused'
+        elif row.get('blocked'): label='blocked'
+        elif row.get('review'): label='in review'
+        elif any(dep not in done_ids for dep in row.get('depends_on', [])): label='waiting on dependencies'
+        elif row.get('scheduled_at', 0) > time.time(): label='scheduled'
         elif row.get('elevation','none') != 'none': label='awaiting elevation approval'
         elif latest and latest.get('status') == 'running': label='active attempt' if state['running'] else 'interrupted attempt'
         elif latest and latest.get('status') == 'failed': label='retry wait' if row['cooldown_seconds'] else 'failed; awaiting retry'

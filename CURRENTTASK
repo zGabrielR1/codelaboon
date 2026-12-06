@@ -1,1 +1,1 @@
-RC63 adds launch-time update detection with background auto-update, and documents the install/update procedure in Foundry. See RELEASE-RC63.md.
+RC64 adds the Hermes provider and Hermes-style continuous tasks (dependencies, blocked/scheduled, review gate, notepad, heartbeat reclaim), plus the smoke hermeticity fix. See RELEASE-RC64.md.
