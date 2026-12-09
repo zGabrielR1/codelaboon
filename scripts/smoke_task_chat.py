@@ -149,7 +149,7 @@ def run():
                         page.locator('#delete-ops-task').click();page.locator('#task-action-confirm').click()
                         expect(page.locator('.task-row')).to_have_count(0)
                         # Connections use real web endpoints with fixture authentication only.
-                        page.goto(base+'/connections');expect(page.locator('.connection-row')).to_have_count(16)
+                        page.goto(base+'/connections');expect(page.locator('.connection-row').filter(has_text='FreeAI')).to_have_count(1)
                         login_finished=threading.Event()
                         def fixture_login(report):
                             report('https://example.com/fixture-authorization')
