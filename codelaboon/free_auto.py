@@ -138,11 +138,31 @@ def ranked(providers: Dict[str, object], task=None) -> List[FreeModel]:
     return [entry for _, entry in scored]
 
 
-def candidates(providers: Dict[str, object]) -> List[Tuple[str, str, str]]:
+def candidates(providers: Dict[str, object], *, include_unchecked=False) -> List[Tuple[str, str, str]]:
     """The ranked free models as ``(provider, model, label)`` rows."""
     from codelaboon import model_health
     return [(entry.provider, entry.model, entry.display) for entry in ranked(providers)
-            if not model_health.enabled() or model_health.verified(entry.provider,providers[entry.provider],entry.model)]
+            if include_unchecked or not model_health.enabled()
+            or model_health.verified(entry.provider, providers[entry.provider], entry.model)]
+
+
+def discover(providers: Dict[str, object]) -> None:
+    """Load free catalogs concurrently, retaining fallback rosters on failure."""
+    from concurrent.futures import ThreadPoolExecutor
+    from codelaboon import model_health
+
+    def load(name, provider):
+        try:
+            model_health.discover(name, provider)
+        except Exception:
+            # One unavailable catalog must not hide the other free providers.
+            pass
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        jobs = [pool.submit(load, name, provider) for name, provider in providers.items()
+                if model_health.eligible(name, provider) and model_health.catalog(name, provider) is None]
+        for job in jobs:
+            job.result()
 
 
 def describe(providers: Dict[str, object], limit: Optional[int] = None) -> List[str]:
@@ -204,7 +224,7 @@ def _is_transient_error(error: Exception) -> bool:
     return any(mark in text for mark in transient)
 
 
-def chat(providers: Dict[str, object], messages: Sequence[Dict[str, str]], **kwargs):
+def chat(providers: Dict[str, object], messages: Sequence[Dict[str, str]], *, route=None, **kwargs):
     """Answer with the best available free model, failing over on errors.
 
     Returns ``(FreeModel, reply)``. Raises ``ValueError`` when every candidate
@@ -216,6 +236,10 @@ def chat(providers: Dict[str, object], messages: Sequence[Dict[str, str]], **kwa
     from codelaboon import model_health, routing_metrics
     category=routing_metrics.task_class(messages)
     entries = ranked(providers,category)
+    if route is not None:
+        entries = [entry for entry in entries if (entry.provider, entry.model) == route]
+        if not entries:
+            raise ValueError("The selected free model is unavailable.")
     if not entries:
         raise ValueError(
             "No free model is configured. Set FREEAI_API_KEY, sign in to Gemini/Freebuff/Qoder, or "

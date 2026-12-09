@@ -143,7 +143,11 @@ def create_server(port=8765, cli=None):
             if url.path == "/api/models":
                 name = parse_qs(url.query).get("provider", [""])[0]
                 if name == free_auto.AUTO_PROVIDER:
-                    return self.respond(200, {"models": [free_auto.AUTO_MODEL]})
+                    free_auto.discover(cli.providers)
+                    models = [free_auto.AUTO_MODEL]
+                    models.extend(f"{provider}/{model}" for provider, model, _
+                                  in free_auto.candidates(cli.providers, include_unchecked=True))
+                    return self.respond(200, {"models": models})
                 if name not in cli.providers:
                     return self.respond(404, {"error": "Unknown provider"})
                 try:
@@ -304,10 +308,14 @@ def create_server(port=8765, cli=None):
                 if not isinstance(model, str) or not model.strip():
                     raise ValueError()
                 if name == free_auto.AUTO_PROVIDER:
+                    options = {"temperature": 0.7, "max_tokens": 4096}
                     if model != free_auto.AUTO_MODEL:
-                        raise ValueError()
+                        provider, separator, identifier = model.partition("/")
+                        if not separator or not provider or not identifier:
+                            raise ValueError()
+                        options["route"] = (provider, identifier)
                     try:
-                        chosen, reply = free_auto.chat(cli.providers, messages, temperature=0.7, max_tokens=4096)
+                        chosen, reply = free_auto.chat(cli.providers, messages, **options)
                     except ValueError:
                         return self.respond(502, {"error": "No free model answered. Check your connections or retry later."})
                     return self.respond(200, {"reply": reply, "route": f"{chosen.provider}/{chosen.model}"})

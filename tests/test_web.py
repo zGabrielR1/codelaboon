@@ -46,6 +46,26 @@ class WebTests(unittest.TestCase):
             self.assertEqual(response.status_code, 502)
             self.assertNotIn('private upstream detail', response.text)
 
+    def test_free_picker_lists_and_selects_a_provider_model(self):
+        from codelaboon.free_auto import AUTO_MODEL
+
+        self.provider.models = ['vendor/free-model']
+        self.provider.list_models.return_value = self.provider.models
+        # The web server keeps the same provider object for discovery and chat.
+        with patch('codelaboon.model_health.FREE_PROVIDERS', {'test'}), patch(
+            'codelaboon.model_health.catalog', return_value=['vendor/free-model']
+        ):
+            models = requests.get(self.url + '/api/models?provider=free').json()['models']
+            self.assertEqual(models, [AUTO_MODEL, 'test/vendor/free-model'])
+            token = requests.get(self.url + '/api/providers').json()['token']
+            response = requests.post(
+                self.url + '/api/chat', headers={'X-Codelaboon-Token': token},
+                json={'provider': 'free', 'model': models[1],
+                      'messages': [{'role': 'user', 'content': 'Hello'}]},
+            )
+            self.assertEqual(response.json(), {'reply': 'Verified reply', 'route': models[1]})
+            self.assertEqual(self.provider.chat.call_args.args[0], 'vendor/free-model')
+
     def test_runtime_status_requires_token_and_reports_receipt(self):
         url = self.url + '/api/runtime'
         self.assertEqual(requests.get(url).status_code, 403)
