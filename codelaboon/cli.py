@@ -86,6 +86,7 @@ class CodelaboonCLI:
             "local": "providers.compatible.LocalProvider",
             "openrouter_free": "providers.compatible.OpenRouterFreeProvider",
             "zai_free": "providers.compatible.ZaiFreeProvider",
+            "freeai": "providers.compatible.FreeAIProvider",
             "mistral_labs": "providers.compatible.MistralLabsProvider",
             "groq": "providers.compatible.GroqProvider",
             "cerebras": "providers.compatible.CerebrasProvider",
@@ -166,7 +167,7 @@ class CodelaboonCLI:
             "chatgpt", "claude", "gemini", "freebuff", "qoder", "nvidia",
             "openrouter", "luna", "ourfree", "kilo", "pollinations",
             "wusrouter", "howtofix", "copilot", "vercel", "vercel_free",
-            "local", "openrouter_free", "mistral_labs", "groq", "cerebras",
+            "local", "openrouter_free", "freeai", "mistral_labs", "groq", "cerebras",
         ):
             try:
                 self._get_provider_class(provider_name)
@@ -230,7 +231,7 @@ class CodelaboonCLI:
         print("-" * 40)
         print("\nFREE (AUTO):")
         print("  Status: ✓ Ranks the free lanes by availability, intelligence and speed")
-        print("  Models: free (Auto) — failover across ourfree/kilo/account lanes")
+        print("  Models: free (Auto) — FreeAI first when configured, with free fallbacks")
 
         for provider_name in sorted(self.providers):
             provider = self.providers[provider_name]

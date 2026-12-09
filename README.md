@@ -141,9 +141,14 @@ codelaboon follows PI harness principles:
 
 ## `free (Auto)` — the default model
 
-`free (Auto)` is a synthetic provider shown first in the TUI. It does not use a
-separate API: it ranks the free lanes you have configured and sends the turn
-through the best one, failing over when a provider is rate limited or busy.
+`free (Auto)` tries FreeAI's `auto/coding:free` first when a token is configured.
+Create a token in FreeAI Settings → API, then run `codelaboon configure freeai`
+or set `FREEAI_API_KEY`. You can also save the token in Connections.
+Codelaboon uses the hosted API, so the FreeAI desktop app is optional.
+[FreeAI API documentation](https://www.freeai.com/#api)
+
+When FreeAI is unavailable or unconfigured, `free (Auto)` ranks and tries the
+other available free providers.
 
 - **Availability (55%)** — signed-in/keyless lanes are preferred over lanes
   that would need a login. Today that means `ourfree`, `kilo`, `pollinations`

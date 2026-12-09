@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from codelaboon import model_health as health,free_auto
 from codelaboon.native_gateway import Gateway
-from providers.compatible import CompatibleProvider,ZaiFreeProvider
+from providers.compatible import CompatibleProvider,FreeAIProvider,ZaiFreeProvider
 from providers.kilo.kilo_provider import KiloProvider
 
 
@@ -40,6 +40,24 @@ class HealthTests(unittest.TestCase):
         self.assertEqual([m.model for m in free_auto.ranked({'kilo':self.provider})],['new-free'])
         self.provider.live_models=[]
         self.assertEqual(free_auto.ranked({'kilo':self.provider}),[])
+
+    def test_freeai_is_preferred_over_verified_fallback_when_configured(self):
+        freeai = FreeAIProvider(models=["paid-model"])
+        model = freeai.coding_model
+        providers = {"kilo": self.provider, "freeai": freeai}
+        health.observe("kilo", self.provider, "current", "working", tools=True)
+        gateway = Gateway(providers, health_checks=False)
+
+        with patch.dict(os.environ, FREEAI_API_KEY=""):
+            self.assertEqual(gateway.routes("free"), [("kilo", "current")])
+        with patch.dict(os.environ, FREEAI_API_KEY="test-token"):
+            self.assertEqual(freeai.list_models(), [model])
+            self.assertEqual(free_auto.select(providers).provider, "freeai")
+            self.assertEqual(gateway.routes("free"), [("freeai", model), ("kilo", "current")])
+            with self.assertRaises(ValueError):
+                gateway.routes("freeai/paid-model")
+            health.observe("freeai", freeai, model, "rate_limited")
+            self.assertEqual(gateway.routes("free"), [("kilo", "current")])
 
     def test_missing_and_rate_limit_are_distinct_and_expire(self):
         health.observe('kilo',self.provider,'current','missing')

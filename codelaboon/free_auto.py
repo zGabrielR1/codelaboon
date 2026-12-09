@@ -134,7 +134,7 @@ def ranked(providers: Dict[str, object], task=None) -> List[FreeModel]:
                 key = routing_metrics.scoped_key(scope, model, category)
                 learned = routing_metrics.score(observations.get(key, {}), category, preset)
             scored.append((entry.score(1.0 if current else 0.8) + learned, entry))
-    scored.sort(key=lambda pair: pair[0], reverse=True)
+    scored.sort(key=lambda pair: (pair[1].provider == "freeai", pair[0]), reverse=True)
     return [entry for _, entry in scored]
 
 
@@ -218,7 +218,7 @@ def chat(providers: Dict[str, object], messages: Sequence[Dict[str, str]], **kwa
     entries = ranked(providers,category)
     if not entries:
         raise ValueError(
-            "No free model is configured. Sign in to Gemini/Freebuff/Qoder, or "
+            "No free model is configured. Set FREEAI_API_KEY, sign in to Gemini/Freebuff/Qoder, or "
             "configure ourfree; kilo and pollinations are keyless."
         )
 

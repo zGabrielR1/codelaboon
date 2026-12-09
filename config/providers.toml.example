@@ -72,6 +72,12 @@ models = ["luna-2"]
 # URL and generated key (`ofm-...`) here. Model discovery is live from the
 # gateway; `models` is only the offline fallback. Every model on the lane is
 # free — DeepSeek V4.1 Flash leads the list.
+# Create a token in FreeAI Settings > API, or set FREEAI_API_KEY.
+# Free (Auto) tries FreeAI first when configured.
+[freeai]
+api_key = ""
+models = ["auto/coding:free"]
+
 [ourfree]
 api_key = ""
 base_url = "http://127.0.0.1:18899/v1"

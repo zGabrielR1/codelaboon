@@ -22,8 +22,8 @@ from codelaboon import free_auto
 from codelaboon.paths import config_dir
 
 COMPATIBLE = {"ourfree", "kilo", "pollinations", "openrouter", "nvidia", "luna", "chatgpt",
-              "local", "openrouter_free", "mistral_labs", "groq", "cerebras", "wusrouter", "howtofix", "copilot", "claude", "claude_browser", "gemini", "freebuff", "zai_free", "vercel", "vercel_free"}
-FREE_COMPATIBLE = {"mistral_labs", "ourfree", "kilo", "pollinations", "openrouter_free", "freebuff", "zai_free", "vercel_free"}
+              "local", "openrouter_free", "freeai", "mistral_labs", "groq", "cerebras", "wusrouter", "howtofix", "copilot", "claude", "claude_browser", "gemini", "freebuff", "zai_free", "vercel", "vercel_free"}
+FREE_COMPATIBLE = {"freeai", "mistral_labs", "ourfree", "kilo", "pollinations", "openrouter_free", "freebuff", "zai_free", "vercel_free"}
 
 
 class FreeRoutingUnavailable(ValueError):
@@ -272,9 +272,11 @@ class Gateway:
                               not model_health.blocked(name,self.providers[name],entry.model,coding=True)] for name in names}
                 return [(name,models[index]) for index in range(max([len(items) for items in queues.values()]+[0]))
                         for name,models in queues.items() if index<len(models) and self.cooldowns.get(name,0)<=time.monotonic()]
+            preferred = [entry for entry in entries if entry.provider == "freeai"]
+            entries = [entry for entry in entries if entry.provider != "freeai"]
             verified=[entry for entry in entries if model_health.verified(entry.provider,self.providers[entry.provider],entry.model,coding=True)]
             unknown=[entry for entry in entries if entry not in verified]
-            return (tier(verified)+tier(unknown))[:12]
+            return (tier(preferred)+tier(verified)+tier(unknown))[:12]
         name, separator, identifier = model.partition("/")
         if not separator or name not in COMPATIBLE or name not in self.providers:
             raise ValueError("Unknown codelaboon model")

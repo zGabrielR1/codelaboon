@@ -120,6 +120,25 @@ class MistralLabsProvider(CompatibleProvider):
         return self.list_models()
 
 
+class FreeAIProvider(CompatibleProvider):
+    """FreeAI's documented free coding router."""
+
+    base_url = "https://www.freeai.com/api/v1"
+    environment = "FREEAI_API_KEY"
+    coding_model = "auto/coding:free"
+
+    def __init__(self, api_key="", models=None, base_url=None):
+        if base_url and base_url.rstrip("/") != self.base_url:
+            raise ValueError("FreeAI requires the official FreeAI endpoint")
+        super().__init__(api_key, [self.coding_model], self.base_url)
+
+    def accepts(self, row):
+        return row["id"] == self.coding_model
+
+    def list_models(self):
+        return list(self.models) if self.validate_api_key() else []
+
+
 class GroqProvider(CompatibleProvider):
     base_url = "https://api.groq.com/openai/v1"
     environment = "GROQ_API_KEY"
