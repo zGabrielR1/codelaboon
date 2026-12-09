@@ -473,6 +473,8 @@ class Gateway:
                 response.close()
                 continue
             response.codelaboon_google_oauth = google_oauth
+            if body.get("model") == "free":
+                response.codelaboon_route = f"{name}/{model}"
             if self.health_checks and api=='chat' and routing_metrics.enabled():
                 return routing_metrics.MeasuredResponse(response,name,provider,model,category,started)
             return response
@@ -586,6 +588,9 @@ def handler(gateway):
                     return self.document(response.status_code, response.json().get("response", {}))
                 self.send_response(response.status_code)
                 self.send_header("Content-Type", response.headers.get("Content-Type", "application/json"))
+                route = getattr(response, "codelaboon_route", None)
+                if isinstance(route, str) and route.isascii() and route.isprintable():
+                    self.send_header("X-Codelaboon-Route", route)
                 self.send_header("Connection", "close")
                 self.end_headers()
                 if google_oauth:

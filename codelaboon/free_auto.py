@@ -22,7 +22,7 @@ not reachable is worth nothing, while a fast, smart model that is answering is
 worth everything.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Dict, List, Optional, Sequence, Tuple
 
 
@@ -235,7 +235,12 @@ def chat(providers: Dict[str, object], messages: Sequence[Dict[str, str]], **kwa
                 break
             try:
                 started=time.monotonic()
-                reply = provider.chat(entry.model, list(messages), **kwargs)
+                chat_with_model = getattr(type(provider), "chat_with_model", None)
+                reported_model = entry.model
+                if chat_with_model is None:
+                    reply = provider.chat(entry.model, list(messages), **kwargs)
+                else:
+                    reply, reported_model = provider.chat_with_model(entry.model, list(messages), **kwargs)
             except Exception as error:  # Fail over: the point of Auto is availability.
                 failure = model_health.failure(error)
                 model_health.observe(entry.provider, provider, entry.model, failure)
@@ -254,6 +259,8 @@ def chat(providers: Dict[str, object], messages: Sequence[Dict[str, str]], **kwa
             if isinstance(reply, str) and reply.strip():
                 model_health.observe(entry.provider,provider,entry.model,"working")
                 routing_metrics.observe(entry.provider,provider,entry.model,category,'ok',time.monotonic()-started)
+                if reported_model != entry.model:
+                    return replace(entry, model=reported_model, label=""), reply
                 return entry, reply
             routing_metrics.observe(entry.provider,provider,entry.model,category,'failed',time.monotonic()-started)
             errors.append(f"{entry.provider}/{entry.model}: empty reply")

@@ -44,6 +44,10 @@ class CompatibleProvider(BaseProvider):
         return True
 
     def chat(self, model, messages, **kwargs):
+        reply, _ = self._chat_with_model(model, messages, **kwargs)
+        return reply
+
+    def _chat_with_model(self, model, messages, **kwargs):
         if not self.validate_api_key() or not self.accepts({"id": model}):
             raise ValueError("Model or credential is unavailable")
         body = {"model": model, "messages": messages, "stream": False,
@@ -53,7 +57,11 @@ class CompatibleProvider(BaseProvider):
         with self.transport.post(self.base_url.rstrip("/") + "/chat/completions",
                            headers=self.headers(), json=body, timeout=kwargs.get("timeout", 180), allow_redirects=False) as response:
             response.raise_for_status()
-            return response.json()["choices"][0]["message"]["content"]
+            result = response.json()
+            reported_model = result.get("model")
+            return result["choices"][0]["message"]["content"], (
+                reported_model.strip() if isinstance(reported_model, str) and reported_model.strip() else model
+            )
 
 
 class LocalProvider(CompatibleProvider):
@@ -126,6 +134,9 @@ class FreeAIProvider(CompatibleProvider):
     base_url = "https://www.freeai.com/api/v1"
     environment = "FREEAI_API_KEY"
     coding_model = "auto/coding:free"
+
+    def chat_with_model(self, model, messages, **kwargs):
+        return self._chat_with_model(model, messages, **kwargs)
 
     def __init__(self, api_key="", models=None, base_url=None):
         if base_url and base_url.rstrip("/") != self.base_url:
