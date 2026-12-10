@@ -224,7 +224,10 @@ class GeminiAuthTests(unittest.TestCase):
                 {"CODELABOON_CONFIG_DIR": root},
                 clear=True,
             ):
-                self.assertEqual(auth.client(), (auth.BUILTIN_CLIENT_ID, ""))
+                self.assertEqual(
+                    auth.client(),
+                    (auth.BUILTIN_CLIENT_ID, auth.BUILTIN_CLIENT_SECRET),
+                )
 
     def test_onboarding_polls_until_the_project_is_ready(self):
         pending = Mock(status_code=200)

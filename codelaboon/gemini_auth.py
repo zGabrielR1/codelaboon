@@ -1,13 +1,17 @@
 """Google account sign-in for Gemini, with a built-in public OAuth client.
 
-Sign-in uses Google's public Gemini CLI desktop client with PKCE (no
-client secret), so no OAuth client has to be created or downloaded in
-Google Cloud Console.  A user-supplied Desktop OAuth client (environment
-variables or ``gemini-oauth.json``) still takes precedence when present.
-This is the same installed-application OAuth flow Antigravity and Gemini
-Code Assist use. It signs in with a normal Google account and onboards
-the account to the free Code Assist tier, so it needs no billing account
-and no API key.
+Sign-in uses Google's public Gemini CLI desktop client with PKCE, so no
+OAuth client has to be created or downloaded in Google Cloud Console.
+A user-supplied Desktop OAuth client (environment variables or
+``gemini-oauth.json``) still takes precedence when present, but every
+client requests only the public scopes in ``SCOPES``: Google rejects
+first-party scopes such as ``aicode`` (and ``cclog`` /
+``experimentsandconfigs``) with ``invalid_scope`` for third-party
+clients, and they are not registered on the built-in client either.
+This is the same installed-application OAuth flow Gemini Code Assist
+uses. It signs in with a normal Google account and onboards the account
+to the free Code Assist tier, so it needs no billing account and no
+API key.
 
 OAuth credentials are stored in ``gemini-session.json`` in the codelaboon
 config directory with owner-only permissions and refresh automatically.
@@ -35,23 +39,25 @@ AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 USERINFO_URL = "https://www.googleapis.com/oauth2/v2/userinfo?alt=json"
 OAUTH_FILE = "gemini-oauth.json"
+# The only scopes sign-in may request, for the built-in client and for
+# user-supplied clients alike (this is the list Google's own Gemini CLI
+# requests). First-party scopes such as ``aicode`` or ``cclog`` are not
+# registered on either kind of client and make Google fail the request
+# with ``Error 400: invalid_scope`` before the consent screen loads.
 SCOPES = [
     "https://www.googleapis.com/auth/cloud-platform",
     "https://www.googleapis.com/auth/userinfo.email",
     "https://www.googleapis.com/auth/userinfo.profile",
-    "https://www.googleapis.com/auth/aicode",
-    "https://www.googleapis.com/auth/cclog",
-    "https://www.googleapis.com/auth/experimentsandconfigs",
 ]
-# Google Gemini CLI's public desktop OAuth client: PKCE-only, no secret,
-# so sign-in works without creating a client in Google Cloud Console.
-BUILTIN_CLIENT_ID = "681255809395-oo8ft2opij1b3onvl040oahusbohc5ks.apps.googleusercontent.com"
-BUILTIN_SCOPES = [
-    "https://www.googleapis.com/auth/cloud-platform",
-    "https://www.googleapis.com/auth/userinfo.email",
-    "https://www.googleapis.com/auth/userinfo.profile",
-    "https://www.googleapis.com/auth/cclog",
-]
+BUILTIN_SCOPES = SCOPES
+# Google Gemini CLI's public desktop OAuth client, copied from upstream
+# (google-gemini/gemini-cli, packages/core/src/code_assist/oauth2.ts) so
+# sign-in works without creating a client in Google Cloud Console. The
+# "secret" is the installed-app client secret Google ships in the open
+# source CLI; for an installed application it is not a confidential
+# secret and is safe to embed (PKCE is used as well).
+BUILTIN_CLIENT_ID = "681255809395-oo8ft2oprdrnp9e3aqf6av3hmdib135j.apps.googleusercontent.com"
+BUILTIN_CLIENT_SECRET = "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"
 DAILY_ENDPOINT = "https://daily-cloudcode-pa.googleapis.com"
 API_VERSION = "v1internal"
 PREFERRED_PORT = 51121
@@ -159,12 +165,12 @@ def client() -> tuple[str, str]:
 
     A user-supplied client (environment or ``gemini-oauth.json``) takes
     precedence; otherwise the built-in public Gemini CLI client is used
-    with PKCE and no secret, so no Google Cloud Console setup is needed.
+    with PKCE, so no Google Cloud Console setup is needed.
     """
     client_id, client_secret = read_oauth_client()
     if client_id:
         return client_id, client_secret
-    return BUILTIN_CLIENT_ID, ""
+    return BUILTIN_CLIENT_ID, BUILTIN_CLIENT_SECRET
 
 
 def _pkce_pair() -> tuple[str, str]:
@@ -200,7 +206,7 @@ def _open_server():
         def do_GET(self):
             parsed = urlsplit(self.path)
             params = parse_qs(parsed.query)
-            valid = parsed.path == "/oauth-callback"
+            valid = parsed.path == "/oauth2callback"
             if valid and not result:
                 result.update(params)
             text = (
@@ -357,12 +363,14 @@ def login(report=None) -> None:
     with _lock:
         old = read_session()
 
-    configured_id, _configured_secret = read_oauth_client()
-    scopes = SCOPES if configured_id else BUILTIN_SCOPES
+    # Public scopes only, whichever client is in use: requesting
+    # first-party scopes (aicode, cclog, ...) fails with invalid_scope
+    # for user-supplied clients and for the built-in client alike.
+    scopes = SCOPES
     verifier, challenge = _pkce_pair()
     state = secrets.token_urlsafe(32)
     server, port, result = _open_server()
-    redirect = f"http://localhost:{port}/oauth-callback"
+    redirect = f"http://127.0.0.1:{port}/oauth2callback"
     params = {
         "access_type": "offline",
         "client_id": client_id,
@@ -481,7 +489,12 @@ def access_token() -> str:
             configured_id, configured_secret = read_oauth_client()
             stored_id = str(session.get("oauth_client_id") or "")
             client_id = stored_id or configured_id or BUILTIN_CLIENT_ID
-            client_secret = configured_secret if configured_id == client_id else ""
+            if configured_id == client_id and configured_secret:
+                client_secret = configured_secret
+            elif client_id == BUILTIN_CLIENT_ID:
+                client_secret = BUILTIN_CLIENT_SECRET
+            else:
+                client_secret = ""
             refresh_data = {
                 "client_id": client_id,
                 "grant_type": "refresh_token",

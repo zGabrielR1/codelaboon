@@ -1,1 +1,1 @@
-RC73 makes Gemini OAuth sign-in work out of the box with a built-in public PKCE client (no Google Cloud Console Desktop client needed), keeping user-supplied clients as an optional override. See RELEASE-RC73.md.
+RC74 fixes Gemini OAuth sign-in: uses Google's registered Gemini CLI client from upstream and only public scopes (cloud-platform, userinfo.email, userinfo.profile) for built-in and user-supplied clients alike, so RC73's invalid_scope/invalid_client failure is gone. See RELEASE-RC74.md.

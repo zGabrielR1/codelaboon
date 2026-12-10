@@ -1,3 +1,7 @@
+## 1.0.0rc74
+
+- Fix Gemini account sign-in (`Error 400: invalid_scope` / "Access blocked"): RC73's built-in OAuth client ID was not a registered Google client (`invalid_client`), and the scope lists asked for first-party scopes (`aicode` for user-supplied clients, `cclog` for the built-in one) that Google rejects for both. Sign-in now uses Google's registered Gemini CLI client from upstream with only the public scopes (cloud-platform, userinfo.email, userinfo.profile) for every client — built-in or a previously saved custom Desktop client — and the upstream loopback redirect. Existing saved custom clients keep working with no reconfiguration; delete `gemini-oauth.json` (and unset `CODELABOON_GEMINI_CLIENT_*`) to go back to the built-in client.
+
 ## 1.0.0rc73
 
 - Gemini account sign-in no longer needs a Desktop OAuth client from Google Cloud Console: it uses a built-in public OAuth client with PKCE (no client secret), so `codelaboon login gemini` works out of the box and still onboards the free Code Assist tier. A user-supplied OAuth client (environment or imported JSON, secret optional for PKCE-only clients) remains an optional override, and saved sessions record which client issued their refresh token so refreshes keep working.
