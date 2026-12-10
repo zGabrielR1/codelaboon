@@ -1,8 +1,13 @@
-"""Google account sign-in for Gemini, using Antigravity's OAuth client.
+"""Google account sign-in for Gemini, with a built-in public OAuth client.
 
-This is the same installed-application OAuth flow Antigravity and Gemini Code
-Assist use. It signs in with a normal Google account and onboards the account
-to the free Code Assist tier, so it needs no billing account and no API key.
+Sign-in uses Google's public Gemini CLI desktop client with PKCE (no
+client secret), so no OAuth client has to be created or downloaded in
+Google Cloud Console.  A user-supplied Desktop OAuth client (environment
+variables or ``gemini-oauth.json``) still takes precedence when present.
+This is the same installed-application OAuth flow Antigravity and Gemini
+Code Assist use. It signs in with a normal Google account and onboards
+the account to the free Code Assist tier, so it needs no billing account
+and no API key.
 
 OAuth credentials are stored in ``gemini-session.json`` in the codelaboon
 config directory with owner-only permissions and refresh automatically.
@@ -10,6 +15,8 @@ Google's terms for the free tier apply: prompts may be processed or retained by
 the provider according to that tier's data policy.
 """
 
+import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -35,6 +42,15 @@ SCOPES = [
     "https://www.googleapis.com/auth/aicode",
     "https://www.googleapis.com/auth/cclog",
     "https://www.googleapis.com/auth/experimentsandconfigs",
+]
+# Google Gemini CLI's public desktop OAuth client: PKCE-only, no secret,
+# so sign-in works without creating a client in Google Cloud Console.
+BUILTIN_CLIENT_ID = "681255809395-oo8ft2opij1b3onvl040oahusbohc5ks.apps.googleusercontent.com"
+BUILTIN_SCOPES = [
+    "https://www.googleapis.com/auth/cloud-platform",
+    "https://www.googleapis.com/auth/userinfo.email",
+    "https://www.googleapis.com/auth/userinfo.profile",
+    "https://www.googleapis.com/auth/cclog",
 ]
 DAILY_ENDPOINT = "https://daily-cloudcode-pa.googleapis.com"
 API_VERSION = "v1internal"
@@ -106,12 +122,16 @@ def read_oauth_client() -> tuple[str, str]:
     return client_id, client_secret
 
 
-def save_oauth_client(client_id: str, client_secret: str) -> None:
-    """Store an OAuth client in the private config directory."""
+def save_oauth_client(client_id: str, client_secret: str = "") -> None:
+    """Store an optional user OAuth client override in the private config dir.
+
+    Only the client ID is required; the secret may be empty for a
+    PKCE-only public client.
+    """
     client_id = client_id.strip()
     client_secret = client_secret.strip()
-    if not client_id or not client_secret:
-        raise ValueError("Both the OAuth client ID and client secret are required.")
+    if not client_id:
+        raise ValueError("An OAuth client ID is required.")
     save_record(
         OAUTH_FILE,
         {"client_id": client_id, "client_secret": client_secret},
@@ -128,25 +148,30 @@ def import_oauth_client(path) -> tuple[str, str]:
         raise ValueError("OAuth client file is missing its client section.")
     client_id = str(section.get("client_id") or "").strip()
     client_secret = str(section.get("client_secret") or "").strip()
-    if not client_id or not client_secret:
-        raise ValueError(
-            "OAuth client file is missing client_id or client_secret."
-        )
+    if not client_id:
+        raise ValueError("OAuth client file is missing client_id.")
     save_oauth_client(client_id, client_secret)
     return client_id, client_secret
 
 
 def client() -> tuple[str, str]:
-    """Return the OAuth client, or explain how to configure one."""
+    """Return the OAuth client for sign-in.
+
+    A user-supplied client (environment or ``gemini-oauth.json``) takes
+    precedence; otherwise the built-in public Gemini CLI client is used
+    with PKCE and no secret, so no Google Cloud Console setup is needed.
+    """
     client_id, client_secret = read_oauth_client()
-    if not client_id or not client_secret:
-        raise ValueError(
-            "Gemini account sign-in needs a Google OAuth client. Run "
-            "`codelaboon configure gemini` to add one, or set "
-            "CODELABOON_GEMINI_CLIENT_ID and CODELABOON_GEMINI_CLIENT_SECRET. "
-            "Create a free Desktop OAuth client in Google Cloud Console."
-        )
-    return client_id, client_secret
+    if client_id:
+        return client_id, client_secret
+    return BUILTIN_CLIENT_ID, ""
+
+
+def _pkce_pair() -> tuple[str, str]:
+    verifier = secrets.token_urlsafe(64)
+    digest = hashlib.sha256(verifier.encode("ascii")).digest()
+    challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
+    return verifier, challenge
 
 
 def user_agent() -> str:
@@ -332,6 +357,9 @@ def login(report=None) -> None:
     with _lock:
         old = read_session()
 
+    configured_id, _configured_secret = read_oauth_client()
+    scopes = SCOPES if configured_id else BUILTIN_SCOPES
+    verifier, challenge = _pkce_pair()
     state = secrets.token_urlsafe(32)
     server, port, result = _open_server()
     redirect = f"http://localhost:{port}/oauth-callback"
@@ -341,9 +369,11 @@ def login(report=None) -> None:
         "prompt": "consent",
         "redirect_uri": redirect,
         "response_type": "code",
-        "scope": " ".join(SCOPES),
+        "scope": " ".join(scopes),
         "state": state,
         "include_granted_scopes": "true",
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
     }
     url = AUTH_URL + "?" + urlencode(params)
     report(
@@ -372,15 +402,18 @@ def login(report=None) -> None:
     if not code:
         raise ValueError("Gemini sign-in returned no authorization code.")
 
+    exchange = {
+        "code": code,
+        "client_id": client_id,
+        "redirect_uri": redirect,
+        "grant_type": "authorization_code",
+        "code_verifier": verifier,
+    }
+    if client_secret:
+        exchange["client_secret"] = client_secret
     response = requests.post(
         TOKEN_URL,
-        data={
-            "code": code,
-            "client_id": client_id,
-            "client_secret": client_secret,
-            "redirect_uri": redirect,
-            "grant_type": "authorization_code",
-        },
+        data=exchange,
         headers={
             "Content-Type": "application/x-www-form-urlencoded",
             "Accept": "application/json",
@@ -411,7 +444,8 @@ def login(report=None) -> None:
         "refresh_token": data.get("refresh_token", old.get("refresh_token", "")),
         "expires_at": time.time() + int(data.get("expires_in", 3600)),
         "token_type": data.get("token_type", "Bearer"),
-        "scope": data.get("scope", " ".join(SCOPES)),
+        "scope": data.get("scope", " ".join(scopes)),
+        "oauth_client_id": client_id,
         "email": info.get("email", old.get("email", "")),
         "project_id": project,
     }
@@ -444,15 +478,20 @@ def access_token() -> str:
                 raise ValueError(
                     "Gemini session expired. Run codelaboon login gemini again."
                 )
-            client_id, client_secret = client()
+            configured_id, configured_secret = read_oauth_client()
+            stored_id = str(session.get("oauth_client_id") or "")
+            client_id = stored_id or configured_id or BUILTIN_CLIENT_ID
+            client_secret = configured_secret if configured_id == client_id else ""
+            refresh_data = {
+                "client_id": client_id,
+                "grant_type": "refresh_token",
+                "refresh_token": refresh_token,
+            }
+            if client_secret:
+                refresh_data["client_secret"] = client_secret
             response = requests.post(
                 TOKEN_URL,
-                data={
-                    "client_id": client_id,
-                    "client_secret": client_secret,
-                    "grant_type": "refresh_token",
-                    "refresh_token": refresh_token,
-                },
+                data=refresh_data,
                 headers={
                     "Content-Type": "application/x-www-form-urlencoded",
                     "Accept": "application/json",
@@ -469,6 +508,7 @@ def access_token() -> str:
                     "Gemini session expired. Run codelaboon login gemini again."
                 )
             session.update(
+                oauth_client_id=client_id,
                 access_token=data["access_token"],
                 refresh_token=data.get("refresh_token", refresh_token),
                 expires_at=time.time() + int(data.get("expires_in", 3600)),

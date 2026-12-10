@@ -1,1 +1,1 @@
-RC72 makes the web Open-folder button reliable per chat: each conversation opens its own project folder in the OS file explorer, with default-folder fallback and cross-platform launchers. See RELEASE-RC72.md.
+RC73 makes Gemini OAuth sign-in work out of the box with a built-in public PKCE client (no Google Cloud Console Desktop client needed), keeping user-supplied clients as an optional override. See RELEASE-RC73.md.

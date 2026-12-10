@@ -541,9 +541,8 @@ class CodelaboonCLI:
                     gemini_auth.client()
                 except ValueError:
                     print(
-                        "Gemini account sign-in needs a Google OAuth client.\n"
-                        "Create a free Desktop OAuth client in Google Cloud "
-                        "Console, then import its JSON file or enter the values."
+                        "Gemini account sign-in uses a built-in OAuth client by default.\n"
+                        "To use your own Desktop OAuth client instead, import its JSON file or enter the values."
                     )
                     path = input(
                         "Path to the OAuth client JSON "

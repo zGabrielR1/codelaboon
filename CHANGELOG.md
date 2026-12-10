@@ -1,3 +1,7 @@
+## 1.0.0rc73
+
+- Gemini account sign-in no longer needs a Desktop OAuth client from Google Cloud Console: it uses a built-in public OAuth client with PKCE (no client secret), so `codelaboon login gemini` works out of the box and still onboards the free Code Assist tier. A user-supplied OAuth client (environment or imported JSON, secret optional for PKCE-only clients) remains an optional override, and saved sessions record which client issued their refresh token so refreshes keep working.
+
 ## 1.0.0rc72
 
 - Per-chat Open folder: every web chat (regular and task conversations) remembers its own project folder and its Open-folder button opens exactly that folder in the OS file explorer (Windows Explorer, macOS Finder, or xdg-open/gio/kde-open on Linux). A chat with no folder typed yet opens the configured default project folder or workspace; paths support `~` and environment variables, and the launcher token is fetched lazily so the button works on any chat.

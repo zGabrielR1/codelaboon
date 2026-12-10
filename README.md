@@ -218,12 +218,13 @@ logged or retained by the provider according to that tier's data policy. Use it
 for throwaway work, not secrets. An explicit `GEMINI_API_KEY` /
 `GOOGLE_API_KEY` uses the paid AI Studio API instead.
 
-Account sign-in needs an OAuth client (the app identity, not an account
-credential). Create a free **Desktop app** OAuth client in Google Cloud Console,
-then run `codelaboon configure gemini` and import the downloaded JSON (or set
-`CODELABOON_GEMINI_CLIENT_ID` and `CODELABOON_GEMINI_CLIENT_SECRET`). The client
-is stored privately in `gemini-oauth.json`; no OAuth client credentials are
-embedded in this repository.
+Account sign-in needs no OAuth client setup: it uses a built-in public
+OAuth client with PKCE (no client secret), so just run
+`codelaboon login gemini` (or `codelaboon configure gemini`). If you
+prefer your own **Desktop app** OAuth client, import its JSON with
+`codelaboon configure gemini` or set `CODELABOON_GEMINI_CLIENT_ID` (and
+`CODELABOON_GEMINI_CLIENT_SECRET` for a confidential client); it is stored
+privately in `gemini-oauth.json` and takes precedence.
 
 Credentials live in `claude-session.json`, `gemini-session.json`,
 `freebuff-session.json` and `qoder-session.json` inside the config directory

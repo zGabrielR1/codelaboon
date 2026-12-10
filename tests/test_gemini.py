@@ -217,15 +217,14 @@ class GeminiAuthTests(unittest.TestCase):
                 )
                 self.assertEqual(auth.client(), ("file-id", "file-secret"))
 
-    def test_missing_oauth_client_explains_the_setup(self):
+    def test_missing_oauth_client_uses_builtin_public_client(self):
         with tempfile.TemporaryDirectory() as root:
             with patch.dict(
                 os.environ,
                 {"CODELABOON_CONFIG_DIR": root},
                 clear=True,
             ):
-                with self.assertRaisesRegex(ValueError, "configure gemini"):
-                    auth.client()
+                self.assertEqual(auth.client(), (auth.BUILTIN_CLIENT_ID, ""))
 
     def test_onboarding_polls_until_the_project_is_ready(self):
         pending = Mock(status_code=200)
