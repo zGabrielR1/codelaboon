@@ -167,9 +167,12 @@ class MeasuredResponse:
         self.done=True
         observe(self.name,self.provider,self.model,self.task,status,time.monotonic()-self.started,self.first_byte,self.first_token,self.tokens,self.tools)
     def iter_content(self,*args,**kwargs):
+        # The requested chunk size must not reintroduce buffering: reading
+        # with stream_bytes yields each upstream chunk as it arrives.
+        from codelaboon.streaming import stream_bytes
         document=bytearray()
         try:
-            for chunk in self.response.iter_content(*args,**kwargs):
+            for chunk in stream_bytes(self.response):
                 if chunk and self.first_byte is None:self.first_byte=time.monotonic()-self.started
                 raw=chunk.encode('utf-8') if isinstance(chunk,str) else chunk
                 if len(document)<262144:document.extend(raw[:262144-len(document)])

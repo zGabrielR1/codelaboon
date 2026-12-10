@@ -127,7 +127,12 @@ def create_server(port=8765, cli=None):
                 from codelaboon.connections import KEY_PROVIDERS
                 cli.load_providers()
                 browser = cli.providers.get("claude_browser")
-                return self.respond(200,{'connections':[{'id':name,'kind':'account' if name in auth_providers else 'key','configured':bool(cli.providers[name].validate_api_key()) if name in cli.providers else False,'login':dict(auth_states.get(name,{}))} for name in (*auth_providers,*KEY_PROVIDERS)],'shared':True,
+                try:
+                    from codelaboon.compatible_endpoints import inspect_endpoints
+                    compatible = inspect_endpoints()
+                except Exception:
+                    compatible = []
+                return self.respond(200,{'connections':[{'id':name,'kind':'account' if name in auth_providers else 'key','configured':bool(cli.providers[name].validate_api_key()) if name in cli.providers else False,'login':dict(auth_states.get(name,{}))} for name in (*auth_providers,*KEY_PROVIDERS)],'shared':True,'compatible':compatible,
                                          "claude_browser": {"enabled": browser.validate_api_key()} if browser else None})
             if url.path == "/api/auth/status":
                 provider = parse_qs(url.query).get("provider", ["chatgpt"])[0]
@@ -230,6 +235,23 @@ def create_server(port=8765, cli=None):
                     if not save_provider_config(name,existing):raise ValueError('Could not save provider settings')
                     changed();cli.load_providers();return self.respond(200,{'provider':name,'configured':True})
                 except (OSError,ValueError,TypeError,AttributeError):return self.respond(400,{'error':'Provider settings could not be saved. Check the provider and key.'})
+            if self.path in ('/api/compatible','/api/compatible/remove'):
+                try:
+                    length=int(self.headers.get('Content-Length','0'))
+                    if not 0<length<=20000:raise ValueError('Invalid endpoint settings size')
+                    body=json.loads(self.rfile.read(length))
+                    if not isinstance(body,dict):raise ValueError('Invalid endpoint settings')
+                    from codelaboon.compatible_endpoints import add_endpoint,inspect_endpoints,remove_endpoint
+                    if self.path.endswith('/remove'):
+                        removed=remove_endpoint(str(body.get('endpoint') or ''))
+                        if removed is None:return self.respond(404,{'error':'No such compatible endpoint'})
+                        changed();cli.load_providers();return self.respond(200,{'removed':removed['id'],'compatible':inspect_endpoints()})
+                    endpoint=add_endpoint({'name':body.get('name'),'base_url':body.get('base_url'),
+                        'api_key':body.get('api_key') or '','free':body.get('free') is True,
+                        'keyless':body.get('keyless') is True,'signup_url':body.get('signup_url') or ''})
+                    changed();cli.load_providers();return self.respond(200,{'endpoint':inspect_endpoints([endpoint])[0],'compatible':inspect_endpoints()})
+                except (OSError,ValueError,TypeError,AttributeError) as error:
+                    return self.respond(400,{'error':str(error)[:300]})
             if self.path in ('/api/tasks','/api/tasks/control','/api/tasks/messages','/api/tasks/settings','/api/tasks/worker','/api/tasks/open','/api/tasks/gui','/api/tasks/notepad'):
                 from codelaboon import task_api
                 try:

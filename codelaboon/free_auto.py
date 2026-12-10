@@ -242,8 +242,9 @@ def chat(providers: Dict[str, object], messages: Sequence[Dict[str, str]], *, ro
             raise ValueError("The selected free model is unavailable.")
     if not entries:
         raise ValueError(
-            "No free model is configured. Set FREEAI_API_KEY, sign in to Gemini/Freebuff/Qoder, or "
-            "configure ourfree; kilo and pollinations are keyless."
+            "No free model is configured. Set FREEAI_API_KEY, sign in to Gemini/Freebuff/Qoder, "
+            "configure ourfree, or add a free compatible endpoint with "
+            "`codelaboon compatible add`; kilo and pollinations are keyless."
         )
 
     errors: List[str] = []

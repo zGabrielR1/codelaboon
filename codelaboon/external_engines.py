@@ -412,9 +412,9 @@ def launch(engine, arguments=(), profile="coding", local_only=False):
     cli.load_providers()
     providers = {"local": cli.providers["local"]} if local_only else cli.providers
     if engine in ("claude", "crush", "jcode", "codex", "antigravity") and not local_only:
-        from codelaboon.native_gateway import COMPATIBLE
+        from codelaboon.native_gateway import is_compatible
         providers = {name: provider for name, provider in providers.items()
-                     if name in COMPATIBLE}
+                     if is_compatible(name, provider)}
     from codelaboon.connections import loader
     with serve(providers,reload_providers=loader(cli,set(providers)),task_class='security' if profile=='security' else None) as (gateway, url):
         rows = gateway.models(startup=True)

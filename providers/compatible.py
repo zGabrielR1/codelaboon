@@ -30,6 +30,7 @@ class CompatibleProvider(BaseProvider):
                 rows = response.json()["data"]
                 if not isinstance(rows,list):
                     raise ValueError("Invalid model catalog")
+                self.catalog_rows = [row for row in rows if isinstance(row, dict)]
                 models = list(dict.fromkeys(row["id"] for row in rows
                               if isinstance(row, dict) and isinstance(row.get("id"), str)
                               and self.accepts(row)))
@@ -308,3 +309,148 @@ class CopilotProvider(CompatibleProvider):
         try:
             response.raise_for_status();return response.json()['choices'][0]['message']['content']
         finally:response.close()
+
+
+def _row_is_free(row):
+    """Whether one catalog row explicitly claims zero price (never guessed from a name)."""
+    if not isinstance(row, dict):
+        return False
+    if row.get("isFree") is True or row.get("free") is True:
+        return True
+    model = row.get("id")
+    if isinstance(model, str) and (model.endswith(":free") or model == "openrouter/free"):
+        return True
+    pricing = row.get("pricing")
+    if isinstance(pricing, (int, float)) and not isinstance(pricing, bool):
+        return pricing == 0
+    if not isinstance(pricing, dict) or not pricing:
+        return False
+    if pricing.get("varies_by_provider") is not False and "varies_by_provider" in pricing:
+        return False
+    from decimal import Decimal, InvalidOperation
+    values = [value for key, value in pricing.items() if key != "varies_by_provider"]
+    if not values or any(isinstance(value, bool) for value in values):
+        return False
+    try:
+        return all(Decimal(str(value)).is_finite() and Decimal(str(value)) == 0 for value in values)
+    except (InvalidOperation, ValueError, TypeError):
+        return False
+
+
+_LOOPBACK_HOSTS = ("127.0.0.1", "::1", "localhost")
+
+
+class CustomCompatibleProvider(CompatibleProvider):
+    """One user-configured OpenAI-compatible endpoint (``GET /models`` + chat).
+
+    Any number of these may coexist; each is loaded under its own provider
+    id, so its models appear as ``<endpoint-id>/<model>``.  An endpoint
+    marked ``free_lane`` only when the operator asserts the whole lane is
+    free (for example a free-models-only base URL); otherwise individual
+    models are reported free only when their catalog row says so.
+    """
+
+    base_url = ""
+    compatible_endpoint = True
+
+    def __init__(self, api_key="", models=None, base_url=None, name="",
+                 signup_url="", free=False, keyless=False, env="", enabled=True):
+        if not isinstance(base_url, str) or not base_url.strip():
+            raise ValueError("A compatible endpoint requires a base_url")
+        cleaned = base_url.strip().rstrip("/")
+        if any(ord(char) < 32 or char.isspace() for char in cleaned):
+            raise ValueError("Compatible endpoint base_url must not contain whitespace")
+        parsed = urlsplit(cleaned)
+        loopback = parsed.hostname in _LOOPBACK_HOSTS
+        if (parsed.scheme not in ("https", "http") or not parsed.hostname
+                or parsed.username or parsed.password or parsed.query or parsed.fragment
+                or (parsed.scheme == "http" and not loopback)):
+            raise ValueError(
+                "Compatible endpoints require an HTTPS base_url "
+                "(HTTP is allowed only for loopback servers)")
+        if not isinstance(api_key, str) or any(ord(char) < 32 for char in api_key):
+            raise ValueError("Compatible endpoint API key contains invalid characters")
+        if env and not (isinstance(env, str) and env.isidentifier()
+                        and env.isascii() and not env[0].isdigit()):
+            raise ValueError("Compatible endpoint env must be a valid environment variable name")
+        super().__init__(api_key.strip(), models, cleaned)
+        self.endpoint_name = str(name or "").strip()
+        self.signup_url = str(signup_url or "").strip()
+        self.free_lane = free is True
+        self.keyless = keyless is True
+        self.environment = str(env or "")
+        self.enabled = enabled is not False
+        self.catalog_rows = []
+
+    def free_models(self):
+        """Catalog models explicitly marked free, or all models on a free lane."""
+        models = self.list_models()
+        available = set(models)
+        if getattr(self, "discovery_error", None):
+            rows = [{"id": model} for model in models]
+        else:
+            rows = self.catalog_rows or [{"id": model} for model in models]
+        result = []
+        for row in rows:
+            model = row.get("id") if isinstance(row, dict) else None
+            if not isinstance(model, str) or model not in available or model in result:
+                continue
+            if self.free_lane or _row_is_free(row):
+                result.append(model)
+        return result
+
+    def check(self):
+        """Probe ``GET /models``; the result never contains the credential."""
+        row = {"name": self.endpoint_name, "base_url": self.base_url,
+               "configured": bool(self.validate_api_key()), "free": self.free_lane,
+               "status": "not_configured", "exists": False, "reachable": False,
+               "http_status": None, "models": [], "free_models": []}
+        if not row["configured"]:
+            return row
+        try:
+            opened = self.transport.get(self.base_url.rstrip("/") + "/models",
+                                        headers=self.headers(), timeout=10,
+                                        allow_redirects=False)
+            response = opened.__enter__() if hasattr(opened, "__enter__") else opened
+        except requests.RequestException as error:
+            row.update(status="unreachable", error=type(error).__name__)
+            return row
+        try:
+            status = response.status_code
+            row["http_status"] = status if isinstance(status, int) else None
+            if status == 200:
+                try:
+                    payload = response.json()
+                    rows = payload["data"]
+                    if not isinstance(rows, list):
+                        raise ValueError("Invalid model catalog")
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    row.update(status="invalid_catalog", exists=True, reachable=True)
+                    return row
+                self.catalog_rows = [item for item in rows if isinstance(item, dict)]
+                self.live_models = [item["id"] for item in self.catalog_rows
+                                     if isinstance(item.get("id"), str)]
+                self.discovery_error = None
+                models = list(dict.fromkeys(self.live_models))
+                row.update(status="ok", exists=True, reachable=True, models=models,
+                           free_models=[model for model in models
+                                        if self.free_lane or _row_is_free(
+                                            next(item for item in self.catalog_rows
+                                                 if item.get("id") == model))])
+                return row
+            if status in (401, 403):
+                row.update(status="auth_required", exists=True, reachable=True)
+            elif status in (404, 410):
+                row.update(status="missing", exists=False, reachable=True)
+            elif status == 429:
+                row.update(status="rate_limited", exists=True, reachable=True)
+            else:
+                row.update(status="unavailable", exists=True, reachable=True)
+            return row
+        finally:
+            try:
+                opened.__exit__(None, None, None)
+            except Exception:
+                close = getattr(response, "close", None)
+                if callable(close):
+                    close()

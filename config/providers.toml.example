@@ -153,3 +153,23 @@ models = []
 [vercel_free]
 api_key = ""
 models = []
+
+# Any number of OpenAI-compatible endpoints, each with its own key.
+# Manage them with `codelaboon compatible add|list|check|remove|sources`
+# (or the Connections page). Each endpoint's models appear in engines as
+# "<id>/<model>". `free = true` asserts the lane only serves free models,
+# so those models join Free (Auto); without it, a model counts as free
+# only when its live catalogue row says `isFree`, zero pricing, or a
+# `:free` suffix. Probe an endpoint any time with
+# `codelaboon compatible check` — it never prints keys.
+# Example (commented out):
+# [compatible]
+# api_key = ""
+# base_url = ""
+# models = []
+# endpoints = [{name = "Kitani", id = "kitani", base_url = "https://api.kitani.ai/v1", api_key = "", models = [], free = true}]
+[compatible]
+api_key = ""
+base_url = ""
+models = []
+endpoints = []

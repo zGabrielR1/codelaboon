@@ -129,9 +129,9 @@ class MessagesResponse:
                     'usage': {'input_tokens': 0, 'output_tokens': 0}})
         tools, tokens, finish, done = {}, {}, None, False
         text_open = False
-        self.response.encoding = 'utf-8'
         try:
-            for line in self.response.iter_lines(decode_unicode=True):
+            from codelaboon.streaming import iter_text_lines
+            for line in iter_text_lines(self.response):
                 if not line.startswith('data:'):
                     continue
                 raw = line[5:].strip()
@@ -142,16 +142,25 @@ class MessagesResponse:
                 if data.get('error'):
                     raise ValueError('Upstream stream error: ' + str(data['error']))
                 tokens = data.get('usage') or tokens
-                for choice in data.get('choices', []):
-                    if choice.get('index', 0) != 0:
+                for choice in data.get('choices', []) or []:
+                    if not isinstance(choice, dict) or choice.get('index', 0) != 0:
                         continue
                     delta = choice.get('delta', {})
-                    if delta.get('content'):
+                    if not isinstance(delta, dict):
+                        continue
+                    content_value = delta.get('content')
+                    if isinstance(content_value, list):
+                        content_value = ''.join(
+                            part.get('text', '') for part in content_value
+                            if isinstance(part, dict) and part.get('type') in ('text', 'output_text'))
+                    if content_value:
+                        if not isinstance(content_value, str):
+                            raise ValueError('Unsupported upstream content delta')
                         if not text_open:
                             yield event('content_block_start', index=0, content_block={'type': 'text', 'text': ''})
                             text_open = True
                         yield event('content_block_delta', index=0,
-                                    delta={'type': 'text_delta', 'text': delta['content']})
+                                    delta={'type': 'text_delta', 'text': content_value})
                     for call in delta.get('tool_calls', []):
                         tool = tools.setdefault(call.get('index', 0), {'id': '', 'name': '', 'arguments': ''})
                         tool['id'] += call.get('id') or ''

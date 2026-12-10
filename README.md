@@ -351,6 +351,7 @@ and `work add`. New instructions enter a persistent inbox without restarting.
 | `decision <provider> <model> <input>` | Ask typed predicate/choice/score questions |
 | `login <chatgpt\|claude\|gemini\|freebuff\|qoder>` | Sign in with an account (plan or free tier) |
 | `configure <provider>` | Interactively write an API key or start account sign-in |
+| `compatible add\|list\|check\|sources` | Manage multiple OpenAI-compatible endpoints |
 | `doctor` | Diagnose Python, dependencies, providers and config |
 | `install` | Install for the current user and add `codelaboon` to PATH |
 | `update` | Pull latest source changes and reinstall codelaboon |
@@ -474,6 +475,35 @@ provider limits, background setup, security/local profiles and verification.
 Each provider implements the shared contract in [`providers/base.py`](providers/base.py).
 API keys, base URLs, default models and request payloads are provider-specific;
 check the provider module you are using.
+
+### OpenAI-compatible endpoints (any number)
+
+Add as many OpenAI-compatible base URLs as you like, each with its own key.
+Every endpoint becomes a provider named by its id, so its models appear in
+chat and in the default engine as `<id>/<model>`:
+
+```bash
+codelaboon compatible add Kitani --base-url https://api.kitani.ai/v1 --free
+codelaboon compatible list
+codelaboon compatible check            # does each base URL still answer?
+codelaboon models list kitani          # live catalogue for one endpoint
+codelaboon chat kitani <model> "Hello"
+codelaboon compatible sources          # known free signup endpoints to add
+codelaboon compatible remove kitani
+```
+
+`--free` asserts that the lane only serves free models (use it for a
+free-models base URL); those models then join Free (Auto) like the other
+built-in free lanes. Without `--free` an endpoint is explicit-only — it
+never joins Auto and is never probed automatically — and a model counts as
+free in `compatible check` output only when its live catalogue row says so
+(`isFree`, uniformly zero pricing, or a `:free` suffix). `compatible check`
+reports, per endpoint, whether the base URL still exists (answers, is gone,
+or no longer accepts the key) plus its live model and free-model lists;
+keys are never printed. HTTPS is required (HTTP only for loopback
+servers). The same endpoints can be added from **Connections** in the web
+workspace. Replies from the default engine stream token-by-token through
+the local gateway.
 
 ### Vercel AI Gateway
 

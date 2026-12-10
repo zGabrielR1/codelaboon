@@ -106,10 +106,10 @@ def claude_wrapper(arguments=None):
     signal.signal(signal.SIGTERM,stopped)
     if os.name!='nt': signal.signal(signal.SIGHUP,stopped)
     from codelaboon.cli import CodelaboonCLI
-    from codelaboon.native_gateway import FREE_COMPATIBLE,serve
+    from codelaboon.native_gateway import is_free_lane,serve
     from codelaboon.claude_engine import launch
     cli=CodelaboonCLI();cli.load_providers()
-    providers={name:provider for name,provider in cli.providers.items() if name in FREE_COMPATIBLE or name=='local'}
+    providers={name:provider for name,provider in cli.providers.items() if is_free_lane(name,provider) or name=='local'}
     try:
         with serve(providers) as (gateway,url):
             code=launch(binary,arguments,'coding',False,gateway.models(startup=True),url,gateway.token)

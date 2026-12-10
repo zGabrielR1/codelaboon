@@ -1,1 +1,1 @@
-RC65 adds Hermes Agent itself as an opt-in task engine in an isolated profile, keeping the Hermes-like Codelaboon supervisor as the default worker. See RELEASE-RC65.md.
+RC70 adds any number of OpenAI-compatible endpoints (each its own provider, with a live base-URL/model/free-model check and a curated sources list) and true token-by-token text streaming on the default engine. See RELEASE-RC70.md.

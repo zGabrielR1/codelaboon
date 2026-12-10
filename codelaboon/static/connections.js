@@ -1,5 +1,5 @@
 const $=s=>document.querySelector(s);
-let token='',connections=[],selectedKey='',loading=false;
+let token='',connections=[],compatible=[],selectedKey='',loading=false;
 const names={freeai:'FreeAI',mistral_labs:"Mistral Labs",chatgpt:'ChatGPT',claude:'Claude',gemini:'Google Gemini',freebuff:'Freebuff',qoder:'Qoder',copilot:'GitHub Copilot',vercel:'Vercel AI Gateway',howtofix:'HowToFix',wusrouter:'WusRouter',groq:'Groq',cerebras:'Cerebras',openrouter:'OpenRouter',nvidia:'NVIDIA',luna:'Luna'};
 try{if(localStorage.getItem('codelaboon.theme')==='light')document.body.classList.add('light')}catch{}
 async function request(path,body){const response=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','X-Codelaboon-Token':token},...(body?{body:JSON.stringify(body)}:{})});const value=await response.json();if(!response.ok)throw Error(value.error||'Connection request failed');return value}
@@ -63,11 +63,27 @@ function render(){
   }
  }
 }
-async function refresh(){if(loading||!token)return;loading=true;try{const value=await request('/api/connections');error('');renderBrowser(value.claude_browser);const next=JSON.stringify(value.connections);if(next!==JSON.stringify(connections)){connections=value.connections;render()}}catch(e){error(e.message)}finally{loading=false}}
+function renderCompatible(){
+ const list=$('#compatible-connections');if(!list)return;list.replaceChildren();
+ for(const endpoint of compatible){
+  const row=document.createElement('div');row.className='connection-row';
+  const name=document.createElement('span');name.className='connection-name';name.textContent=endpoint.name;
+  const status=document.createElement('span');status.className='connection-status'+(endpoint.configured?' connected':'');
+  status.textContent=endpoint.base_url+' · '+(endpoint.configured?'Connected on this computer':'Not configured')+(endpoint.free?' · free lane':'')+(endpoint.enabled===false?' · disabled':'');
+  const button=document.createElement('button');button.textContent='Remove';
+  button.onclick=async()=>{if(!confirm('Remove endpoint '+endpoint.name+'?'))return;button.disabled=true;try{await request('/api/compatible/remove',{endpoint:endpoint.id});await refresh()}catch(e){error(e.message);button.disabled=false}};
+  row.append(name,status,button);list.append(row)
+ }
+}
+async function refresh(){if(loading||!token)return;loading=true;try{const value=await request('/api/connections');error('');renderBrowser(value.claude_browser);const next=JSON.stringify(value.connections);if(next!==JSON.stringify(connections)){connections=value.connections;render()}const nextCompatible=JSON.stringify(value.compatible||[]);if(nextCompatible!==JSON.stringify(compatible)){compatible=value.compatible||[];renderCompatible()}}catch(e){error(e.message)}finally{loading=false}}
 $('#refresh-connections').onclick=refresh;
 $('#cancel-connection-key').onclick=()=>{$('#connection-key-dialog').close();$('#connection-key').value=''};
 $('#connection-key-dialog').addEventListener('close',()=>{$('#connection-key').value=''});
 $('#connection-key-form').onsubmit=async event=>{event.preventDefault();$('#save-connection-key').disabled=true;try{await request('/api/providers/configure',{provider:selectedKey,api_key:$('#connection-key').value});$('#connection-key').value='';$('#connection-key-dialog').close();await refresh()}catch(e){$('#connection-key-error').textContent=e.message}finally{$('#save-connection-key').disabled=false}};
+$('#add-compatible').onclick=()=>{$('#compatible-name').value='';$('#compatible-base-url').value='';$('#compatible-key').value='';$('#compatible-free').checked=false;$('#compatible-keyless').checked=false;$('#compatible-error').textContent='';$('#compatible-dialog').showModal();$('#compatible-name').focus()};
+$('#cancel-compatible').onclick=()=>{$('#compatible-dialog').close();$('#compatible-key').value=''};
+$('#compatible-dialog').addEventListener('close',()=>{$('#compatible-key').value=''});
+$('#compatible-form').onsubmit=async event=>{event.preventDefault();$('#save-compatible').disabled=true;try{await request('/api/compatible',{name:$('#compatible-name').value,base_url:$('#compatible-base-url').value,api_key:$('#compatible-key').value,free:$('#compatible-free').checked,keyless:$('#compatible-keyless').checked});$('#compatible-dialog').close();await refresh()}catch(e){$('#compatible-error').textContent=e.message}finally{$('#save-compatible').disabled=false}};
 (async()=>{try{token=(await request('/api/session')).token;await refresh()}catch(e){error(e.message)}})();
 setInterval(()=>{if(!document.hidden&&connections.some(c=>c.login?.status==='pending'))refresh()},1500);
 

@@ -50,6 +50,9 @@ class CodelaboonCLI:
         providers_config = get_providers_config()
 
         for provider_name, provider_config in providers_config.items():
+            if provider_name == "compatible":
+                # Plural endpoints handled below; never a lone provider here.
+                continue
             try:
                 provider_class = self._get_provider_class(provider_name)
             except (ImportError, AttributeError, ValueError):
@@ -80,6 +83,28 @@ class CodelaboonCLI:
         if paid and free and not free.api_key.strip() and paid.base_url==free.base_url:
             free.api_key=paid.api_key
 
+        # Every configured OpenAI-compatible endpoint becomes its own
+        # provider (kitani/<model>, ...), so any number of them coexist.
+        try:
+            from codelaboon.compatible_endpoints import make_provider, stored_endpoints
+
+            for endpoint in stored_endpoints(providers_config):
+                if endpoint.get("enabled") is False:
+                    continue
+                if endpoint["id"] in self.providers:
+                    print(f"Warning: Compatible endpoint {endpoint['id']} conflicts with "
+                          "a built-in provider and was skipped")
+                    continue
+                try:
+                    provider = make_provider(endpoint)
+                except ValueError as error:
+                    print(f"Warning: Compatible endpoint {endpoint['id']} is invalid: {error}")
+                    continue
+                provider.provider_id = endpoint["id"]
+                self.providers[endpoint["id"]] = provider
+        except Exception as error:
+            print(f"Warning: Compatible endpoints could not be loaded: {type(error).__name__}")
+
     def _get_provider_class(self, provider_name: str):
         """Get provider class based on provider name."""
         provider_mapping = {
@@ -104,6 +129,7 @@ class CodelaboonCLI:
             "kilo": "providers.kilo.kilo_provider.KiloProvider",
             "pollinations": "providers.pollinations.pollinations_provider.PollinationsProvider",
             "howtofix": "providers.compatible.HowToFixProvider",
+            "compatible": "providers.compatible.CustomCompatibleProvider",
             "vercel": "providers.compatible.VercelProvider",
             "vercel_free": "providers.compatible.VercelFreeProvider",
             "copilot": "providers.compatible.CopilotProvider",
@@ -167,6 +193,7 @@ class CodelaboonCLI:
             "chatgpt", "claude", "gemini", "freebuff", "qoder", "nvidia",
             "openrouter", "luna", "ourfree", "kilo", "pollinations",
             "wusrouter", "howtofix", "copilot", "vercel", "vercel_free",
+            "compatible",
             "local", "openrouter_free", "freeai", "mistral_labs", "groq", "cerebras",
         ):
             try:
@@ -206,6 +233,17 @@ class CodelaboonCLI:
             if isinstance(values, dict) and str(values.get("api_key") or "").strip()
         )
         print(f"  [info] providers configured: {', '.join(configured) or 'none yet'}")
+        try:
+            from codelaboon.compatible_endpoints import inspect_endpoints
+
+            endpoints = inspect_endpoints()
+            if endpoints:
+                print("  [info] compatible endpoints: " + ", ".join(
+                    f"{row['id']} ({row['base_url']}, "
+                    f"{'configured' if row['configured'] else 'not configured'})"
+                    for row in endpoints))
+        except Exception:
+            pass
 
         tracked_secrets = self._tracked_secret_files()
         check("no real credentials are tracked by git", not tracked_secrets,
@@ -413,6 +451,16 @@ class CodelaboonCLI:
         """Configure a provider interactively."""
         if provider_name == "qoder":
             self._qoder_alert()
+        from codelaboon.compatible_endpoints import find_endpoint, interactive_configure
+
+        is_endpoint = provider_name == "compatible" or (
+            provider_name in self.providers
+            and getattr(self.providers[provider_name], "compatible_endpoint", False) is True) or (
+            provider_name not in self.providers and find_endpoint(provider_name) is not None)
+        if is_endpoint:
+            if interactive_configure(provider_name):
+                self.load_providers()
+            return
         print(f"\nConfiguring {provider_name}:")
         print("-" * 40)
 
@@ -587,6 +635,7 @@ class CodelaboonCLI:
         subparsers.add_parser("privilege", help="Review and approve bounded root/administrator cases")
         subparsers.add_parser("sessions", help="Share, resume or convert sessions across coding engines")
         subparsers.add_parser("ourfree", help="Run or connect the official standalone Our Free Model gateway")
+        subparsers.add_parser("compatible", help="Manage multiple OpenAI-compatible endpoints (add/list/check/sources)")
         subparsers.add_parser("opencode", help="Open the default native OpenCode UI")
         subparsers.add_parser("omp", help="Open the optional OMP interface (automatic setup)")
         subparsers.add_parser("kilo", help="Open the optional official Kilo native CLI")
@@ -805,7 +854,9 @@ class CodelaboonCLI:
                 self.list_models(args.provider)
             elif args.models_command == "check":
                 from codelaboon import model_health
-                if args.provider != 'free' and args.provider not in model_health.FREE_PROVIDERS:
+                if args.provider != 'free' and args.provider not in model_health.FREE_PROVIDERS and not (
+                        args.provider in self.providers
+                        and model_health.is_free_provider(args.provider, self.providers[args.provider])):
                     parser.error('Choose free or a declared free provider')
                 if not 1 <= args.timeout <= 120:
                     parser.error('--timeout must be 1–120 seconds')
@@ -1073,6 +1124,9 @@ def main() -> None:
         from codelaboon.ourfree_service import main as ourfree_main
         ourfree_main(sys.argv[2:])
         return
+    if sys.argv[1:2] == ['compatible']:
+        from codelaboon.compatible_endpoints import main as compatible_main
+        raise SystemExit(compatible_main(sys.argv[2:]))
     cli = CodelaboonCLI()
     cli.run()
 

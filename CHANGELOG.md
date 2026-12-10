@@ -1,3 +1,8 @@
+## 1.0.0rc70
+
+- Add any number of OpenAI-compatible endpoints (`codelaboon compatible add/list/check/remove/sources`, `configure compatible`, and the Connections page), each with its own base URL and key and loaded as `<endpoint>/<model>`. `compatible check` probes whether each base URL still answers and lists its models and explicitly free models without printing keys; endpoints marked as a free lane join Free (Auto), paid endpoints stay explicit-only, and `compatible sources` suggests known signup endpoints to add.
+- Stream default-engine replies token-by-token: the loopback gateway, routing-metrics wrapper, and Anthropic/Responses bridges now read upstream SSE incrementally instead of buffering to EOF, with `Cache-Control: no-cache` downstream, then replay the peeked free-route prelude without loss.
+
 ## 1.0.0rc65
 
 - Add Hermes Agent itself as an opt-in task/launch engine in an isolated profile (read-only auth seeding, explicit model selection, `hermes -z` headless protocol), keeping the Codelaboon supervisor as the default worker.

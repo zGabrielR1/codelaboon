@@ -23,11 +23,23 @@ def enabled():
     return os.environ.get('CODELABOON_MODEL_CHECKS', '1') != '0'
 
 
+def is_free_provider(name, provider):
+    """Built-in free lanes plus operator-asserted free compatible endpoints.
+
+    ``is True`` checks keep auto-created mock attributes in tests from
+    counting as a free lane.
+    """
+    return name in FREE_PROVIDERS or getattr(provider, 'free_lane', False) is True
+
+
 def scope(name, provider):
     values = [name, str(getattr(provider, 'base_url', '')), str(getattr(provider, 'api_key', ''))]
     environments = {'gemini': ['GEMINI_API_KEY', 'GOOGLE_API_KEY'], 'freebuff': ['FREEBUFF_API_KEY', 'CODEBUFF_API_KEY'],
                     'qoder': ['QODER_PERSONAL_ACCESS_TOKEN', 'QODER_PAT'], 'openrouter_free': ['OPENROUTER_API_KEY'], 'zai_free': ['ZAI_API_KEY'], 'vercel_free':['AI_GATEWAY_API_KEY'], 'mistral_labs':['MISTRAL_API_KEY'], 'freeai':['FREEAI_API_KEY']}
     values.extend(os.environ.get(key, '') for key in environments.get(name, []))
+    endpoint_env = getattr(provider, 'environment', '')
+    if isinstance(endpoint_env, str) and endpoint_env:
+        values.append(os.environ.get(endpoint_env, ''))
     session = config_dir()/(name+'-session.json')
     try:
         session_stat=session.stat()
@@ -199,7 +211,7 @@ def discover(name,provider):
 
 
 def eligible(name,provider):
-    if name not in FREE_PROVIDERS:
+    if not is_free_provider(name,provider):
         return False
     try:
         usable=bool(provider.validate_api_key())
@@ -278,7 +290,7 @@ def probe(name,provider,model,timeout=15,tools=True):
     nonce='HEALTH_'+secrets.token_hex(4)
     status='inconclusive';supports=None;retry_delay=None
     try:
-        if name in WIRE_PROVIDERS:
+        if name in WIRE_PROVIDERS or getattr(provider, 'compatible_endpoint', False) is True:
             from codelaboon.native_gateway import Gateway
             gateway=Gateway({name:provider},health_checks=False)
             def request(messages,**extra):
@@ -386,5 +398,5 @@ def check_provider(name,provider,timeout=15,tools=True,force=False,closed=None,l
 
 def check(providers,timeout=15,tools=True,force=False,on_update=None):
     with ThreadPoolExecutor(max_workers=4) as pool:
-        jobs=[pool.submit(check_provider,name,provider,timeout,tools,force,on_update=on_update) for name,provider in providers.items() if name in FREE_PROVIDERS]
+        jobs=[pool.submit(check_provider,name,provider,timeout,tools,force,on_update=on_update) for name,provider in providers.items() if is_free_provider(name,provider)]
         return [row for job in jobs for row in job.result()]

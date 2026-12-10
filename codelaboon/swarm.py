@@ -36,12 +36,12 @@ def execute(task, workers=4, timeout=1800, checks=(), model='free', engine='jcod
         from codelaboon.cli import CodelaboonCLI
         from codelaboon.external_engines import executable
         from codelaboon.jcode_engine import run
-        from codelaboon.native_gateway import serve, COMPATIBLE
+        from codelaboon.native_gateway import serve, is_compatible
         if os.environ.get('CODELABOON_FOREGROUND_TASK') == '1':
             from codelaboon.desktop_mcp import NAME, stdio
             (home / 'mcp.json').write_text(json.dumps({'mcpServers': {NAME: stdio()}}), encoding='utf-8')
         binary=executable('jcode');cli=CodelaboonCLI();cli.load_providers()
-        providers={name:value for name,value in cli.providers.items() if name in COMPATIBLE}
+        providers={name:value for name,value in cli.providers.items() if is_compatible(name,value)}
         with serve(providers) as (gateway,url):
             rows=gateway.models(startup=True)
             try:

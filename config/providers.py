@@ -95,12 +95,32 @@ def _default_config() -> Dict[str, Dict[str, Any]]:
             "api_key": "",
             "models": ["openai-fast"],
         },
+        # Plural OpenAI-compatible endpoints; see codelaboon.compatible_endpoints.
+        # The top-level api_key/base_url/models remain a legacy single-endpoint
+        # shorthand, converted to one endpoint named "compatible" on load.
+        "compatible": {"api_key": "", "base_url": "", "models": [], "endpoints": []},
     }
 
 
 def _string_literal(value: str) -> str:
     """Encode a string as a TOML basic string."""
     return json.dumps(value, ensure_ascii=False)
+
+
+def _toml_value(value: Any) -> str:
+    """Encode one supported configuration value as TOML (inline tables included)."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        return repr(value)
+    if isinstance(value, list):
+        return "[" + ", ".join(_toml_value(item) for item in value) + "]"
+    if isinstance(value, dict):
+        items = ", ".join(f"{key} = {_toml_value(item)}" for key, item in value.items())
+        return "{" + items + "}"
+    return _string_literal(str(value))
 
 
 def _dump_toml(config: Dict[str, Dict[str, Any]]) -> str:
@@ -110,19 +130,11 @@ def _dump_toml(config: Dict[str, Dict[str, Any]]) -> str:
         if not provider_name.replace("_", "").replace("-", "").isalnum():
             raise ValueError(f"Invalid provider name for TOML: {provider_name}")
 
+        if not isinstance(provider_config, dict):
+            raise ValueError(f"Invalid provider configuration for TOML: {provider_name}")
         lines.append(f"[{provider_name}]")
         for key, value in provider_config.items():
-            if isinstance(value, list):
-                items = ", ".join(_string_literal(str(item)) for item in value)
-                lines.append(f"{key} = [{items}]")
-            elif isinstance(value, bool):
-                lines.append(f"{key} = {'true' if value else 'false'}")
-            elif isinstance(value, int):
-                lines.append(f"{key} = {value}")
-            elif isinstance(value, float):
-                lines.append(f"{key} = {value}")
-            else:
-                lines.append(f"{key} = {_string_literal(str(value))}")
+            lines.append(f"{key} = {_toml_value(value)}")
         lines.append("")
 
     return "\n".join(lines).rstrip() + "\n"
@@ -164,6 +176,9 @@ def get_providers_config() -> Dict[str, Dict[str, Any]]:
                 continue
             config[provider].setdefault("api_key", "")
             config[provider].setdefault("models", list(values["models"]))
+            if provider == "compatible":
+                endpoints = config[provider].get("endpoints")
+                config[provider]["endpoints"] = endpoints if isinstance(endpoints, list) else []
 
         return config
 

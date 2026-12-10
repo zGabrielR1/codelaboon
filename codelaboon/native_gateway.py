@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import queue
 import secrets
+import socket
 import tempfile
 import threading
 import time
@@ -20,10 +21,25 @@ import requests
 
 from codelaboon import free_auto
 from codelaboon.paths import config_dir
+from codelaboon.streaming import iter_text_lines, stream_bytes
 
 COMPATIBLE = {"ourfree", "kilo", "pollinations", "openrouter", "nvidia", "luna", "chatgpt",
               "local", "openrouter_free", "freeai", "mistral_labs", "groq", "cerebras", "wusrouter", "howtofix", "copilot", "claude", "claude_browser", "gemini", "freebuff", "zai_free", "vercel", "vercel_free"}
 FREE_COMPATIBLE = {"freeai", "mistral_labs", "ourfree", "kilo", "pollinations", "openrouter_free", "freebuff", "zai_free", "vercel_free"}
+
+
+def is_compatible(name, provider):
+    """Built-in wire providers plus any configured compatible endpoint."""
+    return name in COMPATIBLE or getattr(provider, "compatible_endpoint", False) is True
+
+
+def is_free_lane(name, provider):
+    """Built-in free lanes plus operator-asserted free compatible endpoints."""
+    return name in FREE_COMPATIBLE or getattr(provider, "free_lane", False) is True
+
+
+def _any_free_lane(providers):
+    return any(is_free_lane(name, provider) for name, provider in providers.items())
 
 
 class FreeRoutingUnavailable(ValueError):
@@ -50,13 +66,13 @@ def early_stream_error(response):
         except (ValueError,requests.RequestException):return ''
         return str(value.get('error','')) if isinstance(value,dict) else ''
     if 'text/event-stream' not in content_type:return ''
-    original=response.iter_content
-    source=iter(original(chunk_size=4096));buffer=[];pending=b'';size=0
-    error=''
+    # Snapshot how to read the body *before* consuming any of it, then peek
+    # line by line as bytes arrive instead of waiting for a full buffer.
+    source=stream_bytes(response);buffer=[];pending=b'';size=0
+    error='';committed=False
     try:
         for chunk in source:
             buffer.append(chunk);pending+=chunk;size+=len(chunk)
-            committed=False
             while b'\n' in pending:
                 line,pending=pending.split(b'\n',1)
                 if not line.startswith(b'data:'):continue
@@ -66,7 +82,9 @@ def early_stream_error(response):
                 except (ValueError,UnicodeError):continue
                 if not isinstance(value,dict):continue
                 if value.get('error'):error=str(value['error']);break
-                for choice in value.get('choices',[]):
+                choices=value.get('choices',[])
+                if not isinstance(choices,list):continue
+                for choice in choices:
                     delta=choice.get('delta',{})
                     if delta.get('content') or delta.get('tool_calls') or choice.get('finish_reason'):committed=True
             if error or committed or size>=65536:break
@@ -116,7 +134,7 @@ class Gateway:
         from providers.base import BaseProvider
         from codelaboon import model_health
         return (self.health_checks and model_health.enabled() and isinstance(provider,BaseProvider)
-                and name in model_health.FREE_PROVIDERS and model_health.eligible(name,provider))
+                and model_health.eligible(name,provider))
 
     def visible(self,rows):
         from codelaboon import model_health
@@ -166,9 +184,9 @@ class Gateway:
         if startup:
             return self.start_catalogue()
         rows = ([{"id": "free", "name": "free (Auto)", "api": "chat"}]
-                if FREE_COMPATIBLE.intersection(self.providers) else [])
+                if _any_free_lane(self.providers) else [])
         for name, provider in self.providers.items():
-            if name not in COMPATIBLE:
+            if not is_compatible(name, provider):
                 continue
             if not provider.validate_api_key():
                 continue
@@ -197,11 +215,11 @@ class Gateway:
         pending = queue.Queue()
         lock = threading.Lock()
         complete = threading.Event()
-        free = [{"id": "free", "name": "free (Auto)", "api": "chat"}] if FREE_COMPATIBLE.intersection(self.providers) else []
+        free = [{"id": "free", "name": "free (Auto)", "api": "chat"}] if _any_free_lane(self.providers) else []
         def key(name, provider):
             return name + ":" + getattr(provider, "base_url", "")
         for name, provider in self.providers.items():
-            if name not in COMPATIBLE or not provider.validate_api_key():
+            if not is_compatible(name, provider) or not provider.validate_api_key():
                 continue
             api = {"claude": "anthropic", "gemini": "google"}.get(name, "chat")
             if name == "chatgpt" and not (provider.api_key.strip() or os.environ.get("OPENAI_API_KEY")):
@@ -264,7 +282,7 @@ class Gateway:
     def routes(self, model, task=None):
         if model == "free":
             entries = free_auto.ranked({key: value for key, value in self.providers.items()
-                                        if key in FREE_COMPATIBLE},task=task)
+                                        if is_free_lane(key, value)},task=task)
             from codelaboon import model_health
             def tier(rows):
                 names=list(dict.fromkeys(entry.provider for entry in rows))
@@ -278,7 +296,7 @@ class Gateway:
             unknown=[entry for entry in entries if entry not in verified]
             return (tier(preferred)+tier(verified)+tier(unknown))[:12]
         name, separator, identifier = model.partition("/")
-        if not separator or name not in COMPATIBLE or name not in self.providers:
+        if not separator or name not in self.providers or not is_compatible(name, self.providers[name]):
             raise ValueError("Unknown codelaboon model")
         if not self.providers[name].validate_api_key():
             if name == "claude_browser":
@@ -587,18 +605,28 @@ def handler(gateway):
                 if google_oauth and not body.get("stream"):
                     return self.document(response.status_code, response.json().get("response", {}))
                 self.send_response(response.status_code)
-                self.send_header("Content-Type", response.headers.get("Content-Type", "application/json"))
+                content_type = response.headers.get("Content-Type", "application/json")
+                self.send_header("Content-Type", content_type)
+                if isinstance(content_type, str) and "text/event-stream" in content_type:
+                    # streamed token-by-token: forbid any intermediary buffering
+                    self.send_header("Cache-Control", "no-cache")
+                    self.send_header("X-Accel-Buffering", "no")
                 route = getattr(response, "codelaboon_route", None)
                 if isinstance(route, str) and route.isascii() and route.isprintable():
                     self.send_header("X-Codelaboon-Route", route)
                 self.send_header("Connection", "close")
                 self.end_headers()
+                try:
+                    self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                except OSError:
+                    pass
                 if google_oauth:
-                    response.encoding = "utf-8"
                     chunks = (("data: " + json.dumps(json.loads(line[5:].strip()).get("response", {})) + "\n\n").encode()
-                              for line in response.iter_lines(decode_unicode=True) if line.startswith("data:"))
+                              for line in iter_text_lines(response) if line.startswith("data:"))
                 else:
-                    chunks = response.iter_content(chunk_size=None)
+                    # stream_bytes reads whatever is available right now;
+                    # iter_content(chunk_size=None) would wait for EOF.
+                    chunks = stream_bytes(response)
                 for chunk in chunks:
                     self.wfile.write(chunk)
                     self.wfile.flush()
