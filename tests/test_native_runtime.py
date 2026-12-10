@@ -67,7 +67,7 @@ class GatewayTests(unittest.TestCase):
                     "function": {"name": "read", "arguments": '{"path":"a.py"}'}}]},
                     {"role": "tool", "tool_call_id": "call-1", "content": "source"}],
                 "tools": [{"type": "function", "function": {"name": "read", "parameters": {"type": "object"}}}]}
-        wire = b'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{}"}}]}}]}\n\ndata: [DONE]\n\n'
+        wire = b'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{}"}}]}}]}\n\ndata: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}\n\ndata: [DONE]\n\n'
         response = MagicMock(status_code=200)
         response.headers = {"Content-Type": "text/event-stream"}
         response.iter_content.return_value = iter([wire[:20], wire[20:]])

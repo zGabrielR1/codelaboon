@@ -11,8 +11,20 @@ PORT = 18767
 HOST = f"127.0.0.1:{PORT}"
 MAX_REPLY = 2_000_000
 
+# Chat websites the browser extension can drive, by site id.  The start
+# URL receives a ``#codelaboon=<token>`` fragment the extension picks up.
+SITES = {
+    "claude": {"label": "Claude.ai", "start_url": "https://claude.ai/new"},
+    "kimi": {"label": "Kimi", "start_url": "https://www.kimi.com/"},
+    "deepseek": {"label": "DeepSeek", "start_url": "https://chat.deepseek.com/"},
+    "glm": {"label": "GLM (Z.ai)", "start_url": "https://chat.z.ai/"},
+}
 
-def chat(prompt, *, background=False):
+
+def chat(prompt, *, background=False, site="claude"):
+    config = SITES.get(site)
+    if config is None:
+        raise ValueError(f"Unknown browser chat site: {site}")
     token = secrets.token_urlsafe(32)
     result = {}
     prompt_requested = False
@@ -71,7 +83,7 @@ def chat(prompt, *, background=False):
         raise ValueError("The default-browser bridge port is busy. Finish the other request first.") from error
     with server:
         server.timeout = 0.5
-        if not webbrowser.open(f"https://claude.ai/new#codelaboon={quote(token)}", new=2):
+        if not webbrowser.open(f"{config['start_url']}#codelaboon={quote(token)}", new=2):
             raise ValueError("Could not open your default browser.")
         now = time.monotonic()
         connect_deadline = now + 25
@@ -81,7 +93,7 @@ def chat(prompt, *, background=False):
     if not result:
         if not prompt_requested:
             raise ValueError("Firefox did not connect. Set Firefox as your default browser and load the Codelaboon temporary add-on.")
-        raise ValueError("The browser extension did not return a reply. Check that it is installed and Claude.ai is signed in.")
+        raise ValueError(f"The browser extension did not return a reply. Check that it is installed and {config['label']} is signed in.")
     if result.get("error"):
         raise ValueError(result["error"])
     return result["reply"]

@@ -99,6 +99,9 @@ def _default_config() -> Dict[str, Dict[str, Any]]:
         # The top-level api_key/base_url/models remain a legacy single-endpoint
         # shorthand, converted to one endpoint named "compatible" on load.
         "compatible": {"api_key": "", "base_url": "", "models": [], "endpoints": []},
+        "kimi": {"api_key": "", "models": []},
+        "deepseek": {"api_key": "", "models": []},
+        "glm": {"api_key": "", "models": []},
     }
 
 

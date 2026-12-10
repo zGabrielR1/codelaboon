@@ -51,6 +51,7 @@ def test_connection(provider):
 class ClaudeBrowserProvider(BaseProvider):
     """Use the account's current browser model for explicit text requests."""
 
+    browser_chat = True
     display_name = "Claude.ai (Firefox)"
     model_names = {MODEL: "Claude · Browser default (Firefox)"}
     model_descriptions = {MODEL: "Text chat using the model available in your signed-in Claude.ai session."}

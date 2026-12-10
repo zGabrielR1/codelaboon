@@ -138,12 +138,31 @@ def ranked(providers: Dict[str, object], task=None) -> List[FreeModel]:
     return [entry for _, entry in scored]
 
 
-def candidates(providers: Dict[str, object], *, include_unchecked=False) -> List[Tuple[str, str, str]]:
-    """The ranked free models as ``(provider, model, label)`` rows."""
+def _verified_first(entries, providers):
+    """Verified free models first; detected-but-unverified models stay selectable."""
     from codelaboon import model_health
-    return [(entry.provider, entry.model, entry.display) for entry in ranked(providers)
-            if include_unchecked or not model_health.enabled()
-            or model_health.verified(entry.provider, providers[entry.provider], entry.model)]
+
+    if not model_health.enabled():
+        return list(entries), set()
+    verified = []
+    for entry in entries:
+        provider = providers[entry.provider]
+        if getattr(provider, "browser_chat", False) is True or \
+                model_health.verified(entry.provider, provider, entry.model):
+            verified.append(entry)
+    rest = [entry for entry in entries if entry not in verified]
+    return verified + rest, {(entry.provider, entry.model) for entry in verified}
+
+
+def candidates(providers: Dict[str, object], *, include_unchecked=False) -> List[Tuple[str, str, str]]:
+    """The ranked free models as ``(provider, model, label)`` rows.
+
+    Every model the free catalogue detects is listed (verified ones
+    first) so a specific detected model can be selected instead of
+    Free (Auto); ``include_unchecked`` is retained for compatibility.
+    """
+    entries, _ = _verified_first(ranked(providers), providers)
+    return [(entry.provider, entry.model, entry.display) for entry in entries]
 
 
 def discover(providers: Dict[str, object]) -> None:
@@ -166,13 +185,20 @@ def discover(providers: Dict[str, object]) -> None:
 
 
 def describe(providers: Dict[str, object], limit: Optional[int] = None) -> List[str]:
-    """Human-readable ranked rows, used by ``models list free``."""
-    from codelaboon import model_health
-    entries = [entry for entry in ranked(providers) if not model_health.enabled() or
-               model_health.verified(entry.provider,providers[entry.provider],entry.model)]
+    """Human-readable ranked rows, used by ``models list free``.
+
+    Lists every detected free model (verified first); detected models
+    that have not passed verification yet are marked ``(unverified)``
+    but remain selectable.
+    """
+    entries, verified = _verified_first(ranked(providers), providers)
     if limit is not None:
         entries = entries[:limit]
-    return [f"{entry.provider}/{entry.model}  ({entry.display})" for entry in entries]
+    rows = []
+    for entry in entries:
+        suffix = "" if (entry.provider, entry.model) in verified else " (unverified)"
+        rows.append(f"{entry.provider}/{entry.model}  ({entry.display}){suffix}")
+    return rows
 
 
 def select(providers: Dict[str, object]) -> Optional[FreeModel]:

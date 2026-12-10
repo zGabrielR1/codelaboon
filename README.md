@@ -505,6 +505,24 @@ servers). The same endpoints can be added from **Connections** in the web
 workspace. Replies from the default engine stream token-by-token through
 the local gateway.
 
+### Browser chat free lanes (Kimi, DeepSeek, GLM)
+
+Kimi, DeepSeek, and GLM (Z.ai) can also answer through their signed-in
+web chat in Firefox, like Claude.ai browser chat. Run
+`codelaboon kimi-browser setup` (or `deepseek-browser` / `glm-browser`),
+load the temporary add-on shown, sign in, then `... test`. When enabled
+they appear as `kimi/web-default`, `deepseek/web-default`, and
+`glm/web-default` and join Free (Auto); they are text-only and are never
+probed automatically. The same setup lives under **Connections** in the
+web workspace. Live site automation is best-effort.
+
+The web workspace Settings dialog (Chat, Tasks, Connections, Desktop)
+persists the routing preset, background model checks, routing metrics,
+default full tool permissions, launch update checks, and default project
+folder. Chat conversations and tasks can carry a project folder with an
+Open-folder action; tasks created from there keep the explicit
+full-permissions acknowledgement and run with engine tools.
+
 ### Vercel AI Gateway
 
 Run `codelaboon configure vercel` and enter an **AI Gateway API key** from your

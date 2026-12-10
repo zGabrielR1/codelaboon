@@ -118,6 +118,9 @@ class CodelaboonCLI:
             "chatgpt": "providers.chatgpt.chatgpt_provider.ChatGPTProvider",
             "claude": "providers.claude.claude_provider.ClaudeProvider",
             "claude_browser": "providers.claude.browser_provider.ClaudeBrowserProvider",
+            "kimi": "providers.browser_chat.KimiProvider",
+            "deepseek": "providers.browser_chat.DeepSeekProvider",
+            "glm": "providers.browser_chat.GLMProvider",
             "gemini": "providers.gemini.gemini_provider.GeminiProvider",
             "freebuff": "providers.freebuff.freebuff_provider.FreebuffProvider",
             "hermes": "providers.hermes.hermes_provider.HermesProvider",
@@ -193,7 +196,7 @@ class CodelaboonCLI:
             "chatgpt", "claude", "gemini", "freebuff", "qoder", "nvidia",
             "openrouter", "luna", "ourfree", "kilo", "pollinations",
             "wusrouter", "howtofix", "copilot", "vercel", "vercel_free",
-            "compatible",
+            "compatible", "kimi", "deepseek", "glm",
             "local", "openrouter_free", "freeai", "mistral_labs", "groq", "cerebras",
         ):
             try:
@@ -644,6 +647,11 @@ class CodelaboonCLI:
         browser_commands = browser.add_subparsers(dest="browser_action", required=True)
         browser_commands.add_parser("setup", help="Open Claude.ai in your default browser and show the Firefox add-on setup")
         browser_commands.add_parser("test", help="Send one live test prompt through the signed-in browser")
+        for site_name, site_label in (("kimi", "Kimi"), ("deepseek", "DeepSeek"), ("glm", "GLM (Z.ai)")):
+            site_browser = subparsers.add_parser(f"{site_name}-browser", help=f"Set up or test the {site_label} browser provider")
+            site_commands = site_browser.add_subparsers(dest="browser_action", required=True)
+            site_commands.add_parser("setup", help=f"Open {site_label} in your default browser and show the Firefox add-on setup")
+            site_commands.add_parser("test", help="Send one live test prompt through the signed-in browser")
 
         subparsers.add_parser("ide", help="Connect official engine editor integrations to Codelaboon")
         subparsers.add_parser("proxy", help="Run a stable loopback gateway for desktop apps and editors")
@@ -792,16 +800,25 @@ class CodelaboonCLI:
             run_tui()
             return
 
-        if args.command == "claude-browser":
-            from providers.claude.browser_provider import ClaudeBrowserProvider, setup, test_connection
-
+        if args.command in ("claude-browser", "kimi-browser", "deepseek-browser", "glm-browser"):
+            site_name = args.command.removesuffix("-browser")
             try:
-                if args.browser_action == "setup":
-                    setup()
+                if site_name == "claude":
+                    from providers.claude.browser_provider import ClaudeBrowserProvider, setup, test_connection
+
+                    if args.browser_action == "setup":
+                        setup()
+                    else:
+                        print(test_connection(ClaudeBrowserProvider("")))
                 else:
-                    print(test_connection(ClaudeBrowserProvider("")))
+                    from providers.browser_chat import setup_site, test_site
+
+                    if args.browser_action == "setup":
+                        setup_site(site_name)
+                    else:
+                        print(test_site(site_name))
             except (OSError, ValueError, subprocess.CalledProcessError) as error:
-                parser.exit(1, f"Claude.ai browser: {error}\n")
+                parser.exit(1, f"{site_name} browser: {error}\n")
             return
 
         if args.command == "install":

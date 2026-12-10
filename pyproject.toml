@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "codelaboon"
-version = "1.0.0rc70"
+version = "1.0.0rc71"
 description = "CLI harness for accessing AI models from multiple providers"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -54,4 +54,4 @@ packages = [
 
 [tool.setuptools.package-data]
 config = ["providers.toml.example"]
-codelaboon = ["static/*", "integrations/vscode/*", "integrations/claude-browser/*", "_vendor/engines.json", "prompts/*.md", "themes/*", "themes/opencode/*.json", "themes/omp/*.json", "skills/harness-framework/SKILL.md"]
+codelaboon = ["static/*", "integrations/vscode/*", "integrations/claude-browser/*", "integrations/chat-browser/*", "_vendor/engines.json", "prompts/*.md", "themes/*", "themes/opencode/*.json", "themes/omp/*.json", "skills/harness-framework/SKILL.md"]

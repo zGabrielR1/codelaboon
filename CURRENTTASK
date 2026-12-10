@@ -1,1 +1,1 @@
-RC70 adds any number of OpenAI-compatible endpoints (each its own provider, with a live base-URL/model/free-model check and a curated sources list) and true token-by-token text streaming on the default engine. See RELEASE-RC70.md.
+RC71 fixes default-engine streaming (chunked SSE with synthesized finish chunks), adds web project folders with full-permissions tasks and a persistent Settings dialog, and adds Kimi/DeepSeek/GLM browser-chat free lanes. See RELEASE-RC71.md.

@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connections - codelaboon</title><link rel="icon" href="/logo.svg"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/connections.css"><script src="/connections.js" defer></script><link rel="stylesheet" href="/workspace.css"></head><body class="connections-page"><header class="connections-header"><a class="connection-brand" href="/"><img src="/logo.svg" width="28" height="28" alt="">codelaboon</a><nav aria-label="Workspace"><a href="/">Chat</a><a href="/tasks">Tasks</a><a href="/connections" aria-current="page">Connections</a><a href="/desktop">Desktop</a></nav></header><main class="connections-main"><div class="connections-title"><div><h1>Connections</h1><p>Sign in once. Use the same connection in chat and your engines.</p></div><button id="refresh-connections">Refresh</button></div><p class="connection-note">Credentials stay on this computer. Reopen your engine if its model picker needs to refresh.</p><div id="connection-error" role="alert" hidden></div><section aria-labelledby="accounts-heading"><h2 id="accounts-heading">Accounts</h2><p>Finish sign-in in your provider’s browser window.</p><div id="account-connections" class="connection-list" aria-live="polite">Loading connections...</div></section><section id="claude-browser" aria-labelledby="claude-browser-heading" hidden>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connections - codelaboon</title><link rel="icon" href="/logo.svg"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/connections.css"><script src="/connections.js" defer></script><script src="/settings.js" defer></script><link rel="stylesheet" href="/workspace.css"></head><body class="connections-page"><header class="connections-header"><a class="connection-brand" href="/"><img src="/logo.svg" width="28" height="28" alt="">codelaboon</a><nav aria-label="Workspace"><a href="/">Chat</a><a href="/tasks">Tasks</a><a href="/connections" aria-current="page">Connections</a><a href="/desktop">Desktop</a></nav></header><main class="connections-main"><div class="connections-title"><div><h1>Connections</h1><p>Sign in once. Use the same connection in chat and your engines.</p></div><button id="open-settings">Settings</button><button id="refresh-connections">Refresh</button></div><p class="connection-note">Credentials stay on this computer. Reopen your engine if its model picker needs to refresh.</p><div id="connection-error" role="alert" hidden></div><section aria-labelledby="accounts-heading"><h2 id="accounts-heading">Accounts</h2><p>Finish sign-in in your provider’s browser window.</p><div id="account-connections" class="connection-list" aria-live="polite">Loading connections...</div></section><section id="claude-browser" aria-labelledby="claude-browser-heading" hidden>
 <h2 id="claude-browser-heading">Claude.ai (Firefox)</h2>
 <p>Use the model in your signed-in Claude.ai session for text chat. Set Firefox as your default browser and <a href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">sign in to Claude.ai in Firefox</a>.</p>
 <div class="browser-actions">
@@ -19,4 +19,67 @@
 </div>
 </div>
 <p id="claude-browser-status" role="status"></p>
+</section><section id="kimi-browser" aria-labelledby="kimi-browser-heading" hidden>
+<h2 id="kimi-browser-heading">Kimi (Firefox)</h2>
+<p>Use the model in your signed-in Kimi session for text chat, including in Free (Auto). Set Firefox as your default browser and <a href="https://www.kimi.com/" target="_blank" rel="noopener noreferrer">sign in to Kimi in Firefox</a>.</p>
+<div class="browser-actions">
+<button id="kimi-browser-setup" type="button">Set up Firefox add-on</button>
+<button id="kimi-browser-test" type="button" disabled>Test connection</button>
+<a id="kimi-browser-chat" href="/?provider=kimi" hidden>Open Kimi chat</a>
+</div>
+<div id="kimi-browser-steps" hidden>
+<ol>
+<li>In Firefox, open <code>about:debugging#/runtime/this-firefox</code>.</li>
+<li>Choose <strong>Load Temporary Add-on</strong> and select the manifest below.</li>
+<li>Return here and select <strong>Test connection</strong>. Reload the add-on after restarting Firefox.</li>
+</ol>
+<label for="kimi-browser-manifest">Manifest path</label>
+<div class="browser-actions">
+<input id="kimi-browser-manifest" type="text" readonly>
+<button id="kimi-browser-copy" type="button">Copy path</button>
+</div>
+</div>
+<p id="kimi-browser-status" role="status"></p>
+</section><section id="deepseek-browser" aria-labelledby="deepseek-browser-heading" hidden>
+<h2 id="deepseek-browser-heading">DeepSeek (Firefox)</h2>
+<p>Use the model in your signed-in DeepSeek session for text chat, including in Free (Auto). Set Firefox as your default browser and <a href="https://chat.deepseek.com/" target="_blank" rel="noopener noreferrer">sign in to DeepSeek in Firefox</a>.</p>
+<div class="browser-actions">
+<button id="deepseek-browser-setup" type="button">Set up Firefox add-on</button>
+<button id="deepseek-browser-test" type="button" disabled>Test connection</button>
+<a id="deepseek-browser-chat" href="/?provider=deepseek" hidden>Open DeepSeek chat</a>
+</div>
+<div id="deepseek-browser-steps" hidden>
+<ol>
+<li>In Firefox, open <code>about:debugging#/runtime/this-firefox</code>.</li>
+<li>Choose <strong>Load Temporary Add-on</strong> and select the manifest below.</li>
+<li>Return here and select <strong>Test connection</strong>. Reload the add-on after restarting Firefox.</li>
+</ol>
+<label for="deepseek-browser-manifest">Manifest path</label>
+<div class="browser-actions">
+<input id="deepseek-browser-manifest" type="text" readonly>
+<button id="deepseek-browser-copy" type="button">Copy path</button>
+</div>
+</div>
+<p id="deepseek-browser-status" role="status"></p>
+</section><section id="glm-browser" aria-labelledby="glm-browser-heading" hidden>
+<h2 id="glm-browser-heading">GLM (Firefox)</h2>
+<p>Use the model in your signed-in GLM (Z.ai) session for text chat, including in Free (Auto). Set Firefox as your default browser and <a href="https://chat.z.ai/" target="_blank" rel="noopener noreferrer">sign in to GLM in Firefox</a>.</p>
+<div class="browser-actions">
+<button id="glm-browser-setup" type="button">Set up Firefox add-on</button>
+<button id="glm-browser-test" type="button" disabled>Test connection</button>
+<a id="glm-browser-chat" href="/?provider=glm" hidden>Open GLM chat</a>
+</div>
+<div id="glm-browser-steps" hidden>
+<ol>
+<li>In Firefox, open <code>about:debugging#/runtime/this-firefox</code>.</li>
+<li>Choose <strong>Load Temporary Add-on</strong> and select the manifest below.</li>
+<li>Return here and select <strong>Test connection</strong>. Reload the add-on after restarting Firefox.</li>
+</ol>
+<label for="glm-browser-manifest">Manifest path</label>
+<div class="browser-actions">
+<input id="glm-browser-manifest" type="text" readonly>
+<button id="glm-browser-copy" type="button">Copy path</button>
+</div>
+</div>
+<p id="glm-browser-status" role="status"></p>
 </section><section aria-labelledby="keys-heading"><h2 id="keys-heading">API connections</h2><div id="key-connections" class="connection-list"></div></section><section aria-labelledby="compatible-heading"><h2 id="compatible-heading">OpenAI-compatible endpoints</h2><p class="connection-note">Add any number of compatible base URLs, each with its own key. Their models appear as <code>endpoint/model</code> in your engines; mark a lane free only when it serves free models.</p><div id="compatible-connections" class="connection-list"></div><div class="browser-actions"><button id="add-compatible">Add endpoint</button></div></section></main><dialog id="compatible-dialog"><form id="compatible-form"><h2>Add compatible endpoint</h2><label>Name<input id="compatible-name" type="text" maxlength="64" required placeholder="Kitani"></label><label>Base URL<input id="compatible-base-url" type="url" maxlength="512" required placeholder="https://api.kitani.ai/v1"></label><label>API key<input id="compatible-key" type="password" autocomplete="new-password" maxlength="16000"></label><label><input id="compatible-free" type="checkbox"> This lane only serves free models</label><label><input id="compatible-keyless" type="checkbox"> No API key needed</label><p id="compatible-error" role="alert"></p><div class="dialog-actions"><button type="button" id="cancel-compatible">Cancel</button><button type="submit" id="save-compatible">Save endpoint</button></div></form></dialog><dialog id="connection-key-dialog"><form id="connection-key-form"><h2 id="connection-key-title">Connect provider</h2><label>API key<input id="connection-key" type="password" autocomplete="new-password" maxlength="16000" required></label><p id="connection-key-note">Saved locally. Keys are never sent back to the browser.</p><p id="connection-key-error" role="alert"></p><div class="dialog-actions"><button type="button" id="cancel-connection-key">Cancel</button><button type="submit" id="save-connection-key">Save connection</button></div></form></dialog></body></html>

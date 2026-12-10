@@ -25,7 +25,14 @@ def task_class(messages=(),default=None):
     return default if default in TASKS else 'general'
 
 
-def enabled():return os.environ.get('CODELABOON_METRICS','1')!='0'
+def enabled():
+    if os.environ.get('CODELABOON_METRICS') is not None:
+        return os.environ.get('CODELABOON_METRICS') != '0'
+    try:
+        from codelaboon.settings import load
+        return load()['routing_metrics'] is not False
+    except Exception:
+        return True
 def key(name,provider,model,task):
     from codelaboon.model_health import scope
     return scoped_key(scope(name,provider),model,task)

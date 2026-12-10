@@ -87,6 +87,7 @@ class ConfigTests(unittest.TestCase):
                 "local", "openrouter_free", "mistral_labs", "groq", "cerebras",
                 "claude_browser", "wusrouter", "zai_free", "howtofix", "copilot",
                 "vercel", "vercel_free", "freeai", "compatible",
+                "kimi", "deepseek", "glm",
             },
         )
         self.assertTrue((config_dir / "providers.toml").is_file())

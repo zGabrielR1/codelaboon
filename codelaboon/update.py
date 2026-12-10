@@ -156,7 +156,15 @@ def _falsy(value):
 
 
 def checks_enabled():
-    return not _falsy(os.environ.get('CODELABOON_UPDATE_CHECK'))
+    if _falsy(os.environ.get('CODELABOON_UPDATE_CHECK')):
+        return False
+    if os.environ.get('CODELABOON_UPDATE_CHECK') is not None:
+        return True
+    try:
+        from codelaboon.settings import load
+        return load()['update_checks'] is not False
+    except Exception:
+        return True
 
 
 def auto_update_enabled():

@@ -173,3 +173,20 @@ api_key = ""
 base_url = ""
 models = []
 endpoints = []
+
+# Browser chat lanes (text only, through your signed-in Firefox session).
+# Enable with `codelaboon kimi-browser setup` (or deepseek-browser /
+# glm-browser) and load the Firefox add-on it points to. When enabled
+# they join Free (Auto) as kimi/web-default, deepseek/web-default, and
+# glm/web-default. No API key is used for these providers.
+[kimi]
+api_key = ""
+models = []
+
+[deepseek]
+api_key = ""
+models = []
+
+[glm]
+api_key = ""
+models = []

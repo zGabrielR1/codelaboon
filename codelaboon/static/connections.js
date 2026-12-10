@@ -41,6 +41,29 @@ $('#claude-browser-copy').onclick=async()=>{
  try{await navigator.clipboard.writeText(path.value);browserStatus.textContent='Manifest path copied.'}
  catch{path.focus();path.select();browserStatus.textContent='Manifest path selected. Use your copy shortcut.'}
 };
+const siteBrowserState={};
+function renderBrowserSite(site,state){
+ const section=$('#'+site+'-browser');if(!section)return;section.hidden=!state;
+ const setup=$('#'+site+'-browser-setup'),testBtn=$('#'+site+'-browser-test'),status=$('#'+site+'-browser-status');
+ const enabled=!!state?.enabled;siteBrowserState[site]=enabled;
+ if(setup)setup.disabled=false;
+ if(testBtn)testBtn.disabled=!enabled;
+ if(status&&!status.textContent)status.textContent=enabled?'Enabled locally. Test the connection before chatting.':'Enable the provider to get the add-on path.';
+ if(setup)setup.onclick=()=>siteBrowserAction(site,'setup');
+ if(testBtn)testBtn.onclick=()=>siteBrowserAction(site,'test');
+ const copy=$('#'+site+'-browser-copy');if(copy)copy.onclick=async()=>{const path=$('#'+site+'-browser-manifest');try{await navigator.clipboard.writeText(path.value);status.textContent='Manifest path copied.'}catch{path.focus();path.select();status.textContent='Manifest path selected. Use your copy shortcut.'}};
+}
+async function siteBrowserAction(site,action){
+ const setup=$('#'+site+'-browser-setup'),testBtn=$('#'+site+'-browser-test'),status=$('#'+site+'-browser-status');
+ if(setup)setup.disabled=true;if(testBtn)testBtn.disabled=true;
+ if(status)status.textContent=action==='test'?'Waiting for Firefox…':'Preparing the local add-on…';
+ try{
+  const value=await request('/api/'+site+'-browser/'+action,{});
+  if(action==='setup'){siteBrowserState[site]=true;$('#'+site+'-browser-manifest').value=value.manifest;$('#'+site+'-browser-steps').hidden=false;if(status)status.textContent='Provider enabled. Load the add-on in Firefox, then test the connection.'}
+  else{if(status)status.textContent='Connection verified. The site returned a reply.';const chat=$('#'+site+'-browser-chat');if(chat)chat.hidden=false}
+ }catch(e){if(status)status.textContent=e.message}
+ finally{if(setup)setup.disabled=false;if(testBtn)testBtn.disabled=!siteBrowserState[site]}
+}
 function render(){
  for(const [kind,target] of [['account','#account-connections'],['key','#key-connections']]){
   const list=$(target);list.replaceChildren();
@@ -75,7 +98,7 @@ function renderCompatible(){
   row.append(name,status,button);list.append(row)
  }
 }
-async function refresh(){if(loading||!token)return;loading=true;try{const value=await request('/api/connections');error('');renderBrowser(value.claude_browser);const next=JSON.stringify(value.connections);if(next!==JSON.stringify(connections)){connections=value.connections;render()}const nextCompatible=JSON.stringify(value.compatible||[]);if(nextCompatible!==JSON.stringify(compatible)){compatible=value.compatible||[];renderCompatible()}}catch(e){error(e.message)}finally{loading=false}}
+async function refresh(){if(loading||!token)return;loading=true;try{const value=await request('/api/connections');error('');renderBrowser(value.claude_browser);renderBrowserSite('kimi',value.kimi_browser);renderBrowserSite('deepseek',value.deepseek_browser);renderBrowserSite('glm',value.glm_browser);const next=JSON.stringify(value.connections);if(next!==JSON.stringify(connections)){connections=value.connections;render()}const nextCompatible=JSON.stringify(value.compatible||[]);if(nextCompatible!==JSON.stringify(compatible)){compatible=value.compatible||[];renderCompatible()}}catch(e){error(e.message)}finally{loading=false}}
 $('#refresh-connections').onclick=refresh;
 $('#cancel-connection-key').onclick=()=>{$('#connection-key-dialog').close();$('#connection-key').value=''};
 $('#connection-key-dialog').addEventListener('close',()=>{$('#connection-key').value=''});

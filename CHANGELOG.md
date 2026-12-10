@@ -1,3 +1,9 @@
+## 1.0.0rc71
+
+- Fix default-engine streaming: the gateway now answers streaming chat requests with HTTP/1.1 chunked SSE, synthesizes the finish chunk/`[DONE]` upstreams omit, and translates JSON-only upstream replies into SSE, so OpenCode/AI SDK clients stream text token-by-token without truncated-stream errors. Detected free models are now selectable in engine and web pickers before verification (verified rows first, detected rows marked unverified).
+- Web workspace: conversations and tasks carry a project folder (prefilled from the URL, workspace settings, or the workspace root) with Open-folder actions; task creation keeps its full-permissions acknowledgement, and a new Settings dialog persists routing preset, model checks, routing metrics, default full permissions, update checks, and default project folder (environment variables still override).
+- Add Kimi, DeepSeek, and GLM (Z.ai) browser-chat providers through the signed-in Firefox session, like Claude.ai browser chat: setup/test commands, a shared chat-browser extension, Connections setup sections, and Free (Auto) routing when enabled (never auto-probed). Live site automation for the new sites is best-effort and unverified against live accounts.
+
 ## 1.0.0rc70
 
 - Add any number of OpenAI-compatible endpoints (`codelaboon compatible add/list/check/remove/sources`, `configure compatible`, and the Connections page), each with its own base URL and key and loaded as `<endpoint>/<model>`. `compatible check` probes whether each base URL still answers and lists its models and explicitly free models without printing keys; endpoints marked as a free lane join Free (Auto), paid endpoints stay explicit-only, and `compatible sources` suggests known signup endpoints to add.

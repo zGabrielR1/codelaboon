@@ -3,9 +3,15 @@ import os
 
 
 def full_access():
-    mode=os.environ.get('CODELABOON_WORK_PERMISSIONS','default')
-    if mode not in ('default','full'):raise ValueError('Worker permissions must be default or full')
-    return mode=='full'
+    mode=os.environ.get('CODELABOON_WORK_PERMISSIONS')
+    if mode is not None:
+        if mode not in ('default','full'):raise ValueError('Worker permissions must be default or full')
+        return mode=='full'
+    try:
+        from codelaboon.settings import load
+        return load()['full_access_default'] is True
+    except Exception:
+        return False
 
 
 def profile(selected='coding'):

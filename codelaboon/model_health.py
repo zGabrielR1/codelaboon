@@ -12,7 +12,7 @@ import time
 
 from codelaboon.paths import config_dir
 
-FREE_PROVIDERS = {'freeai', 'mistral_labs', 'ourfree', 'kilo', 'pollinations', 'openrouter_free', 'freebuff', 'gemini', 'qoder', 'zai_free', 'vercel_free'}
+FREE_PROVIDERS = {'freeai', 'mistral_labs', 'ourfree', 'kilo', 'pollinations', 'openrouter_free', 'freebuff', 'gemini', 'qoder', 'zai_free', 'vercel_free', 'kimi', 'deepseek', 'glm'}
 WIRE_PROVIDERS = FREE_PROVIDERS - {'gemini', 'qoder'}
 TTL = 4*3600
 _LOCK = threading.RLock()
@@ -20,7 +20,13 @@ _READ_CACHE = [None, None]
 
 
 def enabled():
-    return os.environ.get('CODELABOON_MODEL_CHECKS', '1') != '0'
+    if os.environ.get('CODELABOON_MODEL_CHECKS') is not None:
+        return os.environ.get('CODELABOON_MODEL_CHECKS') != '0'
+    try:
+        from codelaboon.settings import load
+        return load()['model_checks'] is not False
+    except Exception:
+        return True
 
 
 def is_free_provider(name, provider):
@@ -357,6 +363,11 @@ def check_provider(name,provider,timeout=15,tools=True,force=False,closed=None,l
         if on_update:on_update(row)
     if not eligible(name,provider):
         emit({'provider':name,'status':'skipped','reason':'Free credentials unavailable or paid credential lane'})
+        return rows
+    if getattr(provider, 'browser_chat', False) is True:
+        # Probing would open the user's browser on a schedule; browser
+        # chat lanes are only exercised by explicit requests/tests.
+        emit({'provider':name,'status':'skipped','reason':'Browser chat is not probed automatically'})
         return rows
     with database() as value:
         until=value.get('backoffs',{}).get(scope(name,provider),0)

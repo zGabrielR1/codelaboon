@@ -24,8 +24,8 @@ from codelaboon.paths import config_dir
 from codelaboon.streaming import iter_text_lines, stream_bytes
 
 COMPATIBLE = {"ourfree", "kilo", "pollinations", "openrouter", "nvidia", "luna", "chatgpt",
-              "local", "openrouter_free", "freeai", "mistral_labs", "groq", "cerebras", "wusrouter", "howtofix", "copilot", "claude", "claude_browser", "gemini", "freebuff", "zai_free", "vercel", "vercel_free"}
-FREE_COMPATIBLE = {"freeai", "mistral_labs", "ourfree", "kilo", "pollinations", "openrouter_free", "freebuff", "zai_free", "vercel_free"}
+              "local", "openrouter_free", "freeai", "mistral_labs", "groq", "cerebras", "wusrouter", "howtofix", "copilot", "claude", "claude_browser", "kimi", "deepseek", "glm", "gemini", "freebuff", "zai_free", "vercel", "vercel_free"}
+FREE_COMPATIBLE = {"freeai", "mistral_labs", "ourfree", "kilo", "pollinations", "openrouter_free", "freebuff", "zai_free", "vercel_free", "kimi", "deepseek", "glm"}
 
 
 def is_compatible(name, provider):
@@ -55,6 +55,154 @@ def retry_delay(response,default=60):
             from email.utils import parsedate_to_datetime
             return max(1,min(int(parsedate_to_datetime(value).timestamp()-time.time()),3600))
         except (ValueError,TypeError,OverflowError):return default
+
+
+def _sse_frame(payload):
+    return ("data: " + json.dumps(payload) + "\n\n").encode()
+
+
+def normalize_chat_stream(chunks, model=""):
+    """Yield chat-completion bytes in the SSE shape streaming SDKs require.
+
+    Some compatible upstreams end their SSE stream with ``[DONE]`` (or EOF)
+    without ever sending a ``finish_reason`` chunk, or ignore ``stream``
+    and answer with one JSON document.  The AI SDK's OpenAI-compatible
+    parser treats the first as a fatal truncated stream and the second as
+    unparsable, so pass real frames through unchanged but synthesize the
+    missing finish chunk / ``[DONE]``, and translate a JSON completion
+    into equivalent SSE chunks when the client asked for a stream.
+    """
+    pending = bytearray()
+    mode = None
+    started = finished = saw_tool = error_seen = done_sent = False
+    last_id = None
+    last_model = model
+    last_usage = None
+    created = int(time.time())
+    json_buffer = bytearray()
+
+    def finish_payload():
+        payload = {"id": last_id or ("chatcmpl-" + secrets.token_hex(12)),
+                   "object": "chat.completion.chunk", "created": created,
+                   "model": last_model or model,
+                   "choices": [{"index": 0, "delta": {},
+                                "finish_reason": "tool_calls" if saw_tool else "stop"}]}
+        if last_usage:
+            payload["usage"] = last_usage
+        return payload
+
+    def json_frames(raw):
+        try:
+            data = json.loads(raw)
+        except (ValueError, TypeError):
+            return None
+        if not isinstance(data, dict) or not isinstance(data.get("choices"), list) or not data["choices"]:
+            return None
+        choice = data["choices"][0] if isinstance(data["choices"][0], dict) else {}
+        message = choice.get("message")
+        if not isinstance(message, dict):
+            message = {}
+        content = message.get("content")
+        if isinstance(content, list):
+            content = "".join(part.get("text", "") for part in content
+                               if isinstance(part, dict) and part.get("type") in ("text", "output_text"))
+        base = {"id": data.get("id") or ("chatcmpl-" + secrets.token_hex(12)),
+                "object": "chat.completion.chunk",
+                "created": data.get("created") or created,
+                "model": data.get("model") or model}
+        delta = {"role": "assistant"}
+        if isinstance(content, str) and content:
+            delta["content"] = content
+        calls = []
+        if isinstance(message.get("tool_calls"), list):
+            for index, call in enumerate(message["tool_calls"]):
+                if isinstance(call, dict):
+                    call = dict(call)
+                    call.setdefault("index", index)
+                    calls.append(call)
+        if calls:
+            delta["tool_calls"] = calls
+        frames = [_sse_frame({**base, "choices": [{"index": 0, "delta": delta, "finish_reason": None}]})]
+        final = {**base, "choices": [{"index": 0, "delta": {},
+                                      "finish_reason": choice.get("finish_reason") or ("tool_calls" if calls else "stop")}]}
+        if isinstance(data.get("usage"), dict):
+            final["usage"] = data["usage"]
+        frames.append(_sse_frame(final))
+        frames.append(b"data: [DONE]\n\n")
+        return frames
+
+    for chunk in chunks:
+        if isinstance(chunk, str):
+            chunk = chunk.encode("utf-8")
+        if not chunk:
+            continue
+        if mode == "json":
+            json_buffer.extend(chunk)
+            continue
+        pending.extend(chunk)
+        if mode is None:
+            stripped = bytes(pending).lstrip()
+            if not stripped:
+                continue
+            mode = "json" if stripped[:1] in (b"{", b"[") else "sse"
+            if mode == "json":
+                json_buffer.extend(pending)
+                pending.clear()
+                continue
+        out = bytearray()
+        while True:
+            index = pending.find(b"\n")
+            if index < 0:
+                break
+            line = bytes(pending[:index])
+            del pending[:index + 1]
+            is_done = line.startswith(b"data:") and line[5:].strip() == b"[DONE]"
+            if is_done and started and not finished and not error_seen:
+                out += _sse_frame(finish_payload())
+                finished = True
+            out += line + b"\n"
+            if is_done:
+                done_sent = True
+                continue
+            if not line.startswith(b"data:"):
+                continue
+            try:
+                value = json.loads(line[5:].strip())
+            except (ValueError, TypeError):
+                continue
+            if not isinstance(value, dict):
+                continue
+            started = True
+            if isinstance(value.get("id"), str):
+                last_id = value["id"]
+            if isinstance(value.get("model"), str):
+                last_model = value["model"]
+            if isinstance(value.get("usage"), dict):
+                last_usage = value["usage"]
+            if value.get("error"):
+                error_seen = True
+            for choice in value.get("choices") or []:
+                if not isinstance(choice, dict):
+                    continue
+                if choice.get("finish_reason"):
+                    finished = True
+                delta = choice.get("delta")
+                if isinstance(delta, dict) and (delta.get("tool_calls") or delta.get("function_call")):
+                    saw_tool = True
+        if out:
+            yield bytes(out)
+    if mode == "json":
+        frames = json_frames(bytes(json_buffer)) if json_buffer else None
+        if frames:
+            yield from frames
+        elif json_buffer:
+            yield bytes(json_buffer)
+        return
+    if pending:
+        yield bytes(pending)
+    if started and not finished and not error_seen and not done_sent:
+        yield _sse_frame(finish_payload())
+        yield b"data: [DONE]\n\n"
 
 
 def early_stream_error(response):
@@ -134,11 +282,12 @@ class Gateway:
         from providers.base import BaseProvider
         from codelaboon import model_health
         return (self.health_checks and model_health.enabled() and isinstance(provider,BaseProvider)
+                and getattr(provider, "browser_chat", False) is not True
                 and model_health.eligible(name,provider))
 
     def visible(self,rows):
         from codelaboon import model_health
-        result=[]
+        result=[];unverified=[]
         for row in rows:
             name,_,model=row['id'].partition('/')
             provider=self.providers.get(name)
@@ -147,11 +296,16 @@ class Gateway:
                 if live is not None and model not in live:
                     continue
                 if not model_health.verified(name,provider,model,coding=name in model_health.WIRE_PROVIDERS):
+                    # Detected by the free catalogue but not yet verified:
+                    # keep it selectable (after verified rows, annotated)
+                    # so users can pin a specific free model themselves.
+                    unverified.append(dict(row, name=(row.get('name') or model)+' (free · unverified)'))
                     continue
-            if name == "claude_browser" and provider and model in provider.model_names:
+            if provider and getattr(provider, "browser_chat", False) is True and model in getattr(provider, "model_names", {}):
                 row = dict(row, name=provider.model_names[model],
                            description=provider.model_descriptions[model])
             result.append(row)
+        result.extend(unverified)
         if os.environ.get('CODELABOON_HEADLESS_TASK')!='1' and set(self.providers)!={'local'}:
             from codelaboon.task_chat import model_rows
             result.extend(model_rows())
@@ -299,8 +453,9 @@ class Gateway:
         if not separator or name not in self.providers or not is_compatible(name, self.providers[name]):
             raise ValueError("Unknown codelaboon model")
         if not self.providers[name].validate_api_key():
-            if name == "claude_browser":
-                raise ValueError("Run codelaboon claude-browser setup to enable this model.")
+            if getattr(self.providers[name], "browser_chat", False) is True:
+                site = name.removesuffix("_browser")
+                raise ValueError(f"Run codelaboon {site}-browser setup to enable this model.")
             raise ValueError(f"Configure {name} with codelaboon configure {name}")
         accepts = getattr(self.providers[name], "accepts", None)
         if accepts and not accepts({"id": identifier}):
@@ -313,14 +468,14 @@ class Gateway:
         if self.model_alias and api=='anthropic' and (model in ('default','sonnet','opus','haiku') or model.startswith('claude-')):
             body=dict(body,model=self.model_alias)
         if self.task_model:body=dict(body,model=self.task_model.removeprefix('codelaboon/'))
-        if body["model"].startswith("claude_browser/"):
+        if body["model"].startswith(("claude_browser/", "kimi/", "deepseek/", "glm/")):
             # Engines often advertise tools on every turn. The browser can
             # answer in text, so accept optional tools without forwarding them.
             choice = body.get("tool_choice")
             if isinstance(choice, dict):
                 choice = choice.get("type")
             if choice not in (None, "auto", "none"):
-                raise ValueError("Claude.ai browser chat cannot execute engine tools.")
+                raise ValueError("Browser chat cannot execute engine tools.")
             body = {key: value for key, value in body.items() if key != "tools"}
         if api == "anthropic" and not body.get("model", "").startswith(("claude/","vercel/","vercel_free/")):
             from codelaboon.anthropic_bridge import MessagesResponse, to_chat
@@ -355,9 +510,9 @@ class Gateway:
             if body.get("model")=="free" and self.cooldowns.get(name,0)>time.monotonic():
                 continue
             provider = self.providers[name]
-            if name == "claude_browser":
+            if getattr(provider, "browser_chat", False) is True:
                 if api != "chat":
-                    raise ValueError("Claude.ai browser chat requires Chat Completions, Messages, or Responses.")
+                    raise ValueError("Browser chat requires Chat Completions, Messages, or Responses.")
                 return provider.engine_response(model, body)
             if body.get('model') == 'free' and name in ('openrouter_free', 'mistral_labs'):
                 accepts = getattr(provider, 'accepts', None)
@@ -372,7 +527,8 @@ class Gateway:
             if name=='openrouter_free':
                 options=payload.get('provider',{})
                 payload['provider']={**(options if isinstance(options,dict) else {}),'max_price':{'prompt':0,'completion':0}}
-            headers = {"content-type": "application/json", "user-agent": "codelaboon"}
+            headers = {"content-type": "application/json", "user-agent": "codelaboon",
+                       "accept-encoding": "identity"}
             credential = provider.credential() if hasattr(provider, "credential") else provider.api_key.strip()
             subscription = False
             google_oauth = False
@@ -502,6 +658,11 @@ class Gateway:
 
 def handler(gateway):
     class Handler(BaseHTTPRequestHandler):
+        # HTTP/1.1 + chunked transfer encoding: streaming replies are
+        # delimited explicitly instead of by connection close, which some
+        # fetch implementations buffer until EOF.
+        protocol_version = "HTTP/1.1"
+
         def log_message(self, *_args):
             pass
 
@@ -562,6 +723,16 @@ def handler(gateway):
 
         def do_POST(self):
             if not self.authorized():
+                # Drain any request body so keep-alive parsing of the next
+                # request cannot consume it as a request line.
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                except ValueError:
+                    length = 0
+                if 0 < length <= 32 * 1024 * 1024:
+                    self.rfile.read(length)
+                else:
+                    self.close_connection = True
                 return self.document(401, {"error": {"message": "Unauthorized"}})
             path = urlsplit(self.path)
             api = {"/v1/chat/completions": "chat", "/v1/responses": "responses", "/v1/messages": "anthropic", "/v1/messages/count_tokens": "anthropic"}.get(path.path)
@@ -606,6 +777,11 @@ def handler(gateway):
                     return self.document(response.status_code, response.json().get("response", {}))
                 self.send_response(response.status_code)
                 content_type = response.headers.get("Content-Type", "application/json")
+                requested_stream = bool(body.get("stream"))
+                if requested_stream and api == "chat" and response.status_code < 400:
+                    # We normalize the reply into SSE below, whatever shape
+                    # the upstream chose to answer with.
+                    content_type = "text/event-stream"
                 self.send_header("Content-Type", content_type)
                 if isinstance(content_type, str) and "text/event-stream" in content_type:
                     # streamed token-by-token: forbid any intermediary buffering
@@ -614,6 +790,9 @@ def handler(gateway):
                 route = getattr(response, "codelaboon_route", None)
                 if isinstance(route, str) and route.isascii() and route.isprintable():
                     self.send_header("X-Codelaboon-Route", route)
+                self.send_header("Transfer-Encoding", "chunked")
+                # One request per connection (as before HTTP/1.1): clients
+                # must not pool this connection for a follow-up request.
                 self.send_header("Connection", "close")
                 self.end_headers()
                 try:
@@ -623,13 +802,21 @@ def handler(gateway):
                 if google_oauth:
                     chunks = (("data: " + json.dumps(json.loads(line[5:].strip()).get("response", {})) + "\n\n").encode()
                               for line in iter_text_lines(response) if line.startswith("data:"))
+                elif requested_stream and api == "chat":
+                    chunks = normalize_chat_stream(stream_bytes(response), body.get("model", ""))
                 else:
                     # stream_bytes reads whatever is available right now;
                     # iter_content(chunk_size=None) would wait for EOF.
                     chunks = stream_bytes(response)
                 for chunk in chunks:
-                    self.wfile.write(chunk)
+                    if isinstance(chunk, str):
+                        chunk = chunk.encode("utf-8")
+                    if not chunk:
+                        continue
+                    self.wfile.write(f"{len(chunk):x}\r\n".encode() + chunk + b"\r\n")
                     self.wfile.flush()
+                self.wfile.write(b"0\r\n\r\n")
+                self.wfile.flush()
             except (BrokenPipeError, ConnectionResetError, requests.RequestException, ValueError):
                 pass
             finally:

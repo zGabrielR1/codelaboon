@@ -59,6 +59,19 @@ def create_server(port=8765, cli=None):
         except Exception:
             pass
 
+    def effective_settings():
+        from codelaboon import execution_policy, model_health, routing_metrics, settings as workspace_settings, update
+        values = workspace_settings.load()
+        values["routing_preset"] = routing_metrics.preset()
+        values["model_checks"] = model_health.enabled()
+        values["routing_metrics"] = routing_metrics.enabled()
+        values["update_checks"] = update.checks_enabled()
+        try:
+            values["full_access_default"] = execution_policy.full_access()
+        except ValueError:
+            values["full_access_default"] = False
+        return values
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -89,6 +102,10 @@ def create_server(port=8765, cli=None):
                 from codelaboon import __version__
                 import platform
                 return self.respond(200,{'token':token,'version':__version__,'workspace':str(Path.cwd().resolve()),'platform':platform.system()})
+            if url.path == '/api/settings':
+                if self.headers.get('X-Codelaboon-Token') != token:
+                    return self.respond(403, {'error': 'Reload this workspace and retry'})
+                return self.respond(200, effective_settings())
             if url.path in ('/api/task-chat','/api/tasks','/api/tasks/logs','/api/tasks/messages','/api/tasks/settings','/api/tasks/changes','/api/tasks/models','/api/tasks/attempts','/api/tasks/gui'):
                 if self.headers.get('X-Codelaboon-Token') != token:
                     return self.respond(403,{'error':'Reload this workspace and retry'})
@@ -127,13 +144,15 @@ def create_server(port=8765, cli=None):
                 from codelaboon.connections import KEY_PROVIDERS
                 cli.load_providers()
                 browser = cli.providers.get("claude_browser")
+                site_browsers = {site: cli.providers.get(site) for site in ("kimi", "deepseek", "glm")}
                 try:
                     from codelaboon.compatible_endpoints import inspect_endpoints
                     compatible = inspect_endpoints()
                 except Exception:
                     compatible = []
                 return self.respond(200,{'connections':[{'id':name,'kind':'account' if name in auth_providers else 'key','configured':bool(cli.providers[name].validate_api_key()) if name in cli.providers else False,'login':dict(auth_states.get(name,{}))} for name in (*auth_providers,*KEY_PROVIDERS)],'shared':True,'compatible':compatible,
-                                         "claude_browser": {"enabled": browser.validate_api_key()} if browser else None})
+                                         "claude_browser": {"enabled": browser.validate_api_key()} if browser else None,
+                                         **{f"{site}_browser": {"enabled": site_browsers[site].validate_api_key()} if site_browsers[site] else None for site in ("kimi", "deepseek", "glm")}})
             if url.path == "/api/auth/status":
                 provider = parse_qs(url.query).get("provider", ["chatgpt"])[0]
                 if provider not in auth_providers:
@@ -163,7 +182,7 @@ def create_server(port=8765, cli=None):
                     return self.respond(502, {"error": "Model discovery failed. Check provider configuration and retry."})
             assets = {"/": ("index.html", "text/html; charset=utf-8"), "/app.js": ("app.js", "text/javascript; charset=utf-8"), "/style.css": ("style.css", "text/css"), "/logo.svg": ("logo.svg", "image/svg+xml"),
                       '/tasks':('tasks.html','text/html; charset=utf-8'),'/tasks.js':('tasks.js','text/javascript; charset=utf-8'),'/tasks.css':('tasks.css','text/css')}
-            assets.update({'/connections':('connections.html','text/html; charset=utf-8'),'/connections.js':('connections.js','text/javascript; charset=utf-8'),'/connections.css':('connections.css','text/css'),'/task-actions.js':('task-actions.js','text/javascript; charset=utf-8')})
+            assets.update({'/connections':('connections.html','text/html; charset=utf-8'),'/connections.js':('connections.js','text/javascript; charset=utf-8'),'/connections.css':('connections.css','text/css'),'/task-actions.js':('task-actions.js','text/javascript; charset=utf-8'),'/settings.js':('settings.js','text/javascript; charset=utf-8')})
             assets.update({'/workspace.css':('workspace.css','text/css')})
             assets.update({
                 "/desktop": ("desktop.html", "text/html; charset=utf-8"),
@@ -193,6 +212,8 @@ def create_server(port=8765, cli=None):
                                   desktop_agents.control_agent(body.get("agent"), action.removesuffix("_agent")))
                     elif action == "terminal":
                         result = desktop.open_workspace_terminal()
+                    elif action == "open_folder":
+                        result = desktop.open_folder(body.get("path"))
                     elif action == "command":
                         result = desktop.run_command(body.get("argv"))
                     elif action in ("navigate", "snapshot", "click", "fill", "close"):
@@ -203,25 +224,55 @@ def create_server(port=8765, cli=None):
                     return self.respond(200, result)
                 except (ValueError, OSError) as error:
                     return self.respond(400, {"error": str(error)[:500]})
-            if self.path in ("/api/claude-browser/setup", "/api/claude-browser/test"):
-                from providers.claude.browser_provider import enable, test_connection
-
-                browser = cli.providers.get("claude_browser")
+            if self.path.startswith(("/api/claude-browser/", "/api/kimi-browser/", "/api/deepseek-browser/", "/api/glm-browser/")):
+                site_name = self.path.split("/")[2].removesuffix("-browser")
+                provider_name = "claude_browser" if site_name == "claude" else site_name
+                browser = cli.providers.get(provider_name)
                 if browser is None:
-                    return self.respond(404, {"error": "Claude.ai browser provider is unavailable."})
+                    return self.respond(404, {"error": "Browser provider is unavailable."})
                 try:
                     if self.path.endswith("/setup"):
-                        manifest = enable()
+                        if site_name == "claude":
+                            from providers.claude.browser_provider import enable
+
+                            manifest = enable()
+                        else:
+                            from providers.browser_chat import enable_site
+
+                            manifest = enable_site(site_name)
                         changed()
                         return self.respond(200, {"manifest": str(manifest)})
                     if not browser.validate_api_key():
                         return self.respond(400, {"error": "Enable the browser provider first."})
-                    test_connection(browser)
+                    if site_name == "claude":
+                        from providers.claude.browser_provider import test_connection
+
+                        test_connection(browser)
+                    else:
+                        from providers.browser_chat import test_site
+
+                        test_site(site_name)
                     return self.respond(200, {"connected": True})
                 except ValueError as error:
                     return self.respond(502, {"error": str(error)})
                 except OSError:
                     return self.respond(502, {"error": "Could not access the local browser setup. Check your installation and retry."})
+            if self.path=='/api/settings':
+                try:
+                    length=int(self.headers.get('Content-Length','0'))
+                    if not 0<length<=20000:raise ValueError('Invalid settings size')
+                    body=json.loads(self.rfile.read(length))
+                    if not isinstance(body,dict):raise ValueError('Settings must be an object')
+                    from codelaboon import settings as workspace_settings
+                    saved=workspace_settings.save(body)
+                    if 'routing_preset' in body:
+                        from codelaboon.paths import config_dir
+                        from codelaboon.watch import save as watch_save
+                        watch_save(config_dir()/'routing.json',{'preset':saved['routing_preset']})
+                    changed()
+                    return self.respond(200, effective_settings())
+                except (OSError,ValueError,TypeError) as error:
+                    return self.respond(400,{'error':str(error)[:300]})
             if self.path=='/api/providers/configure':
                 try:
                     length=int(self.headers.get('Content-Length','0'))
@@ -342,7 +393,7 @@ def create_server(port=8765, cli=None):
                         return self.respond(502, {"error": "No free model answered. Check your connections or retry later."})
                     return self.respond(200, {"reply": reply, "route": f"{chosen.provider}/{chosen.model}"})
                 provider = cli.providers[name]
-                if name == "claude_browser":
+                if getattr(provider, "browser_chat", False) is True:
                     try:
                         reply = provider.chat(model, messages, background=True)
                     except ValueError as error:

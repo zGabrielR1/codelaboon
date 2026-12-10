@@ -87,13 +87,21 @@ class HealthTests(unittest.TestCase):
         self.assertIsNone(health.record('kilo',self.provider,'retired'))
 
     def test_picker_requires_verified_tool_roundtrip_and_keeps_auto(self):
+        # RC71: detected free models stay selectable before verification
+        # (annotated, after verified rows); verified rows lose the marker.
         gateway=Gateway({'kilo':self.provider})
         rows=[{'id':'free','name':'free (Auto)','api':'chat'},{'id':'kilo/current','name':'current','api':'chat'}]
-        self.assertEqual(len(gateway.visible(rows)),1)
+        visible=gateway.visible(rows)
+        self.assertEqual([row['id'] for row in visible],['free','kilo/current'])
+        self.assertIn('unverified',visible[1]['name'])
         health.observe('kilo',self.provider,'current','working',False)
-        self.assertEqual(len(gateway.visible(rows)),1)
+        visible=gateway.visible(rows)
+        self.assertEqual(len(visible),2)
+        self.assertIn('unverified',visible[1]['name'])
         health.observe('kilo',self.provider,'current','working',True)
-        self.assertEqual(len(gateway.visible(rows)),2)
+        visible=gateway.visible(rows)
+        self.assertEqual([row['id'] for row in visible],['free','kilo/current'])
+        self.assertEqual(visible[1]['name'],'current')
         gateway.closed.set()
 
     def test_probe_checks_tools_and_tool_results_not_just_http200(self):
@@ -191,7 +199,8 @@ class HealthTests(unittest.TestCase):
             self.assertEqual(provider.live_models,[])
 
     def test_unchecked_models_are_hidden_from_manual_lists(self):
-        self.assertEqual(free_auto.candidates({'kilo':self.provider}),[])
+        # RC71: detected models are selectable before verification.
+        self.assertEqual(free_auto.candidates({'kilo':self.provider})[0][1],'current')
         health.observe('kilo',self.provider,'current','working',True)
         self.assertEqual(free_auto.candidates({'kilo':self.provider})[0][1],'current')
 

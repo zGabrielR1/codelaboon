@@ -1,8 +1,10 @@
 """Local workspace actions shared by the web UI and stdio MCP."""
 
 from concurrent.futures import ThreadPoolExecutor
+import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 from typing import Literal
 from urllib.parse import urlsplit
@@ -32,6 +34,26 @@ def open_workspace_terminal() -> dict:
 
     open_terminal(Path.cwd())
     return {"message": "Opened a terminal in the workspace directory."}
+
+
+def open_folder(path) -> dict:
+    """Open an existing project directory in the system file manager."""
+    if not isinstance(path, str) or not path.strip() or len(path) > 4096 or "\0" in path:
+        raise ValueError("Enter a project folder path.")
+    folder = Path(path).expanduser()
+    if not folder.is_dir():
+        raise ValueError("Select an existing project directory")
+    folder = folder.resolve()
+    try:
+        if os.name == "nt":
+            os.startfile(folder)  # noqa: S606 - validated existing directory
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", str(folder)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        else:
+            subprocess.Popen(["xdg-open", str(folder)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        raise ValueError("Could not open the project folder. Open it from your file manager instead.") from None
+    return {"message": f"Opened {folder}", "path": str(folder)}
 
 
 def list_tasks() -> dict:
