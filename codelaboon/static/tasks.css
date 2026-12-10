@@ -45,10 +45,10 @@ a.task-row:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .task-information .cycle-strip{margin:8px 0}
 .task-open .task-conversation{flex:1;min-height:0;display:flex;flex-direction:column;margin:0}
 #conversation-feed{min-height:80px;flex:1;overflow:auto;overscroll-behavior:contain;padding:0 12px 12px 0}
-.task-open #message-form{flex-shrink:0;border-top:1px solid var(--line);padding:12px 0 0;margin:0}.task-open .task-conversation{display:flex;flex-direction:column;min-height:0;flex:1}.task-open .task-information,.task-open .task-activity{flex-shrink:0}
+.task-open #message-form{flex-shrink:0;border-top:1px solid var(--line);padding:12px 0 0;margin:0}.task-open .task-conversation{display:flex;flex-direction:column;min-height:0;flex:1}.task-open .task-activity{flex-shrink:1;min-height:0}
 .task-open #task-message{min-height:64px;max-height:100px;margin:6px 0}
 .task-open #message-hint{font-size:12px;line-height:18px;color:var(--muted);margin:6px 0 0}
-#message-error:empty{display:none}.task-open .task-detail>details:last-child{padding:4px 0;flex-shrink:0;max-height:25dvh;overflow:auto}
+#message-error:empty{display:none}.task-open .task-detail>details:last-child{padding:4px 0;flex-shrink:1;min-height:0;max-height:25dvh;overflow:auto}
 .task-open .conversation-message:first-child{padding-top:8px}
 @media(max-width:700px){
  .task-open .ops-shell{padding-bottom:60px;height:100dvh}
