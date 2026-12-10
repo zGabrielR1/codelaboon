@@ -36,21 +36,62 @@ def open_workspace_terminal() -> dict:
     return {"message": "Opened a terminal in the workspace directory."}
 
 
-def open_folder(path) -> dict:
-    """Open an existing project directory in the system file manager."""
-    if not isinstance(path, str) or not path.strip() or len(path) > 4096 or "\0" in path:
-        raise ValueError("Enter a project folder path.")
-    folder = Path(path).expanduser()
-    if not folder.is_dir():
-        raise ValueError("Select an existing project directory")
+def _default_folder() -> Path:
+    """The configured default project folder, or the workspace directory."""
+    candidate = ""
+    try:
+        from codelaboon.settings import load
+
+        candidate = str(load().get("default_project") or "")
+    except Exception:
+        candidate = ""
+    folder = Path(os.path.expandvars(candidate)).expanduser() if candidate.strip() else Path.cwd()
+    return folder if folder.is_dir() else Path.cwd()
+
+
+def _launch_file_manager(folder: Path) -> None:
+    """Open *folder* in the OS file explorer (Explorer / Finder / xdg-open)."""
+    if os.name == "nt":
+        try:
+            os.startfile(folder)  # noqa: S606 - validated existing directory
+            return
+        except OSError:
+            subprocess.Popen(["explorer", str(folder)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+    if sys.platform == "darwin":
+        subprocess.Popen(["open", str(folder)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+        return
+    last_error = None
+    for command in (["xdg-open", str(folder)], ["gio", "open", str(folder)],
+                    ["kde-open", str(folder)], ["gnome-open", str(folder)]):
+        try:
+            subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+            return
+        except OSError as error:
+            last_error = error
+    raise last_error or OSError("No file manager opener available")
+
+
+def open_folder(path=None) -> dict:
+    """Open a project directory in the system file manager.
+
+    A blank path opens the configured default project folder (or the
+    workspace directory), so every chat's Open-folder button works even
+    before a folder is typed into that chat.
+    """
+    if path is None or (isinstance(path, str) and not path.strip()):
+        folder = _default_folder()
+    else:
+        if not isinstance(path, str) or len(path) > 4096 or "\0" in path:
+            raise ValueError("Enter a project folder path.")
+        folder = Path(os.path.expandvars(path)).expanduser()
+        if not folder.is_dir():
+            raise ValueError("Select an existing project directory")
     folder = folder.resolve()
     try:
-        if os.name == "nt":
-            os.startfile(folder)  # noqa: S606 - validated existing directory
-        elif sys.platform == "darwin":
-            subprocess.Popen(["open", str(folder)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        else:
-            subprocess.Popen(["xdg-open", str(folder)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        _launch_file_manager(folder)
     except OSError:
         raise ValueError("Could not open the project folder. Open it from your file manager instead.") from None
     return {"message": f"Opened {folder}", "path": str(folder)}

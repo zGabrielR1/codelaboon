@@ -24,8 +24,8 @@
   catch(e){$('#task-action-error').textContent=e.message}finally{submitting=false;button.disabled=false;$('#task-action-cancel').disabled=false;$('#task-action-engine').disabled=false}
  };
  async function openFolder(path){
-   if(!path||!String(path).trim())throw Error('Enter a project folder first.');
-   const response=await fetch('/api/desktop',{method:'POST',headers:{'Content-Type':'application/json','X-Codelaboon-Token':token},body:JSON.stringify({action:'open_folder',path:String(path)})});
+   if(!token){try{const session=await (await fetch('/api/session')).json();if(session.token)token=session.token}catch{}}
+   const response=await fetch('/api/desktop',{method:'POST',headers:{'Content-Type':'application/json','X-Codelaboon-Token':token},body:JSON.stringify({action:'open_folder',path:path?String(path):''})});
    const value=await response.json();if(!response.ok)throw Error(value.error||'Could not open the project folder');return value
   }
   window.TaskActions={configure(value,rows){token=value;engines=rows||[]},open:(identity,preferred)=>show(identity,'open',preferred),remove:identity=>show(identity,'delete'),openFolder};

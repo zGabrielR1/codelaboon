@@ -519,8 +519,10 @@ web workspace. Live site automation is best-effort.
 The web workspace Settings dialog (Chat, Tasks, Connections, Desktop)
 persists the routing preset, background model checks, routing metrics,
 default full tool permissions, launch update checks, and default project
-folder. Chat conversations and tasks can carry a project folder with an
-Open-folder action; tasks created from there keep the explicit
+folder. Each chat conversation and task carries its own project folder with an
+Open-folder action that opens it in the OS file explorer (a chat without
+a typed folder opens the default project or workspace); tasks created
+from there keep the explicit
 full-permissions acknowledgement and run with engine tools.
 
 ### Vercel AI Gateway

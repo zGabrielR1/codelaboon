@@ -1,1 +1,1 @@
-RC71 fixes default-engine streaming (chunked SSE with synthesized finish chunks), adds web project folders with full-permissions tasks and a persistent Settings dialog, and adds Kimi/DeepSeek/GLM browser-chat free lanes. See RELEASE-RC71.md.
+RC72 makes the web Open-folder button reliable per chat: each conversation opens its own project folder in the OS file explorer, with default-folder fallback and cross-platform launchers. See RELEASE-RC72.md.

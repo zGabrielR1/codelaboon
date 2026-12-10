@@ -1,3 +1,7 @@
+## 1.0.0rc72
+
+- Per-chat Open folder: every web chat (regular and task conversations) remembers its own project folder and its Open-folder button opens exactly that folder in the OS file explorer (Windows Explorer, macOS Finder, or xdg-open/gio/kde-open on Linux). A chat with no folder typed yet opens the configured default project folder or workspace; paths support `~` and environment variables, and the launcher token is fetched lazily so the button works on any chat.
+
 ## 1.0.0rc71
 
 - Fix default-engine streaming: the gateway now answers streaming chat requests with HTTP/1.1 chunked SSE, synthesizes the finish chunk/`[DONE]` upstreams omit, and translates JSON-only upstream replies into SSE, so OpenCode/AI SDK clients stream text token-by-token without truncated-stream errors. Detected free models are now selectable in engine and web pickers before verification (verified rows first, detected rows marked unverified).
