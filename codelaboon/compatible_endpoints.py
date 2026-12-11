@@ -85,7 +85,7 @@ def _clean_models(values):
     if values is None:
         return []
     if isinstance(values, str):
-        values = [item.strip() for item in values.split(",")]
+        values = [item.strip() for item in values.split(",") if item.strip()]
     if not isinstance(values, list):
         raise ValueError("Endpoint models must be a list of model ids")
     models = []
@@ -133,6 +133,7 @@ def normalize_endpoint(raw, taken=()):
         "base_url": validate_base_url(raw.get("base_url")),
         "api_key": api_key.strip(),
         "models": _clean_models(raw.get("models")),
+        "free_models": _clean_models(raw.get("free_models")),
     }
     if raw.get("free") is True:
         endpoint["free"] = True
@@ -230,6 +231,14 @@ def add_endpoint(raw, config=None):
     section = _compatible_section(config)
     current = stored_endpoints(config)
     endpoint = normalize_endpoint(raw, {item["id"] for item in current})
+    for existing in current:
+        if (existing["base_url"] == endpoint["base_url"]
+                and existing.get("api_key", "") == endpoint.get("api_key", "")):
+            raise ValueError(
+                f"An endpoint with the same base URL and API key already "
+                f"exists ('{existing['id']}'). Reconfigure it instead with "
+                f"`codelaboon configure {existing['id']}` or "
+                f"`codelaboon compatible configure {existing['id']}`.")
     section["endpoints"] = [*current, endpoint]
     if not _save(section):
         raise OSError("Could not save provider settings")
@@ -256,10 +265,21 @@ def remove_endpoint(identifier, config=None):
 
 
 def update_endpoint(identifier, changes, config=None):
-    """Replace fields of one endpoint (by id or name); returns the new row."""
+    """Replace fields of one endpoint (by id or name); returns the new row.
+
+    A blank ``api_key`` in *changes* keeps the stored key, so edit forms
+    can leave the password field empty.
+    """
     from config.providers import get_providers_config
 
+    changes = dict(changes or {})
+    if not str(changes.get("api_key") or "").strip():
+        changes.pop("api_key", None)
     config = get_providers_config() if config is None else config
+    resolved = find_endpoint(identifier, config)
+    if resolved is None:
+        return None
+    identifier = resolved["id"]
     section = _compatible_section(config)
     current = stored_endpoints(config)
     for index, endpoint in enumerate(current):
@@ -289,21 +309,49 @@ def interactive_configure(provider_name):
         base_url = input("Base URL (e.g. https://api.kitani.ai/v1): ").strip()
         api_key = getpass.getpass("API key (blank when keyless): ").strip()
         free = input("Does this lane only serve free models? [y/N]: ").strip().lower() in ("y", "yes")
+        free_models_answer = input(
+            "Free model IDs, comma-separated (blank = none, 'auto' = detect "
+            "from the live catalog): ").strip()
         try:
-            endpoint = add_endpoint({"name": name, "base_url": base_url, "api_key": api_key,
-                                     "free": free, "keyless": not api_key})
+            endpoint = add_endpoint({
+                "name": name, "base_url": base_url, "api_key": api_key,
+                "free": free, "keyless": not api_key,
+                "free_models": [] if free_models_answer.lower() == "auto"
+                else free_models_answer})
+            if free_models_answer.lower() == "auto":
+                detected = detect_free_models(endpoint)
+                if detected:
+                    endpoint = update_endpoint(
+                        endpoint["id"], {"free_models": detected}) or endpoint
+                else:
+                    print("The catalog carries no pricing/free markers; "
+                          "mark free models manually with "
+                          f"`codelaboon configure {endpoint['id']}`.")
         except (ValueError, OSError) as error:
             print(f"Could not configure endpoint: {error}")
             return False
         print(f"Added compatible endpoint {endpoint['id']} ({endpoint['base_url']}). "
               "Run `codelaboon compatible check` to probe it.")
         return True
-    print(f"Configuring compatible endpoint {existing['id']} ({existing['base_url']}):")
-    api_key = getpass.getpass("API key (blank to keep the saved key): ").strip()
+    print(f"Reconfiguring compatible endpoint {existing['id']} "
+          f"({existing['base_url']}); blank answers keep current values.")
+    name_answer = input(f"Name [{existing['name']}]: ").strip()
     base_url = input(f"Base URL [{existing['base_url']}]: ").strip()
+    api_key = getpass.getpass("API key (blank to keep the saved key): ").strip()
     free_answer = input(f"Free lane only? [{'y' if existing.get('free') else 'n'}] "
                         "(y/n, blank to keep): ").strip().lower()
+    current_free = ", ".join(existing.get("free_models") or []) or "(none)"
+    free_models_answer = input(
+        f"Free model IDs [{current_free}] (comma-separated, 'auto' = detect "
+        "from catalog, 'none' = clear, blank to keep): ").strip()
+    signup_answer = input(
+        f"Signup URL [{existing.get('signup_url') or ''}]: ").strip()
+    enabled_answer = input(
+        f"Enabled? [{'y' if existing.get('enabled') is not False else 'n'}] "
+        "(y/n, blank to keep): ").strip().lower()
     changes = {}
+    if name_answer:
+        changes["name"] = name_answer
     if api_key:
         changes["api_key"] = api_key
     if base_url:
@@ -313,6 +361,25 @@ def interactive_configure(provider_name):
     elif free_answer in ("n", "no"):
         changes.pop("free", None)
         changes["free"] = False
+    if free_models_answer.lower() == "none":
+        changes["free_models"] = []
+    elif free_models_answer.lower() == "auto":
+        prospective = {**existing, **changes}
+        detected = detect_free_models(prospective)
+        if detected:
+            changes["free_models"] = detected
+            print(f"Detected free models from catalog: {', '.join(detected)}")
+        else:
+            print("The catalog carries no pricing/free markers; enter the "
+                  "free model IDs manually (re-run configure).")
+    elif free_models_answer:
+        changes["free_models"] = free_models_answer
+    if signup_answer:
+        changes["signup_url"] = signup_answer
+    if enabled_answer in ("y", "yes"):
+        changes["enabled"] = True
+    elif enabled_answer in ("n", "no"):
+        changes["enabled"] = False
     try:
         updated = update_endpoint(existing["id"], changes)
     except (ValueError, OSError) as error:
@@ -321,18 +388,47 @@ def interactive_configure(provider_name):
     if updated is None:
         print("Endpoint no longer exists.")
         return False
-    print(f"Updated compatible endpoint {updated['id']}.")
+    free_list = updated.get("free_models") or []
+    print(f"Updated compatible endpoint {updated['id']} "
+          f"({'free lane' if updated.get('free') else 'not a free lane'}; "
+          f"free models: {', '.join(free_list) if free_list else '(none configured)'}). "
+          "Run `codelaboon compatible check` to verify live.")
     return True
 
 
 def find_endpoint(identifier, config=None):
     wanted = str(identifier or "").strip()
+    wanted_slug = slugify(wanted)
     for endpoint in stored_endpoints(config):
         if (endpoint["id"] == wanted or endpoint["name"].lower() == wanted.lower()
-                or slugify(endpoint["name"]) == slugify(wanted)
+                or slugify(endpoint["name"]) == wanted_slug
                 or slugify(endpoint["name"]) == wanted):
             return endpoint
+        # Match by a base-URL host label, e.g. "runcomputer" for
+        # https://api.runcomputer.id/v1 (added from News as name "Api").
+        host = (urlsplit(endpoint["base_url"]).hostname or "").lower()
+        labels = [label for label in host.split(".")
+                  if label and label not in ("api", "www")]
+        if wanted_slug in labels:
+            return endpoint
     return None
+
+
+def detect_free_models(endpoint):
+    """Free models provable from the live catalog (pricing/:free/lane).
+
+    Returns an empty list when the catalog carries no pricing and the
+    lane is not asserted free — the operator then marks models manually.
+    """
+    if not isinstance(endpoint, dict):
+        endpoint = find_endpoint(endpoint)
+    if endpoint is None:
+        return []
+    try:
+        checked = make_provider(endpoint).check()
+    except Exception:
+        return []
+    return list(checked.get("detected_free_models") or [])
 
 
 def make_provider(endpoint):
@@ -343,7 +439,8 @@ def make_provider(endpoint):
         base_url=endpoint["base_url"], name=endpoint["name"],
         signup_url=endpoint.get("signup_url", ""), free=endpoint.get("free") is True,
         keyless=endpoint.get("keyless") is True, env=endpoint.get("env", ""),
-        enabled=endpoint.get("enabled") is not False)
+        enabled=endpoint.get("enabled") is not False,
+        free_models=endpoint.get("free_models") or [])
 
 
 def inspect_endpoints(endpoints=None, live=False):
@@ -360,12 +457,15 @@ def inspect_endpoints(endpoints=None, live=False):
                "free": endpoint.get("free") is True,
                "keyless": endpoint.get("keyless") is True,
                "signup_url": endpoint.get("signup_url", ""),
+               "free_models": list(endpoint.get("free_models") or []),
+               "configured_free_models": list(endpoint.get("free_models") or []),
                "status": "not checked", "exists": None}
         if live and row["enabled"]:
             checked = provider.check()
             row.update({key: checked[key] for key in
                         ("status", "exists", "reachable", "http_status", "models",
-                         "free_models") if key in checked})
+                         "free_models", "detected_free_models",
+                         "configured_free_models") if key in checked})
             if "error" in checked:
                 row["error"] = checked["error"]
         rows.append(row)
@@ -397,6 +497,7 @@ def main(arguments=None):
     add.add_argument("--signup-url")
     add.add_argument("--env", help="Environment variable holding the API key")
     add.add_argument("--models", help="Comma-separated offline fallback model ids")
+    add.add_argument("--free-models", help="Comma-separated model IDs that are free on this endpoint")
     add.add_argument("--disabled", action="store_true", help="Save disabled")
 
     remove = sub.add_parser("remove", help="Remove an endpoint by id or name")
@@ -405,6 +506,19 @@ def main(arguments=None):
     check = sub.add_parser("check", help="Probe configured endpoints live")
     check.add_argument("endpoint", nargs="?", help="Only this endpoint id or name")
     check.add_argument("--json", action="store_true")
+
+    configure = sub.add_parser("configure", help="Edit an existing endpoint's settings")
+    configure.add_argument("endpoint", help="Endpoint id, name, or base-URL host label (e.g. runcomputer)")
+    configure.add_argument("--name")
+    configure.add_argument("--base-url")
+    configure.add_argument("--api-key", help="New API key (blank keeps the saved key)")
+    configure.add_argument("--free", action="store_true", help="Mark whole lane free")
+    configure.add_argument("--no-free", action="store_true", help="Unmark free lane")
+    configure.add_argument("--free-models",
+                           help="Comma-separated free model IDs, 'auto' to detect, or 'none' to clear")
+    configure.add_argument("--signup-url")
+    configure.add_argument("--enable", action="store_true")
+    configure.add_argument("--disable", action="store_true")
 
     sources = sub.add_parser("sources", help="Suggest known free signup endpoints")
     sources.add_argument("--json", action="store_true")
@@ -425,6 +539,8 @@ def main(arguments=None):
                     state += ", disabled"
                 if row["free"]:
                     state += ", free lane"
+                if row.get("free_models"):
+                    state += ", free models: " + ", ".join(row["free_models"])
                 print(f"{row['id']}\t{row['base_url']}\t{state}")
             return 0
         if args.action == "add":
@@ -438,6 +554,7 @@ def main(arguments=None):
                 "free": True if args.free else False,
                 "keyless": True if args.keyless else False,
                 "signup_url": args.signup_url or "", "env": args.env or "",
+                "free_models": args.free_models or "",
                 "models": args.models, "enabled": False if args.disabled else True})
             print(f"Added compatible endpoint {endpoint['id']} ({endpoint['base_url']}). "
                   "Run `codelaboon compatible check` to probe it.")
@@ -474,6 +591,48 @@ def main(arguments=None):
             healthy = bool(rows) and all(
                 row["status"] == "ok" for row in rows if row["enabled"])
             return 0 if healthy else 1
+        if args.action == "configure":
+            existing = find_endpoint(args.endpoint)
+            if existing is None:
+                print(f"No compatible endpoint matches {args.endpoint!r}", file=sys.stderr)
+                return 2
+            changes = {}
+            if args.name:
+                changes["name"] = args.name
+            if args.base_url:
+                changes["base_url"] = args.base_url
+            if args.api_key is not None:
+                changes["api_key"] = args.api_key
+            if args.free:
+                changes["free"] = True
+            if args.no_free:
+                changes["free"] = False
+            if args.signup_url is not None:
+                changes["signup_url"] = args.signup_url
+            if args.enable:
+                changes["enabled"] = True
+            if args.disable:
+                changes["enabled"] = False
+            if args.free_models is not None:
+                answer = args.free_models.strip()
+                if answer.lower() == "none":
+                    changes["free_models"] = []
+                elif answer.lower() == "auto":
+                    detected = detect_free_models({**existing, **changes})
+                    changes["free_models"] = detected
+                    print("Detected free models: "
+                          + (", ".join(detected) if detected else "(none — catalog carries no pricing/free markers)"))
+                else:
+                    changes["free_models"] = answer
+            updated = update_endpoint(existing["id"], changes)
+            if updated is None:
+                print("Endpoint no longer exists.", file=sys.stderr)
+                return 2
+            free_list = updated.get("free_models") or []
+            print(f"Updated compatible endpoint {updated['id']} "
+                  f"({'free lane' if updated.get('free') else 'not a free lane'}; "
+                  f"free models: {', '.join(free_list) if free_list else '(none configured)'}).")
+            return 0
         if args.action == "sources":
             rows = known_sources()
             if args.json:

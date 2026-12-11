@@ -200,7 +200,7 @@ class CompatibleConfigTests(unittest.TestCase):
         cli = CodelaboonCLI()
         cli.load_providers()
         out = io.StringIO()
-        with patch("builtins.input", side_effect=["Kitani", "https://api.kitani.ai/v1", "y"]), \
+        with patch("builtins.input", side_effect=["Kitani", "https://api.kitani.ai/v1", "y", ""]), \
                 patch("getpass.getpass", return_value="interactive-key"), \
                 redirect_stdout(out):
             cli.configure_provider("compatible")

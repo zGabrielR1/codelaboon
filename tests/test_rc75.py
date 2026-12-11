@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from codelaboon import news
+from config import providers as providers_config
 
 NOW = datetime(2026, 12, 11, 12, 0, tzinfo=timezone.utc).timestamp()
 RECENT_RFC822 = "Thu, 11 Dec 2026 10:00:00 GMT"
@@ -127,6 +128,16 @@ class NewsCollectTests(unittest.TestCase):
         }, clear=True)
         self.environment.start()
         self.addCleanup(self.environment.stop)
+        # add_from_news writes providers.toml, whose path is an
+        # import-time constant; patch it so tests never touch the
+        # developer's real configuration (see test_rc70).
+        for item in (
+            patch.object(providers_config, "CONFIG_DIR", self.root / "config"),
+            patch.object(providers_config, "PROVIDERS_CONFIG_FILE",
+                         self.root / "config" / "providers.toml"),
+        ):
+            item.start()
+            self.addCleanup(item.stop)
 
     def test_collect_crawls_once_then_serves_cache(self):
         calls = []

@@ -264,7 +264,12 @@ r/OpenAI, r/GeminiAI search), managed with `codelaboon news status` /
 automatically. Without sign-in X remains a search link. Telegram has
 no OAuth, so only public preview pages are crawled there. When a news
 item names a `/v1` base URL, **Add as endpoint** on the News page
-registers it as a compatible endpoint immediately.
+registers it as a compatible endpoint immediately. An existing
+compatible endpoint can be re-tuned at any time with
+`codelaboon configure <endpoint>` (or **Configure** in Connections):
+set its free-lane flag, mark individual `free_models` by hand or with
+`auto` detection from catalog pricing, and those models join Free
+(Auto) without pretending the whole lane is free.
 
 ### Claude.ai browser chat
 

@@ -875,14 +875,23 @@ def snapshot(now=None):
     return payload
 
 
-def add_from_news(base_url, name="", signup_url="", free=True):
-    """Add a discovered /v1 base URL as a compatible endpoint."""
+def add_from_news(base_url, name="", signup_url="", free=True, free_models=None):
+    """Add a discovered /v1 base URL as a compatible endpoint.
+
+    When specific free models are known, only those models are marked
+    free — asserting a whole free lane for a mostly-paid endpoint
+    (e.g. one $0 model among many) would be wrong.
+    """
     from codelaboon.compatible_endpoints import add_endpoint, inspect_endpoints
 
     clean = extract_base_url(base_url) or str(base_url or "").strip().rstrip("/")
-    label = (name or "").strip() or _host(clean).split(".")[0].title()
+    labels = [p for p in _host(clean).split(".") if p and p not in ("api", "www")]
+    label = (name or "").strip() or (labels[0].title() if labels else "Endpoint")
+    models = [str(m).strip() for m in (free_models or []) if str(m).strip()]
     endpoint = add_endpoint({"name": label, "base_url": clean, "api_key": "",
-                             "free": bool(free), "signup_url": signup_url or ""})
+                             "free": bool(free) and not models,
+                             "free_models": models,
+                             "signup_url": signup_url or ""})
     return inspect_endpoints([endpoint])[0]
 
 

@@ -35,7 +35,8 @@ def is_free_provider(name, provider):
     ``is True`` checks keep auto-created mock attributes in tests from
     counting as a free lane.
     """
-    return name in FREE_PROVIDERS or getattr(provider, 'free_lane', False) is True
+    return (name in FREE_PROVIDERS or getattr(provider, 'free_lane', False) is True
+            or bool(getattr(provider, 'configured_free_models', None)))
 
 
 def scope(name, provider):
@@ -176,6 +177,15 @@ def verified(name,provider,model,coding=False):
     return bool(row and row['retry_at']>time.time() and row['status']=='working' and (not coding or row.get('tools') is True))
 
 
+def _configured_free_filter(provider,models):
+    """Restrict a mixed-price endpoint to its configured free models."""
+    configured=getattr(provider,'configured_free_models',None)
+    if configured and getattr(provider,'free_lane',False) is not True:
+        allowed=set(configured)
+        return [model for model in models if model in allowed]
+    return models
+
+
 def catalog(name,provider):
     if name=='vercel_free':
         # Auto may be used before an explicit model-list command. A persisted
@@ -184,14 +194,16 @@ def catalog(name,provider):
     live=getattr(provider,'live_models',None)
     if isinstance(live,list):
         allowed=getattr(provider,'priced_free',None)
-        return live if allowed is None else [model for model in live if model in allowed]
+        models=live if allowed is None else [model for model in live if model in allowed]
+        return _configured_free_filter(provider,models)
     if enabled():
         with database() as value:
             row=value['catalogs'].get(scope(name,provider),{})
             if row.get('checked_at',0)+TTL>time.time():
                 models=row.get('models')
                 allowed=getattr(provider,'priced_free',None)
-                return models if allowed is None else [model for model in models if model in allowed]
+                models=models if allowed is None else [model for model in models if model in allowed]
+                return _configured_free_filter(provider,models) if models else models
     return None
 
 

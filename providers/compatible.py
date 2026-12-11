@@ -354,7 +354,8 @@ class CustomCompatibleProvider(CompatibleProvider):
     compatible_endpoint = True
 
     def __init__(self, api_key="", models=None, base_url=None, name="",
-                 signup_url="", free=False, keyless=False, env="", enabled=True):
+                 signup_url="", free=False, keyless=False, env="", enabled=True,
+                 free_models=None):
         if not isinstance(base_url, str) or not base_url.strip():
             raise ValueError("A compatible endpoint requires a base_url")
         cleaned = base_url.strip().rstrip("/")
@@ -377,19 +378,31 @@ class CustomCompatibleProvider(CompatibleProvider):
         self.endpoint_name = str(name or "").strip()
         self.signup_url = str(signup_url or "").strip()
         self.free_lane = free is True
+        # Per-model free overrides: model IDs the operator (or a
+        # one-time auto-detect during configure) marked free, for
+        # endpoints whose catalog rows carry no pricing to detect from
+        # (e.g. only one of many models is actually $0).
+        cleaned_free = []
+        for value in free_models or []:
+            text = str(value or "").strip()
+            if text and text not in cleaned_free:
+                cleaned_free.append(text)
+        self.configured_free_models = cleaned_free
         self.keyless = keyless is True
         self.environment = str(env or "")
         self.enabled = enabled is not False
         self.catalog_rows = []
 
-    def free_models(self):
-        """Catalog models explicitly marked free, or all models on a free lane."""
-        models = self.list_models()
+    def detected_free_models(self, models=None, rows=None):
+        """Free models provable from the catalog itself (lane/pricing/:free)."""
+        if models is None:
+            models = self.list_models()
         available = set(models)
-        if getattr(self, "discovery_error", None):
-            rows = [{"id": model} for model in models]
-        else:
-            rows = self.catalog_rows or [{"id": model} for model in models]
+        if rows is None:
+            if getattr(self, "discovery_error", None):
+                rows = [{"id": model} for model in models]
+            else:
+                rows = self.catalog_rows or [{"id": model} for model in models]
         result = []
         for row in rows:
             model = row.get("id") if isinstance(row, dict) else None
@@ -399,12 +412,21 @@ class CustomCompatibleProvider(CompatibleProvider):
                 result.append(model)
         return result
 
+    def free_models(self):
+        """Detected free models plus operator-configured per-model overrides."""
+        models = self.list_models()
+        allowed = set(self.detected_free_models(models)) | set(
+            self.configured_free_models)
+        return [model for model in dict.fromkeys(models) if model in allowed]
+
     def check(self):
         """Probe ``GET /models``; the result never contains the credential."""
         row = {"name": self.endpoint_name, "base_url": self.base_url,
                "configured": bool(self.validate_api_key()), "free": self.free_lane,
                "status": "not_configured", "exists": False, "reachable": False,
-               "http_status": None, "models": [], "free_models": []}
+               "http_status": None, "models": [], "free_models": [],
+               "detected_free_models": [],
+               "configured_free_models": list(self.configured_free_models)}
         if not row["configured"]:
             return row
         try:
@@ -432,11 +454,14 @@ class CustomCompatibleProvider(CompatibleProvider):
                                      if isinstance(item.get("id"), str)]
                 self.discovery_error = None
                 models = list(dict.fromkeys(self.live_models))
+                detected = [model for model in models
+                            if self.free_lane or _row_is_free(
+                                next(item for item in self.catalog_rows
+                                     if item.get("id") == model))]
+                allowed = set(detected) | set(self.configured_free_models)
                 row.update(status="ok", exists=True, reachable=True, models=models,
-                           free_models=[model for model in models
-                                        if self.free_lane or _row_is_free(
-                                            next(item for item in self.catalog_rows
-                                                 if item.get("id") == model))])
+                           detected_free_models=detected,
+                           free_models=[m for m in models if m in allowed])
                 return row
             if status in (401, 403):
                 row.update(status="auth_required", exists=True, reachable=True)

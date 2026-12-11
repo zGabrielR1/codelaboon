@@ -28,7 +28,7 @@ function render(){
       const rowLine=el('div','news-actions');
       const code=el('code','',row.base_url);rowLine.append(code);
       const button=el('button','','Add as endpoint');button.type='button';
-      button.onclick=async()=>{button.disabled=true;button.textContent='Adding…';try{await request('/api/news/add',{method:'POST',body:JSON.stringify({base_url:row.base_url,name:hostLabel(row.base_url),signup_url:row.url,free:(row.tags||[]).includes('free-tier')||(row.tags||[]).includes('free')})});button.textContent='Added ✓'}catch(e){button.textContent='Add as endpoint';button.disabled=false;error(e.message)}};
+      button.onclick=async()=>{button.disabled=true;button.textContent='Adding…';try{await request('/api/news/add',{method:'POST',body:JSON.stringify({base_url:row.base_url,name:hostLabel(row.base_url),signup_url:row.url,free:((row.tags||[]).includes('free-tier')||(row.tags||[]).includes('free'))&&!(row.models||[]).length,free_models:row.models||[]})});button.textContent='Added ✓'}catch(e){button.textContent='Add as endpoint';button.disabled=false;error(e.message)}};
       rowLine.append(button);card.append(rowLine);
     }
     list.append(card);

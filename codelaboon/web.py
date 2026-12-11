@@ -291,19 +291,40 @@ def create_server(port=8765, cli=None):
                     if not save_provider_config(name,existing):raise ValueError('Could not save provider settings')
                     changed();cli.load_providers();return self.respond(200,{'provider':name,'configured':True})
                 except (OSError,ValueError,TypeError,AttributeError):return self.respond(400,{'error':'Provider settings could not be saved. Check the provider and key.'})
-            if self.path in ('/api/compatible','/api/compatible/remove'):
+            if self.path in ('/api/compatible','/api/compatible/remove','/api/compatible/update','/api/compatible/detect'):
                 try:
                     length=int(self.headers.get('Content-Length','0'))
                     if not 0<length<=20000:raise ValueError('Invalid endpoint settings size')
                     body=json.loads(self.rfile.read(length))
                     if not isinstance(body,dict):raise ValueError('Invalid endpoint settings')
-                    from codelaboon.compatible_endpoints import add_endpoint,inspect_endpoints,remove_endpoint
+                    from codelaboon.compatible_endpoints import add_endpoint,detect_free_models,find_endpoint,inspect_endpoints,remove_endpoint,update_endpoint
+                    if self.path.endswith('/detect'):
+                        found=find_endpoint(str(body.get('endpoint') or ''))
+                        if found is None:return self.respond(404,{'error':'No such compatible endpoint'})
+                        return self.respond(200,{'detected':detect_free_models(found),'configured':found.get('free_models') or []})
+                    if self.path.endswith('/update'):
+                        found=find_endpoint(str(body.get('endpoint') or ''))
+                        if found is None:return self.respond(404,{'error':'No such compatible endpoint'})
+                        changes={}
+                        for field in ('name','base_url','signup_url'):
+                            if isinstance(body.get(field),str) and body.get(field).strip():changes[field]=body[field]
+                        if 'api_key' in body:changes['api_key']=body.get('api_key') or ''
+                        if 'free' in body:changes['free']=body.get('free') is True
+                        if 'enabled' in body:changes['enabled']=body.get('enabled') is not False
+                        if 'free_models' in body:
+                            answer=body.get('free_models')
+                            if isinstance(answer,str) and answer.strip().lower()=='auto':changes['free_models']=detect_free_models({**found,**changes})
+                            else:changes['free_models']=answer
+                        updated=update_endpoint(found['id'],changes)
+                        if updated is None:return self.respond(404,{'error':'No such compatible endpoint'})
+                        changed();cli.load_providers();return self.respond(200,{'endpoint':inspect_endpoints([updated])[0]})
                     if self.path.endswith('/remove'):
                         removed=remove_endpoint(str(body.get('endpoint') or ''))
                         if removed is None:return self.respond(404,{'error':'No such compatible endpoint'})
                         changed();cli.load_providers();return self.respond(200,{'removed':removed['id'],'compatible':inspect_endpoints()})
                     endpoint=add_endpoint({'name':body.get('name'),'base_url':body.get('base_url'),
                         'api_key':body.get('api_key') or '','free':body.get('free') is True,
+                        'free_models':body.get('free_models') or '',
                         'keyless':body.get('keyless') is True,'signup_url':body.get('signup_url') or ''})
                     changed();cli.load_providers();return self.respond(200,{'endpoint':inspect_endpoints([endpoint])[0],'compatible':inspect_endpoints()})
                 except (OSError,ValueError,TypeError,AttributeError) as error:
@@ -368,7 +389,7 @@ def create_server(port=8765, cli=None):
                     if not 0<length<=20000:raise ValueError('Invalid news request size')
                     body=json.loads(self.rfile.read(length))
                     if not isinstance(body,dict):raise ValueError('Invalid news request')
-                    row=news.add_from_news(body.get('base_url'),body.get('name') or '',body.get('signup_url') or '',body.get('free') is True)
+                    row=news.add_from_news(body.get('base_url'),body.get('name') or '',body.get('signup_url') or '',body.get('free') is True,body.get('free_models') or [])
                     changed();cli.load_providers();return self.respond(200,{'endpoint':row})
                 except (OSError,ValueError,TypeError,AttributeError) as error:
                     return self.respond(400,{'error':str(error)[:300]})
