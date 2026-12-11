@@ -1,1 +1,1 @@
-RC75 adds a News channel (web page + `codelaboon news`) crawling official provider blogs, news search and optional public Telegram channels for free models/tiers/credits and new OpenAI-compatible providers, ranked by trust and intelligence, with one-click add-as-endpoint for discovered /v1 URLs. See RELEASE-RC75.md.
+RC76 authenticates login-walled News feeds with the user's own account via CLI OAuth (`codelaboon news login x|reddit`, PKCE loopback, refreshable owner-only token stores); X contributes followed-official timelines, Reddit subreddit search. See RELEASE-RC76.md.

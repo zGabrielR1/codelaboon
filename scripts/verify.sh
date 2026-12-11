@@ -34,6 +34,8 @@ required_files=(
     "codelaboon/claude_auth.py"
     "codelaboon/gemini_auth.py"
     "codelaboon/news.py"
+    "codelaboon/x_auth.py"
+    "codelaboon/reddit_auth.py"
     "codelaboon/freebuff_auth.py"
     "codelaboon/qoder_auth.py"
     "providers/__init__.py"

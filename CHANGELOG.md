@@ -1,3 +1,7 @@
+## 1.0.0rc76
+
+- News feeds that need login now authenticate with the user's own account via OAuth in the CLI: `codelaboon news login x` (X/Twitter Authorization Code + PKCE; reads recent posts from followed official provider accounts) and `codelaboon news login reddit` (Reddit installed-app PKCE; searches r/LocalLLaMA, r/OpenAI and r/GeminiAI for free offers), plus `news status`/`news logout`. App credentials come from `CODELABOON_X_CLIENT_ID`/`CODELABOON_X_CLIENT_SECRET` or `CODELABOON_REDDIT_CLIENT_ID`/`CODELABOON_REDDIT_CLIENT_SECRET` (or `x-oauth.json`/`reddit-oauth.json` in the config dir); tokens are stored owner-only and refresh automatically. Signed-out sources are reported as skipped in the News page source status. Telegram has no OAuth, so only its public preview pages are crawled.
+
 ## 1.0.0rc75
 
 - New News channel (`codelaboon news` and the web **News** page): crawls official provider blogs (OpenAI, Google, Anthropic, GitHub, Cursor), press feeds, Google/Bing News RSS searches and optional public Telegram channels (`CODELABOON_NEWS_TELEGRAM_CHANNELS`) for free models, free API tiers/credits, limited-time offers and new OpenAI-compatible providers; X/Twitter is linked as a search because it requires login. Every item is ranked by source trust (official domains first), free-offer and OpenAI-compatible signals, frontier-model intelligence hints and recency, with scammy/paid-only copy penalised, then cached locally. Items that name a `/v1` base URL can be added as a compatible endpoint in one click from the News page.

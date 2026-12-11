@@ -4,8 +4,12 @@
 free models, free API tiers/credits and new OpenAI-compatible providers
 from public feeds only — official provider blogs, Google/Bing News RSS
 searches, and (when configured) public Telegram channels via their
-``t.me/s/<channel>`` preview pages. X/Twitter needs a login to read, so
-it is linked as a search instead of scraped.
+``t.me/s/<channel>`` preview pages. Login-walled feeds are read through
+the user's own account, authenticated with OAuth in the CLI
+(``codelaboon news login x|reddit``): X contributes the followed
+official accounts' timelines, Reddit contributes subreddit search.
+Telegram has no OAuth (private channels need MTProto, a phone login),
+so only public preview pages are crawled there.
 
 Ranking prefers intelligence and real offers over noise: an item's
 score is dominated by source trust (an official provider domain beats
@@ -84,6 +88,17 @@ PRESS_HOSTS = (
 )
 
 TRUST_SCORE = {"official": 40, "press": 25, "search": 15, "social": 8}
+
+# X handles whose posts count as official-provider announcements when
+# the signed-in user follows them.
+OFFICIAL_X_HANDLES = {
+    "openai", "openaiapi", "googledeepmind", "geminiai", "anthropicai",
+    "claudeai", "cursor_ai", "github", "groqinc", "mistralai",
+    "perplexity_ai", "deepseek_ai", "togethercompute", "xai",
+    "nvidiaai", "microsoftai", "cohere", "huggingface",
+}
+REDDIT_SUBREDDITS = ("LocalLLaMA", "OpenAI", "GeminiAI")
+REDDIT_QUERIES = ("free credits", "free tier API")
 MAX_AGE_SECONDS = 90 * 86400
 DEFAULT_TTL_SECONDS = 6 * 3600
 MIN_SCORE = 35
@@ -129,6 +144,8 @@ def _host(url):
 
 def trust_tier(item):
     """Official domain > press > search aggregator > social."""
+    if str(item.get("handle") or "").lower() in OFFICIAL_X_HANDLES:
+        return "official"
     if item.get("kind") == "official":
         return "official"
     if item.get("kind") == "social":
@@ -407,6 +424,92 @@ def _sources():
     return rows
 
 
+def _api_get(url, token, user_agent=None):
+    headers = {"Authorization": f"Bearer {token}"}
+    if user_agent:
+        headers["User-Agent"] = user_agent
+    response = requests.get(url, headers=headers, timeout=15)
+    response.raise_for_status()
+    return response.json()
+
+
+def fetch_x_items(limit_users=25):
+    """Recent posts from official accounts the signed-in user follows on X."""
+    from codelaboon import x_auth
+
+    token = x_auth.access_token()
+    if not token:
+        raise ValueError("not signed in to X")
+    me = _api_get("https://api.twitter.com/2/users/me", token).get("data") or {}
+    user_id = str(me.get("id") or x_auth.read_session().get("user_id") or "")
+    if not user_id:
+        raise ValueError("X profile lookup returned no user id")
+    followed = _api_get(
+        f"https://api.twitter.com/2/users/{user_id}/followed_users"
+        "?max_results=100&user_fields=username,name", token).get("data") or []
+    followed.sort(key=lambda u: str(u.get("username") or "").lower()
+                  not in OFFICIAL_X_HANDLES)
+    items = []
+    for user in followed[:limit_users]:
+        handle = str(user.get("username") or "")
+        uid = str(user.get("id") or "")
+        if not handle or not uid:
+            continue
+        try:
+            tweets = _api_get(
+                f"https://api.twitter.com/2/users/{uid}/tweets"
+                "?max_results=15&exclude=retweets,replies"
+                "&tweet.fields=created_at,text", token).get("data") or []
+        except Exception:
+            continue  # one protected/suspended account must not sink the feed
+        for tweet in tweets:
+            text = re.sub(r"\s+", " ", str(tweet.get("text") or "")).strip()
+            if not text:
+                continue
+            items.append({
+                "title": text[:160], "snippet": text[:600],
+                "url": f"https://x.com/{handle}/status/{tweet.get('id', '')}",
+                "source": f"X @{handle}", "source_url": f"https://x.com/{handle}",
+                "kind": "social", "handle": handle,
+                "published_at": _parse_date(tweet.get("created_at")),
+            })
+    return items
+
+
+def fetch_reddit_items():
+    """Subreddit search for free offers, using the user's Reddit OAuth token."""
+    from codelaboon import reddit_auth
+
+    token = reddit_auth.access_token()
+    if not token:
+        raise ValueError("not signed in to Reddit")
+    items = []
+    for subreddit in REDDIT_SUBREDDITS:
+        for query in REDDIT_QUERIES:
+            url = ("https://oauth.reddit.com/r/" + subreddit +
+                   "/search?" + urlencode({"q": query, "restrict_sr": 1,
+                                            "sort": "new", "limit": 15}))
+            try:
+                data = _api_get(url, token, reddit_auth.user_agent())
+            except Exception:
+                continue
+            for child in ((data.get("data") or {}).get("children") or []):
+                post = child.get("data") or {}
+                title = str(post.get("title") or "").strip()
+                if not title:
+                    continue
+                items.append({
+                    "title": title[:300],
+                    "snippet": re.sub(r"\s+", " ", str(post.get("selftext") or ""))[:600],
+                    "url": "https://www.reddit.com" + str(post.get("permalink") or ""),
+                    "source": f"r/{subreddit}",
+                    "source_url": f"https://www.reddit.com/r/{subreddit}",
+                    "kind": "social",
+                    "published_at": float(post["created_utc"]) if post.get("created_utc") else None,
+                })
+    return items
+
+
 def fetch_all(now=None):
     """Crawl every source concurrently; return (ranked items, source rows)."""
     now = time.time() if now is None else now
@@ -433,6 +536,32 @@ def fetch_all(now=None):
                              "error": ""})
         except Exception as error:
             statuses.append({"name": name, "status": "error", "count": 0,
+                             "error": str(error)[:160]})
+    # Authenticated feeds: present only when the user signed in via
+    # `codelaboon news login <source>`; otherwise reported as skipped.
+    for label, signed_in, loader, hint in (
+        ("X (your following)", None, fetch_x_items, "run `codelaboon news login x`"),
+        ("Reddit (your account)", None, fetch_reddit_items, "run `codelaboon news login reddit`"),
+    ):
+        module_name = "x_auth" if label.startswith("X") else "reddit_auth"
+        try:
+            from codelaboon import x_auth as _x_auth
+            from codelaboon import reddit_auth as _reddit_auth
+
+            signed = (_x_auth if module_name == "x_auth" else _reddit_auth).signed_in()
+        except Exception:
+            signed = False
+        if not signed:
+            statuses.append({"name": label, "status": "skipped", "count": 0,
+                             "error": f"not signed in — {hint}"})
+            continue
+        try:
+            loaded = loader()
+            raw.extend(loaded)
+            statuses.append({"name": label, "status": "ok",
+                             "count": len(loaded), "error": ""})
+        except Exception as error:
+            statuses.append({"name": label, "status": "error", "count": 0,
                              "error": str(error)[:160]})
     return enrich(raw, now), statuses
 
@@ -483,7 +612,8 @@ def collect(force=False, now=None):
         if cached:
             return {**cached, "stale": True, "refresh_error": str(error)[:200]}
         raise
-    if cached and statuses and all(s["status"] == "error" for s in statuses):
+    attempted = [s for s in statuses if s["status"] != "skipped"]
+    if cached and attempted and all(s["status"] == "error" for s in attempted):
         # Every source failed: keep the last good feed instead of
         # overwriting it with an empty one.
         return {**cached, "stale": True,
@@ -553,10 +683,43 @@ def add_from_news(base_url, name="", signup_url="", free=True):
 
 # --- CLI ------------------------------------------------------------------
 
+def _account_command(action, source):
+    from codelaboon import reddit_auth, x_auth
+
+    modules = {"x": x_auth, "twitter": x_auth, "reddit": reddit_auth}
+    names = {"x": "X", "twitter": "X", "reddit": "Reddit"}
+    wanted = [source] if source else ["x", "reddit"]
+    if action == "status":
+        for key in wanted:
+            module = modules[key]
+            session = module.read_session()
+            state = "signed in" if module.signed_in() else "not signed in"
+            who = session.get("username") or ""
+            print(f"{names[key]}: {state}" + (f" as {who}" if who else ""))
+        return 0
+    for key in wanted:
+        module = modules[key]
+        if action == "logout":
+            print(f"{names[key]}: signed out" if module.logout()
+                  else f"{names[key]}: was not signed in")
+            continue
+        try:
+            module.login(report=lambda message: print(message, flush=True))
+        except (ValueError, OSError) as error:
+            print(f"{names[key]} sign-in failed: {error}", file=sys.stderr)
+            return 2
+    return 0
+
+
 def main(arguments=None):
     parser = argparse.ArgumentParser(
         prog="codelaboon news",
         description="Free AI/provider offers news, ranked by trust and intelligence")
+    parser.add_argument("action", nargs="?", default="list",
+                        choices=("list", "login", "logout", "status"),
+                        help="list news (default), or manage OAuth sign-in for login-walled feeds")
+    parser.add_argument("source", nargs="?", choices=("x", "twitter", "reddit"),
+                        help="OAuth source for login/logout/status (default: both)")
     parser.add_argument("--refresh", action="store_true", help="Force a fresh crawl")
     parser.add_argument("--limit", type=int, default=20)
     parser.add_argument("--min-score", type=int, default=0)
@@ -565,6 +728,8 @@ def main(arguments=None):
                         help="Only rows tagged with this category")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(arguments)
+    if args.action != "list":
+        return _account_command(args.action, args.source)
     try:
         payload = collect(force=args.refresh)
     except Exception as error:

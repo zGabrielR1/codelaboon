@@ -247,8 +247,16 @@ social/aggregators), then free-offer and OpenAI-compatible signals,
 frontier-model intelligence hints and recency; scammy or paid-only copy
 is penalised. Results are cached locally and refresh in the background.
 Public Telegram channels can be crawled by setting
-`CODELABOON_NEWS_TELEGRAM_CHANNELS` (comma-separated usernames); X is
-linked as a search because reading it requires a login. When a news
+`CODELABOON_NEWS_TELEGRAM_CHANNELS` (comma-separated usernames).
+Login-walled feeds can be read with your own account via OAuth in the
+CLI — `codelaboon news login x` (your X following timeline, official
+accounts first) and `codelaboon news login reddit` (r/LocalLLaMA,
+r/OpenAI, r/GeminiAI search), managed with `codelaboon news status` /
+`logout`; credentials come from `CODELABOON_X_CLIENT_*` /
+`CODELABOON_REDDIT_CLIENT_*` environment variables or the matching
+`x-oauth.json` / `reddit-oauth.json` file, and tokens refresh
+automatically. Without sign-in X remains a search link. Telegram has
+no OAuth, so only public preview pages are crawled there. When a news
 item names a `/v1` base URL, **Add as endpoint** on the News page
 registers it as a compatible endpoint immediately.
 
