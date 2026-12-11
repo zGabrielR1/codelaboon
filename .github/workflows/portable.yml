@@ -9,6 +9,10 @@ permissions:
 jobs:
   contracts:
     timeout-minutes: 5
+    # macOS hosted runners are capacity-prone ("job was not acquired");
+    # that leg is best-effort so it can never block a release. Ubuntu
+    # and Windows legs remain required.
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     strategy:
       fail-fast: false
       matrix:

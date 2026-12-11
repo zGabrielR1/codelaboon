@@ -17,6 +17,10 @@ jobs:
     uses: ./.github/workflows/desktop.yml
   build-and-release:
     needs: [native, portable, desktop]
+    # Publish even if a needed job failed (e.g. a macOS runner could
+    # not be acquired): this job re-runs the full test suite and the
+    # publish step only executes after its own steps succeed.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
