@@ -55,7 +55,7 @@ OFFICIAL_FEEDS = (
 PRESS_FEEDS = (
     ("TechCrunch AI", "https://techcrunch.com/category/artificial-intelligence/feed/"),
     ("The Verge", "https://www.theverge.com/rss/index.xml"),
-    ("Hacker News", "https://hnrss.org/frontpage"),
+    ("Hacker News (free offers)", "https://hnrss.org/newest?q=free+api+credits+llm"),
 )
 
 # Public news-search RSS endpoints; trust is judged per result by the
@@ -64,12 +64,17 @@ SEARCH_QUERIES = (
     "free API credits AI model limited time",
     '"free tier" LLM API free models',
     '"OpenAI-compatible" API free model provider',
+    '"no credit card" free API key AI model',
+    '"free credits" API DeepSeek OR GLM OR Qwen',
     "site:openai.com free ChatGPT API credits",
     "site:blog.google Gemini free AI",
     "site:anthropic.com Claude free credits",
     "site:cursor.com free credits AI coding",
-    "site:openrouter.ai free model",
-    "new free AI model API launch limited-time",
+    "site:runcomputer.id free model",
+    "actually free AI API no top-up no card",
+    '"just an API key" free AI model API no card',
+    '"free forever" LLM API "no credit card" provider',
+    '"no top-up" free model API key provider launch',
 )
 
 OFFICIAL_HOSTS = (
@@ -87,7 +92,17 @@ PRESS_HOSTS = (
     "technologyreview.com", "ycombinator.com", "news.ycombinator.com",
 )
 
-TRUST_SCORE = {"official": 40, "press": 25, "search": 15, "social": 8}
+TRUST_SCORE = {"official": 40, "press": 25, "search": 15, "social": 8,
+               "catalog": 22}
+
+OPENROUTER_FREE_MODELS_URL = "https://openrouter.ai/api/v1/models"
+RUNCOMPUTER_URL = "https://runcomputer.id"
+RUNCOMPUTER_BASE_URL = "https://api.runcomputer.id/v1"
+# No default X watchlist accounts: example accounts are not hardcoded.
+# Users who know free-offer accounts can set CODELABOON_NEWS_X_WATCHLIST
+# (comma-separated handles); new actually-free providers are otherwise
+# discovered through the search queries and catalog sources below.
+DEFAULT_X_WATCHLIST = ()
 
 # X handles whose posts count as official-provider announcements when
 # the signed-in user follows them.
@@ -108,19 +123,27 @@ MIN_SCORE = 35
 _FREE_PHRASES = (
     ("free tier", 15), ("free credits", 14), ("free model", 12),
     ("free api", 12), ("no credit card", 6), ("limited-time", 10),
-    ("limited time", 10),
+    ("limited time", 10), ("actually free", 12), ("no card", 6),
+    ("not a trial", 6),
 )
 _FRONTIER = (
     (r"\b(gpt-5|gpt 5|codex)\b", 13),
     (r"\b(claude (opus|sonnet)|opus 4|sonnet 4)\b", 13),
     (r"\b(gemini [0-9.]+ pro|gemini [0-9.]+-pro)\b", 12),
-    (r"\b(grok-[34]|deepseek-(r1|v4)|glm-[45]|qwen[0-9]?-(max|235b|3))\b", 11),
+    (r"\b(grok-[34]|deepseek-(r1|v4)|deepseek (r1|v4)|glm-[45]|qwen[0-9]?-(max|235b|3))\b", 11),
     (r"\b(frontier model|frontier ai)\b", 8),
 )
 _PENALTIES = (
     ("airdrop", 18), ("crypto giveaway", 18), ("you won", 15),
     ("claim your free tokens now", 15), ("subscription required", 10),
-    ("paid plan", 6),
+    ("paid plan", 6), ("customer stor", 14), ("case study", 10),
+    ("into paid subscriptions", 12), ("announces partnership", 6),
+    ("partnering with", 6),
+)
+_STRONG_FREE_PHRASES = (
+    "free tier", "free credits", "free credit", "free model", "free api",
+    "no credit card", "no top-up", "no top up", "off 100%", "100% off",
+    "$0", "gratis", "actually free", "no card", "not a trial",
 )
 _MODEL_PATTERNS = (
     r"gpt-[0-9][0-9a-z.\-]*", r"claude[0-9a-z.\-]*", r"gemini[0-9a-z.\-]*",
@@ -142,10 +165,27 @@ def _host(url):
         return ""
 
 
+def has_strong_offer(text):
+    """A concrete free offer, as opposed to the word "free" in passing."""
+    lowered = (text or "").lower()
+    if any(phrase in lowered for phrase in _STRONG_FREE_PHRASES):
+        return True
+    if re.search(r"\$\s?\d+(\.\d+)?\s?(in )?(free )?(credits|credit)", lowered):
+        return True
+    if ("limited time" in lowered or "limited-time" in lowered) and "free" in lowered:
+        return True
+    return bool(re.search(r":[a-z0-9.\-]+free\b", lowered))
+
+
 def trust_tier(item):
     """Official domain > press > search aggregator > social."""
     if str(item.get("handle") or "").lower() in OFFICIAL_X_HANDLES:
         return "official"
+    if item.get("kind") == "catalog":
+        return "catalog"
+    path = urlsplit(item.get("url") or "").path.lower()
+    if "/customer-stories/" in path or "/ads/" in path:
+        return "press"  # marketing stories are not provider offers
     if item.get("kind") == "official":
         return "official"
     if item.get("kind") == "social":
@@ -208,6 +248,13 @@ def score_item(item, now=None):
     for pattern, points in _FRONTIER:
         if re.search(pattern, text):
             score += points
+    context = item.get("context_length") or 0
+    if context >= 1_000_000:
+        score += 6
+    elif context >= 262_144:
+        score += 4
+    elif context >= 131_072:
+        score += 2
     if item.get("published_at"):
         age_days = max(0.0, (now - item["published_at"]) / 86400.0)
         if age_days <= 2:
@@ -221,7 +268,9 @@ def score_item(item, now=None):
     for phrase, points in _PENALTIES:
         if phrase in text:
             score -= points
-    if ("free" in text) and ("subscription required" not in text):
+    if "free" in text and not has_strong_offer(text):
+        score += 2  # the word alone is weak evidence of an offer
+    elif has_strong_offer(text) and "subscription required" not in text:
         tags.append("free")
     deduped = list(dict.fromkeys(tags))
     return max(0, min(100, score)), deduped
@@ -264,8 +313,11 @@ def enrich(raw_items, now=None):
             continue
         score, tags = score_item(item, now)
         tier = trust_tier(item)
-        has_free = bool({"free", "free-tier", "credits"} & set(tags))
-        if score < MIN_SCORE or not has_free:
+        # Every tier needs a concrete offer: official blogs publish
+        # far more marketing/research copy than free-tier news, and
+        # the generic word "free" in a customer story is not an offer.
+        if score < MIN_SCORE or not has_strong_offer(
+                (item.get("title") or "") + " " + (item.get("snippet") or "")):
             continue
         row = dict(item)
         row["score"] = score
@@ -473,6 +525,38 @@ def fetch_x_items(limit_users=25):
                 "kind": "social", "handle": handle,
                 "published_at": _parse_date(tweet.get("created_at")),
             })
+    # User-configured free-offer watchlist (CODELABOON_NEWS_X_WATCHLIST),
+    # read through the signed-in user's token even when not followed.
+    fetched = {str(u.get("username") or "").lower()
+               for u in followed[:limit_users]}
+    for handle in x_watchlist():
+        if handle.lower() in fetched:
+            continue
+        try:
+            resolved = (_api_get(
+                f"https://api.twitter.com/2/users/by/username/{handle}",
+                token).get("data") or {})
+            uid = str(resolved.get("id") or "")
+            name = str(resolved.get("username") or handle)
+            if not uid:
+                continue
+            tweets = _api_get(
+                f"https://api.twitter.com/2/users/{uid}/tweets"
+                "?max_results=15&exclude=retweets,replies"
+                "&tweet.fields=created_at,text", token).get("data") or []
+        except Exception:
+            continue
+        for tweet in tweets:
+            text = re.sub(r"\s+", " ", str(tweet.get("text") or "")).strip()
+            if not text:
+                continue
+            items.append({
+                "title": text[:160], "snippet": text[:600],
+                "url": f"https://x.com/{name}/status/{tweet.get('id', '')}",
+                "source": f"X @{name}", "source_url": f"https://x.com/{name}",
+                "kind": "social", "handle": name,
+                "published_at": _parse_date(tweet.get("created_at")),
+            })
     return items
 
 
@@ -508,6 +592,113 @@ def fetch_reddit_items():
                     "published_at": float(post["created_utc"]) if post.get("created_utc") else None,
                 })
     return items
+
+
+def x_watchlist():
+    """Curated free-offer X handles, plus CODELABOON_NEWS_X_WATCHLIST."""
+    extra = [name.strip().lstrip("@") for name in
+             os.environ.get("CODELABOON_NEWS_X_WATCHLIST", "").split(",")
+             if name.strip().lstrip("@")]
+    seen, out = set(), []
+    for handle in (*DEFAULT_X_WATCHLIST, *extra):
+        if handle.lower() not in seen:
+            seen.add(handle.lower())
+            out.append(handle)
+    return out
+
+
+def _frontier_rank(text, context_length=0):
+    points = sum(weight for pattern, weight in _FRONTIER
+                 if re.search(pattern, (text or "").lower()))
+    return (points, context_length or 0)
+
+
+def parse_openrouter_free(payload):
+    """Free rows from OpenRouter's public models API (no key needed)."""
+    items = []
+    for model in (payload or {}).get("data") or []:
+        model_id = str(model.get("id") or "")
+        pricing = model.get("pricing") or {}
+        def _zero(value):
+            return str(value).strip() in ("0", "0.0", "0.00", "")
+        free = model_id.endswith(":free") or (
+            _zero(pricing.get("prompt")) and _zero(pricing.get("completion")))
+        if not model_id or not free:
+            continue
+        slug = model_id[:-5] if model_id.endswith(":free") else model_id
+        context = int(model.get("context_length") or 0)
+        items.append({
+            "title": f"{model.get('name') or model_id} (free model on OpenRouter)",
+            "snippet": (f"Free model {model_id} on OpenRouter: "
+                        f"{str(model.get('description') or '')[:240]} "
+                        "OpenAI-compatible API at https://openrouter.ai/api/v1")[:600],
+            "url": f"https://openrouter.ai/{slug}",
+            "source": "OpenRouter free catalog", "source_url": "https://openrouter.ai",
+            "kind": "catalog", "published_at": None, "context_length": context,
+        })
+    items.sort(key=lambda row: _frontier_rank(
+        row["title"] + " " + row["snippet"], row.get("context_length")), reverse=True)
+    return items[:60]
+
+
+def fetch_openrouter_free():
+    return parse_openrouter_free(json.loads(_get(OPENROUTER_FREE_MODELS_URL)))
+
+
+def _strip_tags(fragment):
+    text = re.sub(r"<[^>]+>", " ", fragment or "")
+    return re.sub(r"\s+", " ", html_lib.unescape(text)).strip()
+
+
+def parse_runcomputer_free(content):
+    """$0-priced rows from Runcomputer's public pricing table."""
+    items, seen = [], set()
+
+    def add(model, row_text):
+        if not model or model.lower() in seen:
+            return
+        seen.add(model.lower())
+        items.append({
+            "title": f"{model} (free on Runcomputer)",
+            "snippet": (f"Free model {model} on Runcomputer: $0 pricing "
+                        f"({row_text[:120]}). OpenAI-compatible API at "
+                        f"{RUNCOMPUTER_BASE_URL} — one API key, no top-up "
+                        "needed for this model")[:600],
+            "url": RUNCOMPUTER_URL, "source": "Runcomputer free catalog",
+            "source_url": RUNCOMPUTER_URL, "kind": "catalog",
+            "published_at": None, "context_length": None,
+        })
+
+    rows = re.findall(r"<tr[^>]*>(.*?)</tr>", content or "", re.S | re.I)
+    model_re = re.compile(r"\b([a-z][a-z0-9]*(?:[.\-][a-z0-9]+)+)\b")
+    zero_re = re.compile(r"\$0(?![\d.])")  # standalone $0, not $0.103
+    for row in rows:
+        text = _strip_tags(row)
+        if not zero_re.search(text) or (
+                "gratis" not in text.lower() and len(zero_re.findall(text)) < 2):
+            continue
+        match = model_re.search(text[:140].lower())
+        if match:
+            add(match.group(1), text)
+    if items:
+        return items
+    text = _strip_tags(content)
+    matches = list(model_re.finditer(text.lower()))
+    for index, match in enumerate(matches):
+        # Stop at the next model token: pricing rows are adjacent in
+        # the stripped text, and an unbounded window would credit a
+        # paid model with the following row's $0 prices.
+        end = (matches[index + 1].start() if index + 1 < len(matches)
+               else len(text))
+        window = text[match.end():min(end, match.end() + 80)]
+        if zero_re.search(window) and (
+                "gratis" in window.lower() or len(zero_re.findall(window)) >= 2):
+            add(match.group(1), window)
+    return items
+
+
+def fetch_runcomputer_free():
+    return parse_runcomputer_free(_get(RUNCOMPUTER_URL))
 
 
 def fetch_all(now=None):
@@ -555,6 +746,20 @@ def fetch_all(now=None):
             statuses.append({"name": label, "status": "skipped", "count": 0,
                              "error": f"not signed in — {hint}"})
             continue
+        try:
+            loaded = loader()
+            raw.extend(loaded)
+            statuses.append({"name": label, "status": "ok",
+                             "count": len(loaded), "error": ""})
+        except Exception as error:
+            statuses.append({"name": label, "status": "error", "count": 0,
+                             "error": str(error)[:160]})
+    # Evergreen free-model catalogues (no login): OpenRouter's public
+    # models API filtered to $0 pricing, and Runcomputer's $0 rows.
+    for label, loader in (
+        ("OpenRouter free catalog", fetch_openrouter_free),
+        ("Runcomputer free catalog", fetch_runcomputer_free),
+    ):
         try:
             loaded = loader()
             raw.extend(loaded)

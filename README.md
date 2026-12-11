@@ -245,7 +245,13 @@ limited-time offers and new OpenAI-compatible providers. Items are
 ranked by source trust first (official domains before press before
 social/aggregators), then free-offer and OpenAI-compatible signals,
 frontier-model intelligence hints and recency; scammy or paid-only copy
-is penalised. Results are cached locally and refresh in the background.
+is penalised. Every item needs a concrete free offer (free tier/credits,
+a free model, standalone $0 pricing, or actually-free/no-card/no-top-up
+language) — marketing and customer-story mentions of "free" are
+filtered out. Two evergreen catalogues are parsed directly: OpenRouter's
+public models API filtered to $0 pricing and Runcomputer's $0 rows
+(e.g. DeepSeek V4.1 Flash 1017). Results are cached locally and refresh
+in the background.
 Public Telegram channels can be crawled by setting
 `CODELABOON_NEWS_TELEGRAM_CHANNELS` (comma-separated usernames).
 Login-walled feeds can be read with your own account via OAuth in the

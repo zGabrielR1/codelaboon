@@ -1,0 +1,5 @@
+# RC77 makes News focus on actually-free offers, not official blogs
+
+The News ranking was flooded by official-blog customer stories and templated catalog pages that merely mention "free". RC77 requires a concrete strong offer signal for every item — a free tier, free credits, a free model, standalone $0 pricing, or the "actually free / no card / no top-up / not a trial" language used by genuinely free providers — and downgrades customer-story URLs and PR copy. Official announcements of real free tiers still rank top; marketing stories no longer pass at all.
+
+Two evergreen catalogues are now parsed directly instead of through search: OpenRouter's public models API filtered to $0 pricing (frontier models and large contexts first), and Runcomputer's pricing table, currently listing DeepSeek V4.1 Flash 1017 at $0/$0 with its OpenAI-compatible endpoint ready for one-click add-as-endpoint. Search queries retargeted at actually-free providers, and the X watchlist no longer hardcodes any example accounts: set `CODELABOON_NEWS_X_WATCHLIST` to the free-offer accounts you want read through your signed-in timeline.
