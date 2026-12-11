@@ -1,0 +1,5 @@
+# RC75 adds a News channel for free AI offers
+
+The new **News** page (and `codelaboon news`) crawls official provider blogs — OpenAI, Google, Anthropic, GitHub, Cursor — plus press feeds and Google/Bing News searches for free models, free API tiers and credits, limited-time offers and new OpenAI-compatible providers. Public Telegram channels can be included by setting `CODELABOON_NEWS_TELEGRAM_CHANNELS`; X/Twitter is linked as a search because reading it requires a login.
+
+Ranking prefers intelligence and real offers over noise: source trust dominates (official provider domains first, then press, then aggregators/social), followed by free-offer signals, an OpenAI-compatible-API signal, frontier-model hints (GPT-5/Codex, Claude, Gemini Pro, DeepSeek, GLM…) and recency, with scammy or paid-only copy penalised. Results are cached on disk and refresh in the background. When an item names a `/v1` base URL, the News page offers one-click **Add as endpoint** using the existing compatible-endpoint machinery, so a promising offer becomes a usable provider immediately.

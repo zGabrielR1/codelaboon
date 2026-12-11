@@ -236,6 +236,22 @@ with owner-only permissions and refresh automatically. Do not share these
 files. Sign-in tokens are only ever sent to the provider's official endpoint;
 a custom `base_url` is refused for account sessions.
 
+### News: free offers and new providers
+
+The **News** page (workspace nav) and `codelaboon news` crawl official
+provider blogs (OpenAI, Google, Anthropic, GitHub, Cursor), press feeds
+and Google/Bing News searches for free models, free API tiers/credits,
+limited-time offers and new OpenAI-compatible providers. Items are
+ranked by source trust first (official domains before press before
+social/aggregators), then free-offer and OpenAI-compatible signals,
+frontier-model intelligence hints and recency; scammy or paid-only copy
+is penalised. Results are cached locally and refresh in the background.
+Public Telegram channels can be crawled by setting
+`CODELABOON_NEWS_TELEGRAM_CHANNELS` (comma-separated usernames); X is
+linked as a search because reading it requires a login. When a news
+item names a `/v1` base URL, **Add as endpoint** on the News page
+registers it as a compatible endpoint immediately.
+
 ### Claude.ai browser chat
 
 The browser provider uses the default model in your signed-in Firefox session.

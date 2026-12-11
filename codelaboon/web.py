@@ -153,6 +153,10 @@ def create_server(port=8765, cli=None):
                 return self.respond(200,{'connections':[{'id':name,'kind':'account' if name in auth_providers else 'key','configured':bool(cli.providers[name].validate_api_key()) if name in cli.providers else False,'login':dict(auth_states.get(name,{}))} for name in (*auth_providers,*KEY_PROVIDERS)],'shared':True,'compatible':compatible,
                                          "claude_browser": {"enabled": browser.validate_api_key()} if browser else None,
                                          **{f"{site}_browser": {"enabled": site_browsers[site].validate_api_key()} if site_browsers[site] else None for site in ("kimi", "deepseek", "glm")}})
+            if url.path == '/api/news':
+                if self.headers.get('X-Codelaboon-Token')!=token:return self.respond(403,{'error':'Reload this workspace and retry'})
+                from codelaboon import news
+                return self.respond(200, news.snapshot())
             if url.path == "/api/auth/status":
                 provider = parse_qs(url.query).get("provider", ["chatgpt"])[0]
                 if provider not in auth_providers:
@@ -184,6 +188,7 @@ def create_server(port=8765, cli=None):
                       '/tasks':('tasks.html','text/html; charset=utf-8'),'/tasks.js':('tasks.js','text/javascript; charset=utf-8'),'/tasks.css':('tasks.css','text/css')}
             assets.update({'/connections':('connections.html','text/html; charset=utf-8'),'/connections.js':('connections.js','text/javascript; charset=utf-8'),'/connections.css':('connections.css','text/css'),'/task-actions.js':('task-actions.js','text/javascript; charset=utf-8'),'/settings.js':('settings.js','text/javascript; charset=utf-8')})
             assets.update({'/workspace.css':('workspace.css','text/css')})
+            assets.update({'/news':('news.html','text/html; charset=utf-8'),'/news.js':('news.js','text/javascript; charset=utf-8'),'/news.css':('news.css','text/css')})
             assets.update({
                 "/desktop": ("desktop.html", "text/html; charset=utf-8"),
                 "/desktop.js": ("desktop.js", "text/javascript; charset=utf-8"),
@@ -354,6 +359,19 @@ def create_server(port=8765, cli=None):
                     return self.respond(202,result)
                 except (OSError,ValueError,KeyError,TypeError,RuntimeError) as error:
                     return self.respond(400,{'error':str(error)[:500]})
+            if self.path in ('/api/news/refresh','/api/news/add'):
+                try:
+                    from codelaboon import news
+                    if self.path.endswith('/refresh'):
+                        return self.respond(202,{'refreshing':True,'started':news.refresh_async()})
+                    length=int(self.headers.get('Content-Length','0'))
+                    if not 0<length<=20000:raise ValueError('Invalid news request size')
+                    body=json.loads(self.rfile.read(length))
+                    if not isinstance(body,dict):raise ValueError('Invalid news request')
+                    row=news.add_from_news(body.get('base_url'),body.get('name') or '',body.get('signup_url') or '',body.get('free') is True)
+                    changed();cli.load_providers();return self.respond(200,{'endpoint':row})
+                except (OSError,ValueError,TypeError,AttributeError) as error:
+                    return self.respond(400,{'error':str(error)[:300]})
             if self.path.startswith("/api/auth/"):
                 provider = self.path[len("/api/auth/") :]
                 if provider not in auth_providers:

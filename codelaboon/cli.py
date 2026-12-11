@@ -638,6 +638,7 @@ class CodelaboonCLI:
         subparsers.add_parser("sessions", help="Share, resume or convert sessions across coding engines")
         subparsers.add_parser("ourfree", help="Run or connect the official standalone Our Free Model gateway")
         subparsers.add_parser("compatible", help="Manage multiple OpenAI-compatible endpoints (add/list/check/sources)")
+        subparsers.add_parser("news", help="Free AI/provider offers news, ranked by trust and intelligence")
         subparsers.add_parser("opencode", help="Open the default native OpenCode UI")
         subparsers.add_parser("omp", help="Open the optional OMP interface (automatic setup)")
         subparsers.add_parser("kilo", help="Open the optional official Kilo native CLI")
@@ -1140,6 +1141,9 @@ def main() -> None:
         from codelaboon.ourfree_service import main as ourfree_main
         ourfree_main(sys.argv[2:])
         return
+    if sys.argv[1:2] == ['news']:
+        from codelaboon.news import main as news_main
+        raise SystemExit(news_main(sys.argv[2:]))
     if sys.argv[1:2] == ['compatible']:
         from codelaboon.compatible_endpoints import main as compatible_main
         raise SystemExit(compatible_main(sys.argv[2:]))

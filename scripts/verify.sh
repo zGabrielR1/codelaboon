@@ -33,6 +33,7 @@ required_files=(
     "codelaboon/chatgpt_auth.py"
     "codelaboon/claude_auth.py"
     "codelaboon/gemini_auth.py"
+    "codelaboon/news.py"
     "codelaboon/freebuff_auth.py"
     "codelaboon/qoder_auth.py"
     "providers/__init__.py"

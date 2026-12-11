@@ -1,0 +1,605 @@
+"""News channel: free AI/provider offers, crawled and ranked.
+
+``codelaboon news`` (and the web News page) collect announcements about
+free models, free API tiers/credits and new OpenAI-compatible providers
+from public feeds only — official provider blogs, Google/Bing News RSS
+searches, and (when configured) public Telegram channels via their
+``t.me/s/<channel>`` preview pages. X/Twitter needs a login to read, so
+it is linked as a search instead of scraped.
+
+Ranking prefers intelligence and real offers over noise: an item's
+score is dominated by source trust (an official provider domain beats
+press, which beats aggregators/social), then free-offer signals, an
+OpenAI-compatible-API signal, frontier-model intelligence hints, and
+recency. Scammy or paid-only items are penalised. Results are cached on
+disk (``news.json`` in the cache dir) so the page loads instantly and a
+failed crawl falls back to the last good feed.
+
+When an item names an OpenAI-compatible ``/v1`` base URL it can be added
+as a compatible endpoint in one click (web page) using the existing
+``compatible_endpoints`` machinery.
+"""
+
+import argparse
+import html as html_lib
+import json
+import os
+import re
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from email.utils import parsedate_to_datetime
+from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from xml.etree import ElementTree
+
+import requests
+
+# --- source catalogue -------------------------------------------------
+
+# Official provider feeds: name, feed URL. Fetch failures are tolerated
+# per source and reported in the payload's source status.
+OFFICIAL_FEEDS = (
+    ("OpenAI News", "https://openai.com/news/rss.xml"),
+    ("Google AI Blog", "https://blog.google/technology/ai/rss/"),
+    ("Anthropic News", "https://www.anthropic.com/news/rss.xml"),
+    ("GitHub Changelog", "https://github.blog/changelog/feed/"),
+    ("Cursor Changelog", "https://cursor.com/changelog/rss.xml"),
+)
+
+PRESS_FEEDS = (
+    ("TechCrunch AI", "https://techcrunch.com/category/artificial-intelligence/feed/"),
+    ("The Verge", "https://www.theverge.com/rss/index.xml"),
+    ("Hacker News", "https://hnrss.org/frontpage"),
+)
+
+# Public news-search RSS endpoints; trust is judged per result by the
+# publisher domain Google/Bing attribute the story to.
+SEARCH_QUERIES = (
+    "free API credits AI model limited time",
+    '"free tier" LLM API free models',
+    '"OpenAI-compatible" API free model provider',
+    "site:openai.com free ChatGPT API credits",
+    "site:blog.google Gemini free AI",
+    "site:anthropic.com Claude free credits",
+    "site:cursor.com free credits AI coding",
+    "site:openrouter.ai free model",
+    "new free AI model API launch limited-time",
+)
+
+OFFICIAL_HOSTS = (
+    "openai.com", "chatgpt.com", "anthropic.com", "claude.ai",
+    "google.com", "blog.google", "deepmind.google", "ai.google",
+    "cursor.com", "github.com", "github.blog", "microsoft.com",
+    "groq.com", "cerebras.ai", "mistral.ai", "openrouter.ai",
+    "deepseek.com", "nvidia.com", "x.ai", "meta.ai", "cohere.com",
+    "together.ai", "fireworks.ai", "perplexity.ai", "huggingface.co",
+    "cloud.google.com", "codeassist.google.com",
+)
+PRESS_HOSTS = (
+    "techcrunch.com", "theverge.com", "wired.com", "arstechnica.com",
+    "venturebeat.com", "thenextweb.com", "bloomberg.com", "reuters.com",
+    "technologyreview.com", "ycombinator.com", "news.ycombinator.com",
+)
+
+TRUST_SCORE = {"official": 40, "press": 25, "search": 15, "social": 8}
+MAX_AGE_SECONDS = 90 * 86400
+DEFAULT_TTL_SECONDS = 6 * 3600
+MIN_SCORE = 35
+
+# --- scoring ----------------------------------------------------------
+
+_FREE_PHRASES = (
+    ("free tier", 15), ("free credits", 14), ("free model", 12),
+    ("free api", 12), ("no credit card", 6), ("limited-time", 10),
+    ("limited time", 10),
+)
+_FRONTIER = (
+    (r"\b(gpt-5|gpt 5|codex)\b", 13),
+    (r"\b(claude (opus|sonnet)|opus 4|sonnet 4)\b", 13),
+    (r"\b(gemini [0-9.]+ pro|gemini [0-9.]+-pro)\b", 12),
+    (r"\b(grok-[34]|deepseek-(r1|v4)|glm-[45]|qwen[0-9]?-(max|235b|3))\b", 11),
+    (r"\b(frontier model|frontier ai)\b", 8),
+)
+_PENALTIES = (
+    ("airdrop", 18), ("crypto giveaway", 18), ("you won", 15),
+    ("claim your free tokens now", 15), ("subscription required", 10),
+    ("paid plan", 6),
+)
+_MODEL_PATTERNS = (
+    r"gpt-[0-9][0-9a-z.\-]*", r"claude[0-9a-z.\-]*", r"gemini[0-9a-z.\-]*",
+    r"deepseek[0-9a-z.\-]*", r"glm-[0-9][0-9a-z.\-]*",
+    r"qwen[0-9a-z.\-]*", r"grok-[0-9][0-9a-z.\-]*",
+    r"llama[ -]?[0-9][0-9a-z.\-]*", r"mistral[0-9a-z.\-]*",
+    r"codex[0-9a-z.\-]*",
+)
+_BASE_URL_RE = re.compile(
+    r"https://[a-z0-9.\-]+(?::\d+)?(?:/[a-z0-9._\-~%]+)*/v1\b")
+_TRACKING = {"utm_source", "utm_medium", "utm_campaign", "utm_term",
+             "utm_content", "fbclid", "gclid", "ref"}
+
+
+def _host(url):
+    try:
+        return (urlsplit(url).hostname or "").lower()
+    except ValueError:
+        return ""
+
+
+def trust_tier(item):
+    """Official domain > press > search aggregator > social."""
+    if item.get("kind") == "official":
+        return "official"
+    if item.get("kind") == "social":
+        return "social"
+    host = _host(item.get("source_url") or item.get("url") or "")
+    if any(host == suffix or host.endswith("." + suffix)
+           for suffix in OFFICIAL_HOSTS):
+        return "official"
+    if any(host == suffix or host.endswith("." + suffix)
+           for suffix in PRESS_HOSTS):
+        return "press"
+    if item.get("kind") == "press":
+        return "press"
+    return "search"
+
+
+def extract_models(text):
+    found = []
+    for pattern in _MODEL_PATTERNS:
+        for match in re.findall(pattern, text.lower()):
+            token = match.strip("-. ")
+            if token and token not in found:
+                found.append(token)
+    return found[:8]
+
+
+def extract_base_url(text):
+    matches = _BASE_URL_RE.findall(text or "")
+    return matches[0].rstrip("/") if matches else ""
+
+
+def score_item(item, now=None):
+    """Return (score 0-100, tags) for a raw item dict."""
+    now = time.time() if now is None else now
+    text = (str(item.get("title") or "") + " " +
+            str(item.get("snippet") or "")).lower()
+    tags = []
+    tier = trust_tier(item)
+    tags.append(tier)
+    score = TRUST_SCORE[tier]
+    for phrase, points in _FREE_PHRASES:
+        if phrase in text:
+            score += points
+            tags.append("free-tier")
+    if re.search(r"\$\s?\d+(\.\d+)?\s?(in )?(free )?(credits|credit)", text):
+        score += 10
+        tags.append("credits")
+    if "limited time" in text or "limited-time" in text:
+        tags.append("limited-time")
+    if "openai-compatible" in text or "openai compatible" in text:
+        score += 14
+        tags.append("openai-compatible")
+    if extract_base_url(item.get("snippet") or item.get("title") or ""):
+        score += 10
+        if "openai-compatible" not in tags:
+            tags.append("openai-compatible")
+    elif " api " in f" {text} ":
+        score += 3
+        tags.append("api")
+    for pattern, points in _FRONTIER:
+        if re.search(pattern, text):
+            score += points
+    if item.get("published_at"):
+        age_days = max(0.0, (now - item["published_at"]) / 86400.0)
+        if age_days <= 2:
+            score += 10
+        elif age_days <= 7:
+            score += 7
+        elif age_days <= 30:
+            score += 4
+        elif age_days <= 90:
+            score += 1
+    for phrase, points in _PENALTIES:
+        if phrase in text:
+            score -= points
+    if ("free" in text) and ("subscription required" not in text):
+        tags.append("free")
+    deduped = list(dict.fromkeys(tags))
+    return max(0, min(100, score)), deduped
+
+
+def canonical_url(url):
+    try:
+        parts = urlsplit(url or "")
+    except ValueError:
+        return str(url or "")
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
+             if k.lower() not in _TRACKING and not k.lower().startswith("utm_")]
+    return urlunsplit((parts.scheme, parts.netloc.lower(),
+                       parts.path.rstrip("/") or "/", urlencode(query), ""))
+
+
+def dedup(items):
+    seen_urls, seen_titles, out = set(), set(), []
+    for item in items:
+        key_url = canonical_url(item.get("url") or "")
+        if key_url and key_url in seen_urls:
+            continue
+        seen_urls.add(key_url)
+        title_key = re.sub(r"[^a-z0-9]+", " ",
+                           (item.get("title") or "").lower()).strip()[:70]
+        if title_key and title_key in seen_titles:
+            continue
+        seen_titles.add(title_key)
+        out.append(item)
+    return out
+
+
+def enrich(raw_items, now=None):
+    """Score, tag and filter raw items into ranked news rows."""
+    now = time.time() if now is None else now
+    rows = []
+    for item in raw_items:
+        published = item.get("published_at")
+        if published and now - published > MAX_AGE_SECONDS:
+            continue
+        score, tags = score_item(item, now)
+        tier = trust_tier(item)
+        has_free = bool({"free", "free-tier", "credits"} & set(tags))
+        if score < MIN_SCORE or not has_free:
+            continue
+        row = dict(item)
+        row["score"] = score
+        row["tags"] = tags
+        row["trust"] = tier
+        row["models"] = extract_models(
+            (item.get("title") or "") + " " + (item.get("snippet") or ""))
+        row["base_url"] = extract_base_url(
+            (item.get("snippet") or "") + " " + (item.get("title") or ""))
+        rows.append(row)
+    rows = dedup(rows)
+    # Trust breaks score ties (rich items clamp at 100): an official
+    # announcement of the same offer outranks a social copy of it.
+    rows.sort(key=lambda r: (-r["score"],
+                               -TRUST_SCORE.get(r.get("trust"), 0),
+                               -(r.get("published_at") or 0)))
+    return rows
+
+
+# --- fetching/parsing ---------------------------------------------------
+
+def _get(url):
+    response = requests.get(
+        url, timeout=15,
+        headers={"User-Agent": "codelaboon-news/1.0 (+https://github.com/zGabrielR1/codelaboon)"},
+    )
+    response.raise_for_status()
+    return response.content[:2_000_000].decode("utf-8", "replace")
+
+
+def _local(tag):
+    return tag.rsplit("}", 1)[-1].lower()
+
+
+def _child_text(elem, names):
+    for child in elem:
+        if _local(child.tag) in names:
+            text = "".join(child.itertext()).strip()
+            if text:
+                return re.sub(r"\s+", " ", text)
+    return ""
+
+
+def _parse_date(value):
+    value = (value or "").strip()
+    if not value:
+        return None
+    try:
+        parsed = parsedate_to_datetime(value)
+        if parsed is not None:
+            return parsed.timestamp()
+    except (TypeError, ValueError):
+        pass
+    try:
+        from datetime import datetime, timezone
+
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.timestamp()
+    except ValueError:
+        return None
+
+
+def parse_feed(content, source_name, kind):
+    """Parse RSS or Atom feed text into raw item dicts."""
+    items = []
+    try:
+        root = ElementTree.fromstring(content)
+    except ElementTree.ParseError:
+        return items
+    for elem in root.iter():
+        if _local(elem.tag) not in ("item", "entry"):
+            continue
+        title = _child_text(elem, {"title"})
+        url = ""
+        source_url = ""
+        for child in elem:
+            name = _local(child.tag)
+            if name == "link" and not url:
+                url = (child.get("href") or "".join(child.itertext())).strip()
+            elif name == "source":
+                source_url = (child.get("url") or "".join(child.itertext())).strip()
+            elif name == "guid" and not url:
+                candidate = "".join(child.itertext()).strip()
+                if candidate.startswith("http"):
+                    url = candidate
+        snippet = _child_text(elem, {"description", "summary", "content"})
+        date_raw = _child_text(elem, {"pubdate", "published", "updated", "date"})
+        if not title or not url:
+            continue
+        items.append({
+            "title": html_lib.unescape(title)[:300],
+            "url": url, "snippet": html_lib.unescape(snippet)[:600],
+            "source": source_name, "source_url": source_url,
+            "kind": kind, "published_at": _parse_date(date_raw),
+        })
+    return items
+
+
+def parse_telegram(content, channel):
+    """Extract messages from a public t.me/s/<channel> preview page."""
+    items = []
+    for chunk in re.split(r'tgme_widget_message(?=[\s"])', content)[1:]:
+        post = re.search(r'data-post="([^"]+)"', chunk)
+        link_match = re.search(r'href="(https://t\.me/' +
+                               re.escape(channel) + r'/\d+)"', chunk)
+        msg_url = link_match.group(1) if link_match else ""
+        if post and not msg_url:
+            digits = re.search(r"/(\d+)$", post.group(1))
+            if digits:
+                msg_url = "https://t.me/%s/%s" % (channel, digits.group(1))
+        text_match = re.search(
+            r'tgme_widget_message_text[^>]*>(.*?)</div>', chunk, re.S)
+        if not text_match:
+            continue
+        text = re.sub(r"<[^>]+>", " ",
+                      html_lib.unescape(text_match.group(1))).strip()
+        text = re.sub(r"\s+", " ", text)
+        if not text:
+            continue
+        date_match = re.search(r'datetime="([^"]+)"', chunk)
+        items.append({
+            "title": text[:120],
+            "url": msg_url or f"https://t.me/s/{channel}",
+            "snippet": text[:600], "source": f"Telegram @{channel}",
+            "source_url": f"https://t.me/{channel}", "kind": "social",
+            "published_at": _parse_date(date_match.group(1)) if date_match else None,
+        })
+    return items
+
+
+def telegram_channels():
+    raw = os.environ.get("CODELABOON_NEWS_TELEGRAM_CHANNELS", "")
+    return [name.strip().lstrip("@") for name in raw.split(",")
+            if name.strip().lstrip("@")]
+
+
+def _google_news_url(query):
+    params = urlencode({"q": query, "hl": "en-US", "gl": "US", "ceid": "US:en"})
+    return f"https://news.google.com/rss/search?{params}"
+
+
+def _bing_url(query):
+    return "https://www.bing.com/search?" + urlencode(
+        {"format": "rss", "q": query})
+
+
+def _sources():
+    rows = [(name, url, "official") for name, url in OFFICIAL_FEEDS]
+    rows += [(name, url, "press") for name, url in PRESS_FEEDS]
+    for query in SEARCH_QUERIES:
+        rows.append((f"Google News: {query[:40]}", _google_news_url(query), "search"))
+    for query in SEARCH_QUERIES[:3]:
+        rows.append((f"Bing: {query[:40]}", _bing_url(query), "search"))
+    return rows
+
+
+def fetch_all(now=None):
+    """Crawl every source concurrently; return (ranked items, source rows)."""
+    now = time.time() if now is None else now
+
+    def load(source):
+        name, url, kind = source
+        try:
+            return name, parse_feed(_get(url), name, kind), ""
+        except Exception as error:  # one dead feed must not sink the rest
+            return name, [], str(error)[:160]
+
+    raw, statuses = [], []
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for name, items, error in pool.map(load, _sources()):
+            raw.extend(items)
+            statuses.append({"name": name, "status": "error" if error else "ok",
+                             "count": len(items), "error": error})
+    for channel in telegram_channels():
+        name = f"Telegram @{channel}"
+        try:
+            items = parse_telegram(_get(f"https://t.me/s/{channel}"), channel)
+            raw.extend(items)
+            statuses.append({"name": name, "status": "ok", "count": len(items),
+                             "error": ""})
+        except Exception as error:
+            statuses.append({"name": name, "status": "error", "count": 0,
+                             "error": str(error)[:160]})
+    return enrich(raw, now), statuses
+
+
+# --- cache / refresh ----------------------------------------------------
+
+def _cache_path():
+    from codelaboon.paths import cache_dir
+
+    return cache_dir() / "news.json"
+
+
+def ttl_seconds():
+    try:
+        return max(60, int(os.environ.get("CODELABOON_NEWS_TTL_SECONDS") or DEFAULT_TTL_SECONDS))
+    except ValueError:
+        return DEFAULT_TTL_SECONDS
+
+
+def load_cached():
+    try:
+        data = json.loads(_cache_path().read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _save_cached(payload):
+    path = _cache_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(payload), encoding="utf-8")
+        tmp.replace(path)
+    except OSError:
+        pass
+
+
+def collect(force=False, now=None):
+    """Return the news payload, crawling when the cache is stale/absent."""
+    now = time.time() if now is None else now
+    cached = load_cached()
+    if cached and not force and now - float(cached.get("fetched_at") or 0) < ttl_seconds():
+        return cached
+    try:
+        items, statuses = fetch_all(now)
+    except Exception as error:
+        if cached:
+            return {**cached, "stale": True, "refresh_error": str(error)[:200]}
+        raise
+    if cached and statuses and all(s["status"] == "error" for s in statuses):
+        # Every source failed: keep the last good feed instead of
+        # overwriting it with an empty one.
+        return {**cached, "stale": True,
+                "refresh_error": "all news sources failed to respond"}
+    payload = {"fetched_at": now, "items": items, "sources": statuses,
+               "stale": False}
+    _save_cached(payload)
+    return payload
+
+
+_lock = threading.Lock()
+_state = {"refreshing": False, "error": ""}
+
+
+def refresh_async():
+    """Start a background crawl if one is not already running."""
+    with _lock:
+        if _state["refreshing"]:
+            return False
+        _state.update(refreshing=True, error="")
+
+    def run():
+        try:
+            collect(force=True)
+        except Exception as error:
+            with _lock:
+                _state["error"] = str(error)[:200]
+        finally:
+            with _lock:
+                _state["refreshing"] = False
+
+    threading.Thread(target=run, daemon=True).start()
+    return True
+
+
+def snapshot(now=None):
+    """Cache-first payload for the web page; never blocks on a crawl."""
+    now = time.time() if now is None else now
+    cached = load_cached() or {"fetched_at": 0, "items": [], "sources": []}
+    age = now - float(cached.get("fetched_at") or 0)
+    payload = dict(cached)
+    payload["stale"] = age >= ttl_seconds()
+    with _lock:
+        payload["refreshing"] = _state["refreshing"]
+        payload["refresh_error"] = _state["error"]
+    if payload["stale"] and not payload["refreshing"]:
+        refresh_async()
+    payload["watch_links"] = {
+        "x_search": "https://x.com/search?" + urlencode(
+            {"q": "free AI model API credits"}),
+        "telegram_channels": [f"https://t.me/s/{name}"
+                              for name in telegram_channels()],
+    }
+    return payload
+
+
+def add_from_news(base_url, name="", signup_url="", free=True):
+    """Add a discovered /v1 base URL as a compatible endpoint."""
+    from codelaboon.compatible_endpoints import add_endpoint, inspect_endpoints
+
+    clean = extract_base_url(base_url) or str(base_url or "").strip().rstrip("/")
+    label = (name or "").strip() or _host(clean).split(".")[0].title()
+    endpoint = add_endpoint({"name": label, "base_url": clean, "api_key": "",
+                             "free": bool(free), "signup_url": signup_url or ""})
+    return inspect_endpoints([endpoint])[0]
+
+
+# --- CLI ------------------------------------------------------------------
+
+def main(arguments=None):
+    parser = argparse.ArgumentParser(
+        prog="codelaboon news",
+        description="Free AI/provider offers news, ranked by trust and intelligence")
+    parser.add_argument("--refresh", action="store_true", help="Force a fresh crawl")
+    parser.add_argument("--limit", type=int, default=20)
+    parser.add_argument("--min-score", type=int, default=0)
+    parser.add_argument("--category", choices=("official", "free-tier",
+                                                "limited-time", "openai-compatible", "api"),
+                        help="Only rows tagged with this category")
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args(arguments)
+    try:
+        payload = collect(force=args.refresh)
+    except Exception as error:
+        print(f"News crawl failed: {error}", file=sys.stderr)
+        return 1
+    items = [row for row in payload.get("items") or []
+             if row.get("score", 0) >= args.min_score]
+    if args.category:
+        needle = "official" if args.category == "official" else args.category
+        items = [row for row in items if needle in (row.get("tags") or [])]
+    items = items[: max(0, args.limit)]
+    if args.json:
+        print(json.dumps({"fetched_at": payload.get("fetched_at"),
+                          "items": items,
+                          "sources": payload.get("sources") or []}, indent=2))
+        return 0
+    if not items:
+        print("No news yet. Run `codelaboon news --refresh` to crawl sources.")
+        return 0
+    for row in items:
+        when = ""
+        if row.get("published_at"):
+            when = time.strftime("%Y-%m-%d", time.gmtime(row["published_at"]))
+        tags = ",".join(row.get("tags") or [])
+        print(f"[{row.get('score', 0):3d}] {row.get('title')}")
+        print(f"      {row.get('source')} · {when} · {tags}")
+        print(f"      {row.get('url')}")
+        if row.get("models"):
+            print(f"      models: {', '.join(row['models'])}")
+        if row.get("base_url"):
+            print(f"      api: {row['base_url']}  (add: codelaboon compatible add "
+                  f"{_host(row['base_url']).split('.')[0].title()} "
+                  f"--base-url {row['base_url']} --free)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

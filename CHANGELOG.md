@@ -1,3 +1,7 @@
+## 1.0.0rc75
+
+- New News channel (`codelaboon news` and the web **News** page): crawls official provider blogs (OpenAI, Google, Anthropic, GitHub, Cursor), press feeds, Google/Bing News RSS searches and optional public Telegram channels (`CODELABOON_NEWS_TELEGRAM_CHANNELS`) for free models, free API tiers/credits, limited-time offers and new OpenAI-compatible providers; X/Twitter is linked as a search because it requires login. Every item is ranked by source trust (official domains first), free-offer and OpenAI-compatible signals, frontier-model intelligence hints and recency, with scammy/paid-only copy penalised, then cached locally. Items that name a `/v1` base URL can be added as a compatible endpoint in one click from the News page.
+
 ## 1.0.0rc74
 
 - Fix Gemini account sign-in (`Error 400: invalid_scope` / "Access blocked"): RC73's built-in OAuth client ID was not a registered Google client (`invalid_client`), and the scope lists asked for first-party scopes (`aicode` for user-supplied clients, `cclog` for the built-in one) that Google rejects for both. Sign-in now uses Google's registered Gemini CLI client from upstream with only the public scopes (cloud-platform, userinfo.email, userinfo.profile) for every client — built-in or a previously saved custom Desktop client — and the upstream loopback redirect. Existing saved custom clients keep working with no reconfiguration; delete `gemini-oauth.json` (and unset `CODELABOON_GEMINI_CLIENT_*`) to go back to the built-in client.
