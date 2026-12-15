@@ -553,8 +553,12 @@ web chat in Firefox, like Claude.ai browser chat. Run
 load the temporary add-on shown, sign in, then `... test`. When enabled
 they appear as `kimi/web-default`, `deepseek/web-default`, and
 `glm/web-default` and join Free (Auto); they are text-only and are never
-probed automatically. The same setup lives under **Connections** in the
-web workspace. Live site automation is best-effort.
+probed automatically. The shared chat-browser add-on has a dedicated
+DeepSeek adapter (composer `#chat-input` / `.ds-textarea`, `.ds-markdown`
+reply reading without `.ds-think-content` reasoning, stop detection, and
+fresh-chat handling for `/a/chat/s/...`) plus tailored Kimi and GLM
+selectors and generic DOM fallbacks. The same setup lives under
+**Connections** in the web workspace. Live site automation is best-effort.
 
 The web workspace Settings dialog (Chat, Tasks, Connections, Desktop)
 persists the routing preset, background model checks, routing metrics,

@@ -1,0 +1,7 @@
+# RC79: DeepSeek browser chat, tailored site adapters, and a sturdier bridge
+
+DeepSeek is now a first-class browser free lane alongside Claude.ai, Kimi, and GLM (Z.ai). The shared Firefox chat-browser extension (now 1.1.0) has a dedicated DeepSeek adapter: it targets DeepSeek's real composer (`#chat-input` / `.ds-textarea`) and send controls, reads the final `.ds-markdown` reply while excluding `.ds-think-content` reasoning blocks, detects DeepSeek's stop control, handles existing `/a/chat/s/...` conversations, and falls back to the generic DOM heuristics when a site redesign changes class names. Kimi and GLM also carry site-specific selectors now, and every site keeps the generic fallback.
+
+Browser bridge communication is more resilient: the extension background retries a failed loopback relay once, rejects malformed messages, and only closes background tabs after a successful reply. DeepSeek browser chat is available through `codelaboon deepseek-browser setup` / `test`, Connections, Free (Auto) as `deepseek/web-default`, and the browser chat picker, and browser lanes now have curated Free (Auto) labels. The shared chat-browser extension files are also included in source distributions (not just wheels).
+
+Use `codelaboon deepseek-browser setup`, load the Firefox temporary add-on it points to, sign in to chat.deepseek.com in Firefox, then run `codelaboon deepseek-browser test`. Live site automation remains best-effort and is not probed automatically.
