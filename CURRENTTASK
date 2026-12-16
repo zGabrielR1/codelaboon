@@ -1,1 +1,1 @@
-RC79 makes DeepSeek a first-class browser chat free lane with a dedicated DeepSeek DOM adapter, hardens the shared chat-browser bridge and site profiles for Kimi/GLM/DeepSeek, and packages the shared extension in source distributions. See RELEASE-RC79.md.
+RC80 makes browser chat browser-agnostic and headless by default through Obscura/CDP with cross-browser cookie and localStorage import, self-configuring test commands, Chromium-compatible optional extension fallback, and a vendored OpenCode TUI sync fix for the RC79 release-workflow race. See RELEASE-RC80.md.

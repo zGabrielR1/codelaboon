@@ -30,8 +30,11 @@ recursive-include codelaboon/integrations/vscode *.json *.js *.md
 include codelaboon/integrations/claude-browser/manifest.json
 include codelaboon/integrations/claude-browser/background.js
 include codelaboon/integrations/claude-browser/content.js
+include codelaboon/integrations/claude-browser/manifest.chromium.json
 include codelaboon/integrations/chat-browser/manifest.json
 include codelaboon/integrations/chat-browser/background.js
 include codelaboon/integrations/chat-browser/content.js
+include codelaboon/integrations/chat-browser/cdp-automation.js
+include codelaboon/integrations/chat-browser/manifest.chromium.json
 
 recursive-include scripts *.js

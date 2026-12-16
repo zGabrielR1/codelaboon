@@ -152,6 +152,164 @@
                    </Show>
                  </box>
                  <box flexDirection="row" gap={1} flexShrink={0}>
+--- a/packages/opencode/src/cli/cmd/tui/context/sync.tsx
++++ b/packages/opencode/src/cli/cmd/tui/context/sync.tsx
+@@ -113,6 +113,24 @@
+       setStore("workspaceList", reconcile(result.data))
+     }
+ 
++    // Live SSE events can arrive while sync.session.sync() is fetching its
++    // initial snapshot. Track the revision of every live mutation so a stale
++    // HTTP response cannot erase newer messages, parts, or session metadata.
++    let liveRevision = 0
++    const dirtySessions = new Map<string, number>()
++    const dirtyTodos = new Map<string, number>()
++    const dirtyDiffs = new Map<string, number>()
++    const dirtyMessages = new Map<string, number>()
++    const removedMessages = new Map<string, number>()
++    const dirtyParts = new Map<string, number>()
++    const removedParts = new Map<string, number>()
++    const markDirty = (map: Map<string, number>, key: string) => {
++      liveRevision += 1
++      map.set(key, liveRevision)
++    }
++    const dirtySince = (map: Map<string, number>, key: string, started: number) =>
++      (map.get(key) ?? 0) > started
++
+     sdk.event.listen((e) => {
+       const event = e.details
+       switch (event.type) {
+@@ -195,10 +213,12 @@
+         }
+ 
+         case "todo.updated":
++          markDirty(dirtyTodos, event.properties.sessionID)
+           setStore("todo", event.properties.sessionID, event.properties.todos)
+           break
+ 
+         case "session.diff":
++          markDirty(dirtyDiffs, event.properties.sessionID)
+           setStore("session_diff", event.properties.sessionID, event.properties.diff)
+           break
+ 
+@@ -215,6 +235,7 @@
+           break
+         }
+         case "session.updated": {
++          markDirty(dirtySessions, event.properties.info.id)
+           const result = Binary.search(store.session, event.properties.info.id, (s) => s.id)
+           if (result.found) {
+             setStore("session", result.index, reconcile(event.properties.info))
+@@ -235,6 +256,7 @@
+         }
+ 
+         case "message.updated": {
++          markDirty(dirtyMessages, event.properties.info.id)
+           const messages = store.message[event.properties.info.sessionID]
+           if (!messages) {
+             setStore("message", event.properties.info.sessionID, [event.properties.info])
+@@ -274,6 +296,7 @@
+           break
+         }
+         case "message.removed": {
++          markDirty(removedMessages, event.properties.messageID)
+           const messages = store.message[event.properties.sessionID]
+           const result = Binary.search(messages, event.properties.messageID, (m) => m.id)
+           if (result.found) {
+@@ -288,6 +311,7 @@
+           break
+         }
+         case "message.part.updated": {
++          markDirty(dirtyParts, event.properties.part.id)
+           const parts = store.part[event.properties.part.messageID]
+           if (!parts) {
+             setStore("part", event.properties.part.messageID, [event.properties.part])
+@@ -309,6 +333,7 @@
+         }
+ 
+         case "message.part.delta": {
++          markDirty(dirtyParts, event.properties.partID)
+           const parts = store.part[event.properties.messageID]
+           if (!parts) break
+           const result = Binary.search(parts, event.properties.partID, (p) => p.id)
+@@ -327,6 +352,7 @@
+         }
+ 
+         case "message.part.removed": {
++          markDirty(removedParts, event.properties.partID)
+           const parts = store.part[event.properties.messageID]
+           const result = Binary.search(parts, event.properties.partID, (p) => p.id)
+           if (result.found)
+@@ -469,23 +495,62 @@
+         },
+         async sync(sessionID: string) {
+           if (fullSyncedSessions.has(sessionID)) return
++          const started = liveRevision
+           const [session, messages, todo, diff] = await Promise.all([
+             sdk.client.session.get({ sessionID }, { throwOnError: true }),
+             sdk.client.session.messages({ sessionID, limit: 100 }),
+             sdk.client.session.todo({ sessionID }),
+             sdk.client.session.diff({ sessionID }),
+           ])
++          const fetchedMessages = messages.data ?? []
++          const mergeById = <T extends { id: string }>(
++            fetched: T[],
++            existing: T[],
++            dirty: Map<string, number>,
++            removed: Map<string, number>,
++          ) => {
++            const merged = new Map<string, T>()
++            const fetchedById = new Map(fetched.map((item) => [item.id, item]))
++            for (const item of existing) {
++              if (dirtySince(removed, item.id, started)) continue
++              if (dirtySince(dirty, item.id, started)) merged.set(item.id, item)
++            }
++            for (const item of fetched) {
++              if (dirtySince(removed, item.id, started)) continue
++              if (!merged.has(item.id)) merged.set(item.id, item)
++            }
++            for (const item of existing) {
++              if (merged.has(item.id) || fetchedById.has(item.id)) continue
++              if (dirtySince(removed, item.id, started)) continue
++              merged.set(item.id, item)
++            }
++            return [...merged.values()].toSorted((a, b) =>
++              a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
++            )
++          }
+           setStore(
+             produce((draft) => {
+               const match = Binary.search(draft.session, sessionID, (s) => s.id)
+-              if (match.found) draft.session[match.index] = session.data!
+-              if (!match.found) draft.session.splice(match.index, 0, session.data!)
+-              draft.todo[sessionID] = todo.data ?? []
+-              draft.message[sessionID] = messages.data!.map((x) => x.info)
+-              for (const message of messages.data!) {
+-                draft.part[message.info.id] = message.parts
++              if (!dirtySince(dirtySessions, sessionID, started) || !match.found) {
++                if (match.found) draft.session[match.index] = session.data!
++                if (!match.found) draft.session.splice(match.index, 0, session.data!)
+               }
+-              draft.session_diff[sessionID] = diff.data ?? []
++              if (!dirtySince(dirtyTodos, sessionID, started)) draft.todo[sessionID] = todo.data ?? []
++              if (!dirtySince(dirtyDiffs, sessionID, started)) draft.session_diff[sessionID] = diff.data ?? []
++              draft.message[sessionID] = mergeById(
++                fetchedMessages.map((item) => item.info),
++                draft.message[sessionID] ?? [],
++                dirtyMessages,
++                removedMessages,
++              )
++              for (const message of fetchedMessages) {
++                draft.part[message.info.id] = mergeById(
++                  message.parts ?? [],
++                  draft.part[message.info.id] ?? [],
++                  dirtyParts,
++                  removedParts,
++                )
++              }
+             }),
+           )
+           fullSyncedSessions.add(sessionID)
 --- a/packages/opencode/src/cli/cmd/tui/context/theme.tsx
 +++ b/packages/opencode/src/cli/cmd/tui/context/theme.tsx
 @@ -285,12 +285,12 @@

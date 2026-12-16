@@ -1,4 +1,5 @@
 (async () => {
+  const api = globalThis.browser || globalThis.chrome;
   const match = /^#codelaboon=([A-Za-z0-9_-]{43})$/.exec(location.hash);
   if (!match) return;
   const token = match[1];
@@ -309,7 +310,8 @@
   let result;
   let background = false;
   try {
-    const request = await browser.runtime.sendMessage({ action: "prompt", token });
+    const request = await api.runtime.sendMessage({ action: "prompt", token });
+    if (request && request.__codelaboonBridgeError) throw new Error(request.__codelaboonBridgeError);
     const { prompt } = request;
     background = request.background === true;
     await until(
@@ -355,5 +357,6 @@
   } catch (error) {
     result = { error: error.message };
   }
-  await browser.runtime.sendMessage({ action: "reply", token, result, background });
+  const acknowledgement = await api.runtime.sendMessage({ action: "reply", token, result, background });
+  if (acknowledgement && acknowledgement.__codelaboonBridgeError) throw new Error(acknowledgement.__codelaboonBridgeError);
 })().catch(error => console.error("Codelaboon browser bridge:", error.message));

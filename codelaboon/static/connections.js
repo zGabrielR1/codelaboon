@@ -14,19 +14,19 @@ function renderBrowser(state){
  browserSetup.disabled=browserWorking;
  browserTest.disabled=browserWorking||!browserEnabled;
  if(!browserWorking&&!browserStatus.textContent){
-  browserStatus.textContent=browserEnabled?'Enabled locally. Test the Firefox connection before chatting.':'Enable the provider to get the add-on path.';
+  browserStatus.textContent=browserEnabled?'Enabled locally. Test the browser connection before chatting.':'Enable the provider to prepare browser chat.';
  }
 }
 async function browserAction(action){
  browserWorking=true;browserSetup.disabled=true;browserTest.disabled=true;
- browserStatus.textContent=action==='test'?'Waiting for Firefox and Claude.ai…':'Preparing the local add-on…';
+ browserStatus.textContent=action==='test'?'Waiting for the browser and Claude.ai…':'Preparing browser chat…';
  try{
   const value=await request('/api/claude-browser/'+action,{});
   if(action==='setup'){
    browserEnabled=true;
    $('#claude-browser-manifest').value=value.manifest;
    $('#claude-browser-steps').hidden=false;
-   browserStatus.textContent='Provider enabled. Load the add-on in Firefox, then test the connection.';
+   browserStatus.textContent='Provider enabled. Test the connection; Codelaboon prepares its headless engine on first use.';
   }else{
    browserStatus.textContent='Connection verified. Claude.ai returned a reply.';
    $('#claude-browser-chat').hidden=false;
@@ -38,8 +38,8 @@ browserSetup.onclick=()=>browserAction('setup');
 browserTest.onclick=()=>browserAction('test');
 $('#claude-browser-copy').onclick=async()=>{
  const path=$('#claude-browser-manifest');
- try{await navigator.clipboard.writeText(path.value);browserStatus.textContent='Manifest path copied.'}
- catch{path.focus();path.select();browserStatus.textContent='Manifest path selected. Use your copy shortcut.'}
+ try{await navigator.clipboard.writeText(path.value);browserStatus.textContent='Extension manifest path copied.'}
+ catch{path.focus();path.select();browserStatus.textContent='Extension manifest path selected. Use your copy shortcut.'}
 };
 const siteBrowserState={};
 function renderBrowserSite(site,state){
@@ -48,18 +48,18 @@ function renderBrowserSite(site,state){
  const enabled=!!state?.enabled;siteBrowserState[site]=enabled;
  if(setup)setup.disabled=false;
  if(testBtn)testBtn.disabled=!enabled;
- if(status&&!status.textContent)status.textContent=enabled?'Enabled locally. Test the connection before chatting.':'Enable the provider to get the add-on path.';
+ if(status&&!status.textContent)status.textContent=enabled?'Enabled locally. Test the browser connection before chatting.':'Enable the provider to prepare browser chat.';
  if(setup)setup.onclick=()=>siteBrowserAction(site,'setup');
  if(testBtn)testBtn.onclick=()=>siteBrowserAction(site,'test');
- const copy=$('#'+site+'-browser-copy');if(copy)copy.onclick=async()=>{const path=$('#'+site+'-browser-manifest');try{await navigator.clipboard.writeText(path.value);status.textContent='Manifest path copied.'}catch{path.focus();path.select();status.textContent='Manifest path selected. Use your copy shortcut.'}};
+ const copy=$('#'+site+'-browser-copy');if(copy)copy.onclick=async()=>{const path=$('#'+site+'-browser-manifest');try{await navigator.clipboard.writeText(path.value);status.textContent='Extension manifest path copied.'}catch{path.focus();path.select();status.textContent='Extension manifest path selected. Use your copy shortcut.'}};
 }
 async function siteBrowserAction(site,action){
  const setup=$('#'+site+'-browser-setup'),testBtn=$('#'+site+'-browser-test'),status=$('#'+site+'-browser-status');
  if(setup)setup.disabled=true;if(testBtn)testBtn.disabled=true;
- if(status)status.textContent=action==='test'?'Waiting for Firefox…':'Preparing the local add-on…';
+ if(status)status.textContent=action==='test'?'Waiting for the browser…':'Preparing browser chat…';
  try{
   const value=await request('/api/'+site+'-browser/'+action,{});
-  if(action==='setup'){siteBrowserState[site]=true;$('#'+site+'-browser-manifest').value=value.manifest;$('#'+site+'-browser-steps').hidden=false;if(status)status.textContent='Provider enabled. Load the add-on in Firefox, then test the connection.'}
+  if(action==='setup'){siteBrowserState[site]=true;$('#'+site+'-browser-manifest').value=value.manifest;$('#'+site+'-browser-steps').hidden=false;if(status)status.textContent='Provider enabled. Test the connection; Codelaboon prepares its headless engine on first use.'}
   else{if(status)status.textContent='Connection verified. The site returned a reply.';const chat=$('#'+site+'-browser-chat');if(chat)chat.hidden=false}
  }catch(e){if(status)status.textContent=e.message}
  finally{if(setup)setup.disabled=false;if(testBtn)testBtn.disabled=!siteBrowserState[site]}

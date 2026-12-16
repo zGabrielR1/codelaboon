@@ -1,4 +1,4 @@
-"""One-request loopback transport for the default-browser extension."""
+"""One-request loopback fallback transport for the browser extension."""
 
 import json
 import secrets
@@ -92,7 +92,7 @@ def chat(prompt, *, background=False, site="claude"):
             server.handle_request()
     if not result:
         if not prompt_requested:
-            raise ValueError("Firefox did not connect. Set Firefox as your default browser and load the Codelaboon temporary add-on.")
+            raise ValueError("The browser extension did not connect. Open the Codelaboon extension in your browser, or retry with the headless browser engine available.")
         raise ValueError(f"The browser extension did not return a reply. Check that it is installed and {config['label']} is signed in.")
     if result.get("error"):
         raise ValueError(result["error"])

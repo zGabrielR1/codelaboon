@@ -645,12 +645,12 @@ class CodelaboonCLI:
         subparsers.add_parser("claude", help="Open Claude Code on Codelaboon free models")
         browser = subparsers.add_parser("claude-browser", help="Set up or test the Claude.ai browser provider")
         browser_commands = browser.add_subparsers(dest="browser_action", required=True)
-        browser_commands.add_parser("setup", help="Open Claude.ai in your default browser and show the Firefox add-on setup")
+        browser_commands.add_parser("setup", help="Open Claude.ai in your default browser and prepare browser chat")
         browser_commands.add_parser("test", help="Send one live test prompt through the signed-in browser")
         for site_name, site_label in (("kimi", "Kimi"), ("deepseek", "DeepSeek"), ("glm", "GLM (Z.ai)")):
             site_browser = subparsers.add_parser(f"{site_name}-browser", help=f"Set up or test the {site_label} browser provider")
             site_commands = site_browser.add_subparsers(dest="browser_action", required=True)
-            site_commands.add_parser("setup", help=f"Open {site_label} in your default browser and show the Firefox add-on setup")
+            site_commands.add_parser("setup", help=f"Open {site_label} in your default browser and prepare browser chat")
             site_commands.add_parser("test", help="Send one live test prompt through the signed-in browser")
 
         subparsers.add_parser("ide", help="Connect official engine editor integrations to Codelaboon")

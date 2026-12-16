@@ -1,11 +1,14 @@
-"""Text chat through Codelaboon's Firefox extension on chat websites.
+"""Text chat through a signed-in chat website in a headless browser.
 
-Generalizes the Claude.ai browser provider: the user signs in to the
-chat site in Firefox, loads the temporary add-on
-(``codelaboon/integrations/chat-browser``), and replies are driven in
-the signed-in page through the one-request loopback bridge.  These
-providers are text-only (no tool calling) and join Free (Auto) routing
-when enabled; they are never probed automatically.
+Codelaboon drives the chat page over the Chrome DevTools Protocol using its
+own isolated Obscura (or Chromium-family) profile, so no specific desktop
+browser or browser add-on is required.  Sign in once in any browser; only the
+site's cookies and local storage are imported into Codelaboon's owner-only
+profile.  The
+existing browser-extension loopback bridge remains as a fallback when no
+headless engine is available.  These providers are text-only (no tool
+calling) and join Free (Auto) routing when enabled; they are never probed
+automatically.
 """
 
 import json
@@ -17,8 +20,9 @@ from pathlib import Path
 from requests import Response
 
 from codelaboon.paths import config_dir
+from providers import browser_headless
 from providers.base import BaseProvider
-from providers.claude.firefox_bridge import SITES, chat as bridge_chat
+from providers.claude.firefox_bridge import SITES, chat as extension_chat
 
 MODEL = "web-default"
 
@@ -50,17 +54,44 @@ def enable_site(site):
 
 def setup_site(site):
     manifest = enable_site(site)
-    label = SITES[site]["label"]
-    print("In Firefox, open about:debugging#/runtime/this-firefox and select Load Temporary Add-on.")
-    print(f"Select this manifest: {manifest}")
-    print(f"Sign in to {label} in that tab, then run codelaboon {site}-browser test.")
-    webbrowser.open(SITES[site]["start_url"], new=2)
+    config = SITES[site]
+    label = config["label"]
+    print("Codelaboon's headless browser engine needs no specific browser; it is prepared automatically on first test or chat.")
+    print(f"Sign in to {label} in any browser (Firefox, Chrome, Edge, Brave, or Chromium), then run codelaboon {site}-browser test.")
+    print(f"Optional extension fallback manifest: {manifest}")
+    print(f"Cookie import from your browser is automatic; an export can also be placed at {browser_headless.cookie_import_dir() / (site + '.json')}.")
+    print(f"If {label} keeps its sign-in in localStorage, export it as JSON to {browser_headless.cookie_import_dir() / (site + '-storage.json')}.")
+    webbrowser.open(config["start_url"], new=2)
+
+
+def bridge_chat(prompt, *, background=False, site="claude"):
+    """Run one prompt headlessly, falling back to the extension bridge."""
+    config = SITES.get(site)
+    if config is None:
+        raise ValueError(f"Unknown browser chat site: {site}")
+    try:
+        return browser_headless.chat(
+            prompt,
+            site=site,
+            label=config["label"],
+            start_url=config["start_url"],
+            background=background,
+        )
+    except browser_headless.BrowserUnavailableError as unavailable:
+        try:
+            return extension_chat(prompt, background=background, site=site)
+        except ValueError as error:
+            raise ValueError(
+                f"{unavailable} The browser extension fallback also did not connect: {error}"
+            ) from error
 
 
 def test_site(site):
     provider_class = {"kimi": KimiProvider, "deepseek": DeepSeekProvider, "glm": GLMProvider}.get(site)
     if provider_class is None:
         raise ValueError(f"Unknown browser chat site: {site}")
+    if not profile_marker(site).is_file():
+        enable_site(site)
     return provider_class("").chat(
         MODEL, [{"role": "user", "content": "Reply with only: Codelaboon browser bridge works."}]
     )
@@ -152,30 +183,30 @@ class BaseBrowserChatProvider(BaseProvider):
 
 
 class KimiProvider(BaseBrowserChatProvider):
-    """Kimi (Moonshot) web chat through a signed-in Firefox session."""
+    """Kimi (Moonshot) web chat through a signed-in browser session."""
 
     site_id = "kimi"
     site_label = "Kimi"
-    display_name = "Kimi (Firefox)"
-    model_names = {MODEL: "Kimi · Browser default (Firefox)"}
+    display_name = "Kimi (Browser)"
+    model_names = {MODEL: "Kimi · Browser default"}
     model_descriptions = {MODEL: "Text chat using the model available in your signed-in Kimi session."}
 
 
 class GLMProvider(BaseBrowserChatProvider):
-    """GLM (Z.ai) web chat through a signed-in Firefox session."""
+    """GLM (Z.ai) web chat through a signed-in browser session."""
 
     site_id = "glm"
     site_label = "GLM"
-    display_name = "GLM (Firefox)"
-    model_names = {MODEL: "GLM · Browser default (Firefox)"}
+    display_name = "GLM (Browser)"
+    model_names = {MODEL: "GLM · Browser default"}
     model_descriptions = {MODEL: "Text chat using the model available in your signed-in GLM (Z.ai) session."}
 
 
 class DeepSeekProvider(BaseBrowserChatProvider):
-    """DeepSeek web chat through a signed-in Firefox session."""
+    """DeepSeek web chat through a signed-in browser session."""
 
     site_id = "deepseek"
     site_label = "DeepSeek"
-    display_name = "DeepSeek (Firefox)"
-    model_names = {MODEL: "DeepSeek · Browser default (Firefox)"}
+    display_name = "DeepSeek (Browser)"
+    model_names = {MODEL: "DeepSeek · Browser default"}
     model_descriptions = {MODEL: "Text chat using the model available in your signed-in DeepSeek session."}

@@ -1,18 +1,18 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connections - codelaboon</title><link rel="icon" href="/logo.svg"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/connections.css"><script src="/connections.js" defer></script><script src="/settings.js" defer></script><link rel="stylesheet" href="/workspace.css"></head><body class="connections-page"><header class="connections-header"><a class="connection-brand" href="/"><img src="/logo.svg" width="28" height="28" alt="">codelaboon</a><nav aria-label="Workspace"><a href="/">Chat</a><a href="/tasks">Tasks</a><a href="/connections" aria-current="page">Connections</a><a href="/news">News</a><a href="/desktop">Desktop</a></nav></header><main class="connections-main"><div class="connections-title"><div><h1>Connections</h1><p>Sign in once. Use the same connection in chat and your engines.</p></div><button id="open-settings">Settings</button><button id="refresh-connections">Refresh</button></div><p class="connection-note">Credentials stay on this computer. Reopen your engine if its model picker needs to refresh.</p><div id="connection-error" role="alert" hidden></div><section aria-labelledby="accounts-heading"><h2 id="accounts-heading">Accounts</h2><p>Finish sign-in in your provider’s browser window.</p><div id="account-connections" class="connection-list" aria-live="polite">Loading connections...</div></section><section id="claude-browser" aria-labelledby="claude-browser-heading" hidden>
-<h2 id="claude-browser-heading">Claude.ai (Firefox)</h2>
-<p>Use the model in your signed-in Claude.ai session for text chat. Set Firefox as your default browser and <a href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">sign in to Claude.ai in Firefox</a>.</p>
+<h2 id="claude-browser-heading">Claude.ai (Browser)</h2>
+<p>Use the model in your signed-in Claude.ai session for text chat. <a href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">Sign in to Claude.ai in any browser</a> — Firefox, Chrome, Edge, Brave, or Chromium. Codelaboon imports only this site's cookies into its isolated headless profile.</p>
 <div class="browser-actions">
-<button id="claude-browser-setup" type="button">Set up Firefox add-on</button>
+<button id="claude-browser-setup" type="button">Prepare browser chat</button>
 <button id="claude-browser-test" type="button" disabled>Test connection</button>
 <a id="claude-browser-chat" href="/?provider=claude_browser" hidden>Open Claude.ai chat</a>
 </div>
 <div id="claude-browser-steps" hidden>
 <ol>
-<li>In Firefox, open <code>about:debugging#/runtime/this-firefox</code>.</li>
-<li>Choose <strong>Load Temporary Add-on</strong> and select the manifest below.</li>
-<li>Return here and select <strong>Test connection</strong>. Reload the add-on after restarting Firefox.</li>
+<li>Sign in to this chat site in any browser you already use.</li>
+<li>Select <strong>Test connection</strong>. On first use Codelaboon prepares its headless browser engine and imports only this site&#39;s cookies.</li>
+<li>Optional extension fallback: load the manifest below in Firefox or a Chromium-based browser. You can also place a JSON or Netscape cookie export in the browser-cookies folder in your Codelaboon config directory.</li>
 </ol>
-<label for="claude-browser-manifest">Manifest path</label>
+<label for="claude-browser-manifest">Optional extension manifest path</label>
 <div class="browser-actions">
 <input id="claude-browser-manifest" type="text" readonly>
 <button id="claude-browser-copy" type="button">Copy path</button>
@@ -20,20 +20,20 @@
 </div>
 <p id="claude-browser-status" role="status"></p>
 </section><section id="kimi-browser" aria-labelledby="kimi-browser-heading" hidden>
-<h2 id="kimi-browser-heading">Kimi (Firefox)</h2>
-<p>Use the model in your signed-in Kimi session for text chat, including in Free (Auto). Set Firefox as your default browser and <a href="https://www.kimi.com/" target="_blank" rel="noopener noreferrer">sign in to Kimi in Firefox</a>.</p>
+<h2 id="kimi-browser-heading">Kimi (Browser)</h2>
+<p>Use the model in your signed-in Kimi session for text chat, including in Free (Auto). <a href="https://www.kimi.com/" target="_blank" rel="noopener noreferrer">Sign in to Kimi in any browser</a> — Firefox, Chrome, Edge, Brave, or Chromium. Codelaboon imports only this site's cookies into its isolated headless profile.</p>
 <div class="browser-actions">
-<button id="kimi-browser-setup" type="button">Set up Firefox add-on</button>
+<button id="kimi-browser-setup" type="button">Prepare browser chat</button>
 <button id="kimi-browser-test" type="button" disabled>Test connection</button>
 <a id="kimi-browser-chat" href="/?provider=kimi" hidden>Open Kimi chat</a>
 </div>
 <div id="kimi-browser-steps" hidden>
 <ol>
-<li>In Firefox, open <code>about:debugging#/runtime/this-firefox</code>.</li>
-<li>Choose <strong>Load Temporary Add-on</strong> and select the manifest below.</li>
-<li>Return here and select <strong>Test connection</strong>. Reload the add-on after restarting Firefox.</li>
+<li>Sign in to this chat site in any browser you already use.</li>
+<li>Select <strong>Test connection</strong>. On first use Codelaboon prepares its headless browser engine and imports only this site&#39;s cookies.</li>
+<li>Optional extension fallback: load the manifest below in Firefox or a Chromium-based browser. You can also place a JSON or Netscape cookie export in the browser-cookies folder in your Codelaboon config directory.</li>
 </ol>
-<label for="kimi-browser-manifest">Manifest path</label>
+<label for="kimi-browser-manifest">Optional extension manifest path</label>
 <div class="browser-actions">
 <input id="kimi-browser-manifest" type="text" readonly>
 <button id="kimi-browser-copy" type="button">Copy path</button>
@@ -41,20 +41,20 @@
 </div>
 <p id="kimi-browser-status" role="status"></p>
 </section><section id="deepseek-browser" aria-labelledby="deepseek-browser-heading" hidden>
-<h2 id="deepseek-browser-heading">DeepSeek (Firefox)</h2>
-<p>Use the model in your signed-in DeepSeek session for text chat, including in Free (Auto). Set Firefox as your default browser and <a href="https://chat.deepseek.com/" target="_blank" rel="noopener noreferrer">sign in to DeepSeek in Firefox</a>.</p>
+<h2 id="deepseek-browser-heading">DeepSeek (Browser)</h2>
+<p>Use the model in your signed-in DeepSeek session for text chat, including in Free (Auto). <a href="https://chat.deepseek.com/" target="_blank" rel="noopener noreferrer">Sign in to DeepSeek in any browser</a> — Firefox, Chrome, Edge, Brave, or Chromium. Codelaboon imports only this site's cookies into its isolated headless profile.</p>
 <div class="browser-actions">
-<button id="deepseek-browser-setup" type="button">Set up Firefox add-on</button>
+<button id="deepseek-browser-setup" type="button">Prepare browser chat</button>
 <button id="deepseek-browser-test" type="button" disabled>Test connection</button>
 <a id="deepseek-browser-chat" href="/?provider=deepseek" hidden>Open DeepSeek chat</a>
 </div>
 <div id="deepseek-browser-steps" hidden>
 <ol>
-<li>In Firefox, open <code>about:debugging#/runtime/this-firefox</code>.</li>
-<li>Choose <strong>Load Temporary Add-on</strong> and select the manifest below.</li>
-<li>Return here and select <strong>Test connection</strong>. Reload the add-on after restarting Firefox.</li>
+<li>Sign in to this chat site in any browser you already use.</li>
+<li>Select <strong>Test connection</strong>. On first use Codelaboon prepares its headless browser engine and imports only this site&#39;s cookies.</li>
+<li>Optional extension fallback: load the manifest below in Firefox or a Chromium-based browser. You can also place a JSON or Netscape cookie export in the browser-cookies folder in your Codelaboon config directory.</li>
 </ol>
-<label for="deepseek-browser-manifest">Manifest path</label>
+<label for="deepseek-browser-manifest">Optional extension manifest path</label>
 <div class="browser-actions">
 <input id="deepseek-browser-manifest" type="text" readonly>
 <button id="deepseek-browser-copy" type="button">Copy path</button>
@@ -62,20 +62,20 @@
 </div>
 <p id="deepseek-browser-status" role="status"></p>
 </section><section id="glm-browser" aria-labelledby="glm-browser-heading" hidden>
-<h2 id="glm-browser-heading">GLM (Firefox)</h2>
-<p>Use the model in your signed-in GLM (Z.ai) session for text chat, including in Free (Auto). Set Firefox as your default browser and <a href="https://chat.z.ai/" target="_blank" rel="noopener noreferrer">sign in to GLM in Firefox</a>.</p>
+<h2 id="glm-browser-heading">GLM (Z.ai) (Browser)</h2>
+<p>Use the model in your signed-in GLM (Z.ai) session for text chat, including in Free (Auto). <a href="https://chat.z.ai/" target="_blank" rel="noopener noreferrer">Sign in to GLM in any browser</a> — Firefox, Chrome, Edge, Brave, or Chromium. Codelaboon imports only this site's cookies into its isolated headless profile.</p>
 <div class="browser-actions">
-<button id="glm-browser-setup" type="button">Set up Firefox add-on</button>
+<button id="glm-browser-setup" type="button">Prepare browser chat</button>
 <button id="glm-browser-test" type="button" disabled>Test connection</button>
 <a id="glm-browser-chat" href="/?provider=glm" hidden>Open GLM chat</a>
 </div>
 <div id="glm-browser-steps" hidden>
 <ol>
-<li>In Firefox, open <code>about:debugging#/runtime/this-firefox</code>.</li>
-<li>Choose <strong>Load Temporary Add-on</strong> and select the manifest below.</li>
-<li>Return here and select <strong>Test connection</strong>. Reload the add-on after restarting Firefox.</li>
+<li>Sign in to this chat site in any browser you already use.</li>
+<li>Select <strong>Test connection</strong>. On first use Codelaboon prepares its headless browser engine and imports only this site&#39;s cookies.</li>
+<li>Optional extension fallback: load the manifest below in Firefox or a Chromium-based browser. You can also place a JSON or Netscape cookie export in the browser-cookies folder in your Codelaboon config directory.</li>
 </ol>
-<label for="glm-browser-manifest">Manifest path</label>
+<label for="glm-browser-manifest">Optional extension manifest path</label>
 <div class="browser-actions">
 <input id="glm-browser-manifest" type="text" readonly>
 <button id="glm-browser-copy" type="button">Copy path</button>

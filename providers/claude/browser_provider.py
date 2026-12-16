@@ -1,4 +1,4 @@
-"""Text chat through Codelaboon's Firefox extension."""
+"""Text chat through a signed-in Claude.ai page in a headless browser."""
 
 import json
 import secrets
@@ -9,10 +9,13 @@ from pathlib import Path
 from requests import Response
 
 from codelaboon.paths import config_dir
+from providers import browser_headless
 from providers.base import BaseProvider
-from providers.claude.firefox_bridge import chat
+from providers.claude.firefox_bridge import chat as extension_chat
 
 MODEL = "web-default"
+START_URL = "https://claude.ai/new"
+SITE_LABEL = "Claude.ai"
 
 
 def profile_marker():
@@ -36,13 +39,36 @@ def enable():
 
 def setup():
     manifest = enable()
-    print("In Firefox, open about:debugging#/runtime/this-firefox and select Load Temporary Add-on.")
-    print(f"Select this manifest: {manifest}")
-    print("Then run codelaboon claude-browser test.")
-    webbrowser.open("https://claude.ai/new", new=2)
+    print("Codelaboon's headless browser engine needs no specific browser; it is prepared automatically on first test or chat.")
+    print("Sign in to Claude.ai in any browser (Firefox, Chrome, Edge, Brave, or Chromium), then run codelaboon claude-browser test.")
+    print(f"Optional extension fallback manifest: {manifest}")
+    print(f"Cookie import from your browser is automatic; an export can also be placed at {browser_headless.cookie_import_dir() / 'claude.json'}.")
+    print(f"If Claude.ai keeps its sign-in in localStorage, export it as JSON to {browser_headless.cookie_import_dir() / 'claude-storage.json'}.")
+    webbrowser.open(START_URL, new=2)
+
+
+def chat(prompt, *, background=False):
+    """Run one Claude.ai prompt headlessly, falling back to the extension bridge."""
+    try:
+        return browser_headless.chat(
+            prompt,
+            site="claude",
+            label=SITE_LABEL,
+            start_url=START_URL,
+            background=background,
+        )
+    except browser_headless.BrowserUnavailableError as unavailable:
+        try:
+            return extension_chat(prompt, background=background, site="claude")
+        except ValueError as error:
+            raise ValueError(
+                f"{unavailable} The browser extension fallback also did not connect: {error}"
+            ) from error
 
 
 def test_connection(provider):
+    if not provider.validate_api_key():
+        enable()
     return provider.chat(
         MODEL, [{"role": "user", "content": "Reply with only: Codelaboon browser bridge works."}]
     )
@@ -52,8 +78,8 @@ class ClaudeBrowserProvider(BaseProvider):
     """Use the account's current browser model for explicit text requests."""
 
     browser_chat = True
-    display_name = "Claude.ai (Firefox)"
-    model_names = {MODEL: "Claude · Browser default (Firefox)"}
+    display_name = "Claude.ai (Browser)"
+    model_names = {MODEL: "Claude · Browser default"}
     model_descriptions = {MODEL: "Text chat using the model available in your signed-in Claude.ai session."}
     default_models = (MODEL,)
 

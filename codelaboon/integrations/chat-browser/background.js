@@ -1,3 +1,4 @@
+const api = globalThis.browser || globalThis.chrome;
 const ORIGINS = new Set([
   "https://claude.ai",
   "https://www.kimi.com",
@@ -29,26 +30,35 @@ async function relay(action, token, result) {
   throw lastError;
 }
 
-browser.runtime.onMessage.addListener(async (message, sender) => {
-  if (!message || typeof message !== "object") return;
+async function handleMessage(message, sender) {
+  if (!message || typeof message !== "object") return null;
   if (!ORIGINS.has(new URL(sender.url || "about:blank").origin) ||
       !["prompt", "reply"].includes(message.action) ||
-      !/^[A-Za-z0-9_-]{43}$/.test(message.token)) return;
+      !/^[A-Za-z0-9_-]{43}$/.test(message.token)) return null;
 
   const sendReply = message.action === "reply";
   const data = await relay(message.action, message.token, message.result);
   const tab = sender.tab;
   if (!tab) return data;
   if (!sendReply && data.background && tab.active) {
-    const tabs = await browser.tabs.query({ windowId: tab.windowId });
+    const tabs = await api.tabs.query({ windowId: tab.windowId });
     const previous = tabs.filter(candidate => candidate.id !== tab.id)
-      .sort((first, second) => second.lastAccessed - first.lastAccessed)[0];
+      .sort((first, second) => (second.lastAccessed || 0) - (first.lastAccessed || 0))[0];
     if (previous) {
-      await browser.tabs.update(previous.id, { active: true }).catch(() => {});
+      await api.tabs.update(previous.id, { active: true }).catch(() => {});
     }
   }
   if (sendReply && message.background && message.result?.reply) {
-    setTimeout(() => browser.tabs.remove(tab.id).catch(() => {}), 250);
+    setTimeout(() => api.tabs.remove(tab.id).catch(() => {}), 250);
   }
   return data;
+}
+
+api.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!message || typeof message !== "object") return false;
+  handleMessage(message, sender).then(
+    data => sendResponse(data),
+    error => sendResponse({ __codelaboonBridgeError: error?.message || String(error) })
+  );
+  return true;
 });

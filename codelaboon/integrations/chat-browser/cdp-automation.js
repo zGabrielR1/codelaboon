@@ -1,0 +1,407 @@
+(() => {
+  if (globalThis.__codelaboon) return;
+  const GENERIC_RESPONSE = [
+    '[data-role="assistant"]', '[data-testid*="assistant"]', '[data-testid*="response"]',
+    'main [class*="message"]', 'main [class*="response"]', "main article",
+  ];
+  const GENERIC_STOP = [
+    'button[aria-label*="stop" i]', 'button[aria-label*="停止"]',
+    '[role="button"][aria-label*="stop" i]', '[role="button"][aria-label*="停止"]',
+    'button[data-testid*="stop" i]',
+  ];
+  const KIMI = {
+    label: "Kimi",
+    composer: [
+      '[data-testid="msh-chatinput-editor"]',
+      '.chat-input-editor[contenteditable="true"]',
+      '[contenteditable="true"][role="textbox"]',
+      'textarea[placeholder*="Kimi" i]',
+      "textarea:not([readonly])",
+    ],
+    send: [
+      '[data-testid="msh-chatinput-send-button"]:not(:disabled)',
+      'button[aria-label*="send" i]:not(:disabled)',
+      'button[type="submit"]:not(:disabled)',
+    ],
+    response: ['[data-testid*="assistant"]', '[class*="markdown"]'],
+    stop: ['[data-testid*="stop" i]', 'button[aria-label*="stop" i]'],
+    freshSelectors: [
+      '[data-testid*="new-chat" i]',
+      '[class*="new-chat" i]',
+      '[aria-label*="new chat" i]',
+    ],
+  };
+  const SITES = {
+    "claude.ai": {
+      label: "Claude.ai",
+      composer: ['.tiptap[contenteditable="true"]', '[contenteditable="true"][role="textbox"]'],
+      send: ['button[aria-label="Send message"]:not(:disabled)', 'button[data-testid="send-button"]:not(:disabled)'],
+      response: [".font-claude-response", '[data-testid="assistant-message"]'],
+      stop: ['button[aria-label*="stop" i]', 'button[data-testid*="stop" i]'],
+      fresh: true,
+    },
+    "www.kimi.com": KIMI,
+    "kimi.com": KIMI,
+    "chat.deepseek.com": {
+      label: "DeepSeek",
+      composer: [
+        "#chat-input",
+        "textarea#chat-input",
+        ".ds-scroll-area.ds-textarea textarea",
+        ".ds-textarea textarea",
+        'textarea[placeholder*="Message DeepSeek" i]',
+        'textarea[placeholder*="DeepSeek" i]',
+        'textarea[placeholder*="给 DeepSeek"]',
+        '.ds-textarea [contenteditable="true"]',
+        '[contenteditable="true"][role="textbox"]',
+        "textarea:not([readonly])",
+      ],
+      send: [
+        'button[type="submit"]:not(:disabled)',
+        'form button[type="submit"]:not(:disabled)',
+        'button[aria-label*="send" i]:not(:disabled)',
+        'button[data-testid*="send" i]:not(:disabled)',
+        '[role="button"][aria-label*="send" i]:not([aria-disabled="true"])',
+        '.ds-textarea .ds-icon-button:not([aria-disabled="true"])',
+      ],
+      response: [
+        ".ds-message .ds-markdown",
+        ".ds-markdown",
+        '[data-testid*="assistant"]',
+        '[data-role="assistant"]',
+        ".ds-message",
+      ],
+      excludeResponse: [".ds-think-content", ".ds-thought", '[class*="think-content"]'],
+      stop: [
+        'button[aria-label*="stop" i]',
+        'button[aria-label*="停止"]',
+        '[role="button"][aria-label*="stop" i]',
+        '[role="button"][aria-label*="停止"]',
+        'button[data-testid*="stop" i]',
+        '.ds-icon-button[aria-label*="stop" i]',
+        '.ds-icon-button[aria-label*="停止"]',
+      ],
+      freshSelectors: [
+        '[data-testid*="new-chat" i]',
+        '[class*="new-chat" i]',
+        '[aria-label*="new chat" i]',
+      ],
+      freshPath: /^\/a\/chat\/s\//,
+    },
+    "chat.z.ai": {
+      label: "GLM (Z.ai)",
+      composer: [
+        "#chat-input",
+        "textarea#chat-input",
+        ".chat-input textarea",
+        'textarea[placeholder*="GLM" i]',
+        'textarea[placeholder*="Message" i]',
+        '[contenteditable="true"][role="textbox"]',
+        "textarea:not([readonly])",
+      ],
+      send: [
+        'button[type="submit"]:not(:disabled)',
+        'button[aria-label*="send" i]:not(:disabled)',
+        'button[data-testid*="send" i]:not(:disabled)',
+      ],
+      response: [
+        ".markdown-body",
+        '[class*="markdown"]',
+        '[data-role="assistant"]',
+        '[data-testid*="assistant"]',
+      ],
+      stop: [
+        'button[aria-label*="stop" i]',
+        '[role="button"][aria-label*="stop" i]',
+        'button[data-testid*="stop" i]',
+      ],
+      freshSelectors: [
+        '[data-testid*="new-chat" i]',
+        '[class*="new-chat" i]',
+        '[aria-label*="new chat" i]',
+      ],
+    },
+  };
+
+  function config() {
+    const base = SITES[location.hostname] || {};
+    const override = globalThis.__codelaboonSiteOverride;
+    const site = Object.assign({}, base, override && typeof override === "object" ? override : null);
+    return site.label ? site : null;
+  }
+
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+  async function until(predicate, timeout, error) {
+    const end = Date.now() + timeout;
+    while (Date.now() < end) {
+      const value = predicate();
+      if (value) return value;
+      await sleep(150);
+    }
+    throw new Error(error);
+  }
+  const visible = el => {
+    if (!el || el.disabled) return false;
+    if (el.getAttribute && el.getAttribute("aria-disabled") === "true") return false;
+    try {
+      return el.getClientRects().length > 0;
+    } catch (error) {
+      return !el.hidden;
+    }
+  };
+  function pick(selectors, root = document) {
+    for (const selector of selectors || []) {
+      let found;
+      try {
+        found = [...root.querySelectorAll(selector)].filter(visible);
+      } catch (error) {
+        continue;
+      }
+      if (found.length) return found[found.length - 1];
+    }
+    return null;
+  }
+  function site() {
+    return config();
+  }
+  function genericComposer() {
+    const areas = [...document.querySelectorAll(
+      'textarea:not([readonly]), [contenteditable="true"]')]
+      .filter(el => visible(el) && (el.tagName === "TEXTAREA" || el.getAttribute("role") === "textbox" || el.isContentEditable));
+    return areas[areas.length - 1] || null;
+  }
+  function findComposer() {
+    const current = site();
+    if (!current) return null;
+    const specific = current.composer ? pick(current.composer) : null;
+    return specific || genericComposer();
+  }
+  function nodeText(node) {
+    const current = site();
+    const exclude = (current && current.excludeResponse) || [];
+    if (!exclude.length || !exclude.some(selector => {
+      try { return !!node.querySelector(selector); } catch (error) { return false; }
+    })) {
+      return ((node.innerText !== undefined ? node.innerText : node.textContent) || "").trim();
+    }
+    const clone = node.cloneNode(true);
+    for (const selector of exclude) {
+      try {
+        clone.querySelectorAll(selector).forEach(child => child.remove());
+      } catch (error) {
+        // Ignore an invalid exclusion selector.
+      }
+    }
+    return (clone.textContent || "").trim();
+  }
+  function collectResponseNodes(selectors) {
+    let nodes;
+    try {
+      nodes = [...document.querySelectorAll(selectors.join(", "))];
+    } catch (error) {
+      return [];
+    }
+    const current = site();
+    const exclude = (current && current.excludeResponse) || [];
+    nodes = nodes.filter(el => visible(el) && ((el.innerText !== undefined ? el.innerText : el.textContent) || "").trim() &&
+      !exclude.some(selector => {
+        try { return !!el.closest(selector); } catch (error) { return false; }
+      }));
+    return nodes.filter(node => !nodes.some(other => other !== node && other.contains(node)));
+  }
+  function responseNodes() {
+    const current = site();
+    const specific = current && current.response ? collectResponseNodes(current.response) : [];
+    return specific.length ? specific : collectResponseNodes(GENERIC_RESPONSE);
+  }
+  function isStopping() {
+    const current = site();
+    for (const selector of ((current && current.stop) || []).concat(GENERIC_STOP)) {
+      let found;
+      try {
+        found = [...document.querySelectorAll(selector)].some(visible);
+      } catch (error) {
+        continue;
+      }
+      if (found) return true;
+    }
+    return false;
+  }
+  function findSend(composer) {
+    const current = site();
+    let container = composer;
+    for (let depth = 0; depth < 7 && container; depth++) {
+      container = container.parentElement;
+      if (!container) break;
+      const specific = current && current.send ? pick(current.send, container) : null;
+      if (specific) return specific;
+      const buttons = [...container.querySelectorAll(
+        'button:not(:disabled), [role="button"]:not([aria-disabled="true"]), .ds-icon-button')]
+        .filter(el => {
+          if (el === composer || !visible(el)) return false;
+          const meta = [
+            el.getAttribute("aria-label") || "",
+            el.getAttribute("title") || "",
+            el.getAttribute("data-testid") || "",
+          ].join(" ");
+          return !/attach|upload|file|voice|microphone|mic|附件|语音|深度思考|联网搜索|think|search|web/i.test(meta);
+        });
+      const labelled = buttons.find(el => {
+        const label = [
+          el.getAttribute("aria-label") || "",
+          el.getAttribute("title") || "",
+          el.getAttribute("data-testid") || "",
+          el.textContent || "",
+        ].join(" ");
+        return /send|发送|發送|submit/i.test(label) || el.type === "submit";
+      });
+      if (labelled) return labelled;
+      if (buttons.length && depth >= 2) return buttons[buttons.length - 1];
+    }
+    const global = current && current.send ? pick(current.send) : null;
+    return global || null;
+  }
+  function setText(composer, prompt) {
+    composer.focus();
+    if (composer.tagName === "TEXTAREA") {
+      const prototype = HTMLTextAreaElement && HTMLTextAreaElement.prototype;
+      const descriptor = prototype ? Object.getOwnPropertyDescriptor(prototype, "value") : null;
+      if (descriptor && descriptor.set) descriptor.set.call(composer, prompt);
+      else composer.value = prompt;
+      try {
+        composer.dispatchEvent(new InputEvent("input", { bubbles: true, data: prompt, inputType: "insertText" }));
+      } catch (error) {
+        composer.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      composer.dispatchEvent(new Event("change", { bubbles: true }));
+      return;
+    }
+    let inserted = false;
+    try {
+      if (typeof document.execCommand === "function") {
+        const range = document.createRange();
+        range.selectNodeContents(composer);
+        const selection = window.getSelection();
+        if (selection) {
+          selection.removeAllRanges();
+          selection.addRange(range);
+        }
+        inserted = document.execCommand("insertText", false, prompt);
+      }
+    } catch (error) {
+      inserted = false;
+    }
+    const currentText = (composer.innerText !== undefined ? composer.innerText : composer.textContent) || "";
+    if (!inserted || !currentText.includes(prompt)) {
+      try {
+        composer.textContent = prompt;
+      } catch (error) {
+        composer.innerText = prompt;
+      }
+      for (const type of ["beforeinput", "input"]) {
+        try {
+          composer.dispatchEvent(new InputEvent(type, { bubbles: true, cancelable: true, data: prompt, inputType: "insertText" }));
+        } catch (error) {
+          composer.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }));
+        }
+      }
+    }
+  }
+  function pressEnter(composer) {
+    for (const type of ["keydown", "keypress", "keyup"]) {
+      composer.dispatchEvent(new KeyboardEvent(type, {
+        key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true,
+      }));
+    }
+  }
+  async function startFresh() {
+    const current = site();
+    if (current.fresh) {
+      if (responseNodes().length) throw new Error(`${current.label} did not open a new conversation.`);
+      return;
+    }
+    const existing = current.freshPath && current.freshPath.test(location.pathname);
+    let fresh = pick(current.freshSelectors || []);
+    if (!fresh) {
+      fresh = [...document.querySelectorAll('button, a, [role="button"]')]
+        .filter(visible)
+        .find(el => /new chat|新对话|新對話|开启新对话|開啟新對話|新建对话|新建聊天|新的对话|新的聊天/i.test(
+          [
+            el.getAttribute("aria-label") || "",
+            el.getAttribute("title") || "",
+            el.textContent || "",
+          ].join(" ")));
+    }
+    if (fresh && (existing || responseNodes().length)) {
+      fresh.click();
+      await sleep(1000);
+      await until(
+        () => !responseNodes().length,
+        6000, `${current.label} did not open a new conversation.`
+      );
+    }
+  }
+  function loginPage(url) {
+    try {
+      const parsed = new URL(url);
+      return /(^|\/)(login|signin|sign-in|auth|oauth|sso|signup)(\/|$)/i.test(parsed.pathname) ||
+        /(^|\.)(accounts|login|auth)\./i.test(parsed.hostname);
+    } catch (error) {
+      return false;
+    }
+  }
+  function snapshot() {
+    try {
+      const current = site();
+      if (!current) return { ok: false, error: "Unsupported chat site." };
+      const composer = findComposer();
+      const responses = responseNodes().map(nodeText).filter(Boolean);
+      const url = location.href;
+      return {
+        ok: true,
+        label: current.label,
+        url,
+        title: document.title || "",
+        composer: !!composer,
+        signedIn: !!composer && !loginPage(url),
+        loginPage: loginPage(url),
+        stopping: isStopping(),
+        responses,
+      };
+    } catch (error) {
+      return { ok: false, error: error.message || String(error) };
+    }
+  }
+  async function send(prompt) {
+    try {
+      const current = site();
+      if (!current) return { ok: false, error: "Unsupported chat site." };
+      if (!findComposer()) {
+        return { ok: false, error: `${current.label} chat is not signed in.` };
+      }
+      await startFresh();
+      const composer = await until(
+        () => findComposer(),
+        10000, `${current.label} chat did not open. Sign in through your browser and retry.`
+      );
+      const before = responseNodes().map(nodeText).filter(Boolean);
+      setText(composer, prompt);
+      await sleep(300);
+      let button = null;
+      try {
+        button = await until(
+          () => findSend(composer),
+          10000, `${current.label}'s send button was unavailable.`
+        );
+      } catch (error) {
+        button = null;
+      }
+      if (button) button.click();
+      else pressEnter(composer);
+      return { ok: true, before };
+    } catch (error) {
+      return { ok: false, error: error.message || String(error) };
+    }
+  }
+  globalThis.__codelaboon = { snapshot, send, config };
+})();
