@@ -1,3 +1,8 @@
+## 1.0.0rc82
+
+- Fix browser chat returning the sent prompt as the reply: headless reply collection ignores echoed user-message candidates (exact prompt, or prompt plus only small trailing UI chrome), and shared CDP automation excludes common user-message containers from response selection.
+- Fix browser chat 400s when an engine request ends with a non-user role but still contains a user text message; validation now requires at least one user text message and reports the last role on failure. Direct chat() calls also accept OpenAI-style text content parts and developer role.
+
 ## 1.0.0rc81
 
 - Fix fresh-machine Windows install and the failures around it: the documented `irm ... | iex` one-liner no longer dies on the `[CmdletBinding()]` param header (arguments are parsed manually, identically for iex/-File); the wheel is copied to `.zip` before `Expand-Archive` (PowerShell 5.1 rejects `.whl`); and both installers now bootstrap via the extracted `install.py` by path instead of importing the package first, so a machine without `requests`/PyJWT no longer crashes before pip can install them. The PowerShell installer also refreshes the current terminal's PATH from the user registry and logs the chosen Python, so `codelaboon` works immediately in the same window.

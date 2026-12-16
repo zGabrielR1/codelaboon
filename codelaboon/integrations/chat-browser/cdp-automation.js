@@ -203,10 +203,19 @@
     }
     const current = site();
     const exclude = (current && current.excludeResponse) || [];
-    nodes = nodes.filter(el => visible(el) && ((el.innerText !== undefined ? el.innerText : el.textContent) || "").trim() &&
-      !exclude.some(selector => {
-        try { return !!el.closest(selector); } catch (error) { return false; }
-      }));
+    const userSelectors = [
+      '[data-role="user"]', '[data-message-author-role="user"]',
+      '[data-testid*="user-message" i]', '[class*="user-message" i]',
+      '[class*="UserMessage"]', '[class*="request-message" i]',
+    ];
+    nodes = nodes.filter(el => {
+      if (!visible(el)) return false;
+      const text = ((el.innerText !== undefined ? el.innerText : el.textContent) || "").trim();
+      if (!text) return false;
+      if (exclude.some(selector => { try { return !!el.closest(selector); } catch (error) { return false; } })) return false;
+      if (userSelectors.some(selector => { try { return !!el.closest(selector); } catch (error) { return false; } })) return false;
+      return true;
+    });
     return nodes.filter(node => !nodes.some(other => other !== node && other.contains(node)));
   }
   function responseNodes() {

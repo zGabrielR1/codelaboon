@@ -96,8 +96,10 @@ class ClaudeBrowserProvider(BaseProvider):
             raise ValueError("Use web-default for the Claude.ai browser provider.")
         if kwargs.get("tools"):
             raise ValueError("Claude.ai browser chat supports text only.")
-        if not messages or messages[-1].get("role") != "user":
-            raise ValueError("Claude.ai browser chat requires a final user message.")
+        if not messages or not any(m.get("role") == "user" for m in messages):
+            last_role = messages[-1].get("role") if messages else None
+            raise ValueError(
+                f"Claude.ai browser chat requires at least one user text message (last role: {last_role!r}).")
         parts = []
         for message in messages:
             role, content = message.get("role"), message.get("content")

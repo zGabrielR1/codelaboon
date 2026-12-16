@@ -172,11 +172,19 @@ class BaseBrowserChatProvider(BaseProvider):
             raise ValueError(f"Use web-default for the {self.site_label} browser provider.")
         if kwargs.get("tools"):
             raise ValueError(f"{self.site_label} browser chat supports text only.")
-        if not messages or messages[-1].get("role") != "user":
-            raise ValueError(f"{self.site_label} browser chat requires a final user message.")
+        if not messages or not any(m.get("role") == "user" for m in messages):
+            last_role = messages[-1].get("role") if messages else None
+            raise ValueError(
+                f"{self.site_label} browser chat requires at least one user text message (last role: {last_role!r}).")
         parts = []
         for message in messages:
             role, content = message.get("role"), message.get("content")
+            if role == "developer":
+                role = "system"
+            if isinstance(content, list):
+                if any(part.get("type") != "text" for part in content):
+                    raise ValueError(f"{self.site_label} browser chat accepts text input only.")
+                content = "\n".join(part.get("text", "") for part in content)
             if role not in ("system", "user", "assistant") or not isinstance(content, str):
                 raise ValueError(f"{self.site_label} browser chat supports text messages only.")
             parts.append(f"{role}:\n{content}" if len(messages) > 1 else content)

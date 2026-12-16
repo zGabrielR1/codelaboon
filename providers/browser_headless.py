@@ -839,6 +839,7 @@ def _run_chat(
         reply_deadline = time.monotonic() + timeout
         candidate: str | None = None
         stable_since: float | None = None
+        prompt_text = prompt.strip()
         while time.monotonic() < reply_deadline:
             try:
                 snap = _snapshot(session)
@@ -848,6 +849,18 @@ def _run_chat(
                 raise _login_error(site, label)
             responses = [item for item in (snap.get("responses") or []) if isinstance(item, str)]
             latest = _latest_response(responses, baseline)
+            # Ignore the user's own prompt echoed back as a "response" node
+            # (some sites render the sent message in a node matching response selectors).
+            if isinstance(latest, str):
+                normalized = latest.strip()
+                if normalized == prompt_text:
+                    latest = None
+                elif prompt_text and normalized.startswith(prompt_text):
+                    tail = normalized[len(prompt_text):].strip()
+                    # Allow a real answer that happens to quote the prompt; only
+                    # drop when the remainder is empty/tiny UI chrome.
+                    if len(tail) < 120:
+                        latest = None
             now = time.monotonic()
             if latest is None:
                 candidate = None

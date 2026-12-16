@@ -1,1 +1,1 @@
-RC81 fixes fresh-Windows install (iex-safe header, wheel-as-zip extraction, dependency-free bootstrap via install.py, same-terminal PATH refresh) and silent task-worker start failures (optional local router no longer kills the supervisor; early exits surface their reason), with honest browser-extension fallback detection on top of RC80 headless browser chat. See RELEASE-RC81.md.
+RC82 fixes browser chat prompt echo (sent prompt returned as reply) and tolerant browser-chat message validation (400 when final role is not user). See RELEASE-RC82.md.\n
