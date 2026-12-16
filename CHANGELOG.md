@@ -1,3 +1,7 @@
+## 1.0.0rc84
+
+- Harden browser-chat echo guard for rendered prompt differences: detect long prompt echoes when a distinctive prompt chunk appears near the start of the captured response (fixes OpenCode/DeepSeek prompt echo with minor leading-character differences).
+
 ## 1.0.0rc83
 
 - Harden browser-chat echo guard: reject response candidates that begin by echoing a long sent prompt (transcript/user-message capture), fixing Claude browser replies that returned the full prompt/system text.

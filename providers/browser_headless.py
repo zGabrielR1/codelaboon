@@ -855,10 +855,17 @@ def _run_chat(
                 normalized = latest.strip()
                 if normalized == prompt_text:
                     latest = None
-                elif prompt_text and len(prompt_text) > 80 and normalized.startswith(prompt_text[: min(len(prompt_text), 300)]):
-                    # Response begins by echoing the sent prompt (user-message node or transcript container selected).
-                    latest = None
-                elif prompt_text and normalized.startswith(prompt_text):
+                elif prompt_text and len(prompt_text) > 80:
+                    probe = prompt_text[: min(len(prompt_text), 300)]
+                    if normalized.startswith(probe):
+                        latest = None
+                    else:
+                        # Tolerate small rendering differences (dropped/changed leading chars).
+                        mid = prompt_text[min(20, len(prompt_text) // 4): min(220, len(prompt_text))]
+                        pos = normalized.find(mid) if len(mid) >= 60 else -1
+                        if pos != -1 and pos < 80:
+                            latest = None
+                if latest is not None and prompt_text and normalized.startswith(prompt_text):
                     tail = normalized[len(prompt_text):].strip()
                     # Allow a real answer that happens to quote a short prompt; only
                     # drop when the remainder is empty/tiny UI chrome.
