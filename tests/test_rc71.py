@@ -259,7 +259,8 @@ class BridgeSiteTests(TempConfigTest):
             except Exception as error:  # pragma: no cover - failure path
                 outcome["error"] = error
 
-        with patch("providers.claude.firefox_bridge.webbrowser.open", side_effect=fake_open):
+        with patch("providers.claude.firefox_bridge.webbrowser.open", side_effect=fake_open), \
+                patch("providers.claude.firefox_bridge.find_firefox", return_value=""):
             thread = threading.Thread(target=run, daemon=True)
             thread.start()
             for _ in range(100):

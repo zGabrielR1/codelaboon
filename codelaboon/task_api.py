@@ -261,8 +261,8 @@ def enqueue(body):
         elevation=body.get('elevation','none'),engine=engine,start_worker=False,execution_settings=body.get('execution_settings'),foreground_desktop=foreground,depends_on=depends_on or None,review_required=body.get('review_required',False),schedule_at=body.get('schedule_at'),**options)
     from codelaboon.work import start
     try:start()
-    except (OSError,RuntimeError,ValueError):
-        return {'task':identity,'worker_started':False,'message':'Task was queued, but the worker could not start. Run codelaboon work start; do not queue a duplicate.'}
+    except (OSError,RuntimeError,ValueError) as error:
+        return {'task':identity,'worker_started':False,'message':f'Task was queued, but the worker could not start ({str(error)[:240]}). Run codelaboon work start; do not queue a duplicate.'}
     return {'task':identity,'worker_started':True,'message':'Queued; elevated work awaits a reviewed native privilege case' if body.get('elevation','none')!='none' else 'Queued for the background worker'}
 
 

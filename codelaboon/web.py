@@ -150,9 +150,10 @@ def create_server(port=8765, cli=None):
                     compatible = inspect_endpoints()
                 except Exception:
                     compatible = []
+                from providers.browser_chat import browser_status
                 return self.respond(200,{'connections':[{'id':name,'kind':'account' if name in auth_providers else 'key','configured':bool(cli.providers[name].validate_api_key()) if name in cli.providers else False,'login':dict(auth_states.get(name,{}))} for name in (*auth_providers,*KEY_PROVIDERS)],'shared':True,'compatible':compatible,
-                                         "claude_browser": {"enabled": browser.validate_api_key()} if browser else None,
-                                         **{f"{site}_browser": {"enabled": site_browsers[site].validate_api_key()} if site_browsers[site] else None for site in ("kimi", "deepseek", "glm")}})
+                                         "claude_browser": {"enabled": browser.validate_api_key(), **browser_status("claude")} if browser else None,
+                                         **{f"{site}_browser": {"enabled": site_browsers[site].validate_api_key(), **browser_status(site)} if site_browsers[site] else None for site in ("kimi", "deepseek", "glm")}})
             if url.path == '/api/news':
                 if self.headers.get('X-Codelaboon-Token')!=token:return self.respond(403,{'error':'Reload this workspace and retry'})
                 from codelaboon import news

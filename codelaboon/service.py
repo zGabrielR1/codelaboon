@@ -54,10 +54,16 @@ def serve(config_path):
     executable = Path(config.get('local_executable') or shutil.which(name) or
                       (linux if os.name != 'nt' and linux.is_file() else local / 'llama' / name))
     model = Path(config.get('local_model') or local / 'router.gguf')
+    router_warned = False
     if pending_work(config, runtime, project_root=project_root) and not router_ready() and (not executable.is_file() or not model.is_file()):
-        raise FileNotFoundError('Install a native llama-server and the optional local router model, '
-                                'or start an external local-router server on port 18765. '
-                                'Windows: python scripts/setup_orchestrator.py')
+        # The local router is optional: never let its absence kill the
+        # supervisor before the worker spawns (tasks then sit queued
+        # forever with no visible error).
+        print('Local router server/model not installed; continuing without '
+              'the optional local-router. To enable it: python '
+              'scripts/setup_orchestrator.py, or serve port 18765 yourself.',
+              flush=True)
+        router_warned = True
     lock = (runtime / 'service.lock').open('a+b')
     lock.write(b'0')
     lock.flush()
@@ -90,7 +96,7 @@ def serve(config_path):
                 if server is not None and not demand:
                     terminate(server)
                     server = None
-                if demand and server is None and not router_ready():
+                if demand and server is None and not router_ready() and executable.is_file() and model.is_file():
                     server = subprocess.Popen([
                         str(executable), '-m', str(model), '--host', '127.0.0.1',
                         '--port', '18765', '--alias', 'local-router', '-c', '4096',
@@ -126,8 +132,9 @@ def background(config_path):
     runtime.mkdir(parents=True, exist_ok=True)
     if (runtime / 'STOP').exists():
         raise RuntimeError('Remove the runtime STOP file before starting')
-    with (runtime / 'service.stdout.log').open('ab') as output, \
-            (runtime / 'service.stderr.log').open('ab') as errors:
+    stdout_path = runtime / 'service.stdout.log'
+    stderr_path = runtime / 'service.stderr.log'
+    with stdout_path.open('ab') as output, stderr_path.open('ab') as errors:
         process = subprocess.Popen([
             sys.executable, '-m', 'codelaboon.service', str(config_path)],
             env={key:value for key,value in os.environ.items() if key!='CODELABOON_TASK_CHAT_MODEL'},
@@ -135,6 +142,23 @@ def background(config_path):
             stdin=subprocess.DEVNULL, stdout=output, stderr=errors,
             creationflags=(subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP)
             if os.name == 'nt' else 0, start_new_session=os.name != 'nt')
+    # An instantly-dead service (missing deps, bad config, missing
+    # router) must surface now, not as a silently queued task.
+    exited = None
+    for _ in range(5):
+        time.sleep(0.25)
+        exited = process.poll()
+        if exited is not None:
+            break
+    if exited is not None:
+        tail = ''
+        try:
+            tail = ' '.join(stderr_path.read_text(encoding='utf-8', errors='replace').splitlines()[-3:])[:300]
+        except OSError:
+            pass
+        raise RuntimeError(
+            f'Worker service exited immediately (exit {exited}). See {stderr_path}'
+            + (f': {tail}' if tail else ''))
     print('Started service PID ' + str(process.pid) + '; logs: ' + str(runtime))
 
 

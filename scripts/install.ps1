@@ -9,12 +9,21 @@
 # venv on externally-managed Pythons, plus the user PATH entry). -Source
 # clones/updates a git checkout instead. Remaining arguments are forwarded
 # to `codelaboon install`.
-[CmdletBinding()]
-param(
-    [string]$Version = $env:CODELABOON_VERSION,
-    [switch]$Source,
-    [Parameter(ValueFromRemainingArguments=$true)][string[]]$ForwardArgs
-)
+# NOTE: no param() block on purpose. The documented install command pipes
+# this file into Invoke-Expression (`irm ... | iex`), and PowerShell
+# cannot parse a [CmdletBinding()]/param() header in that context
+# ("unexpected attribute"). Arguments are parsed manually below instead,
+# which works identically for `irm | iex`, `-File`, and in-repo runs.
+$Version = $env:CODELABOON_VERSION
+$Source = $false
+$ForwardArgs = @()
+for ($i = 0; $i -lt $args.Count; $i++) {
+    $arg = $args[$i]
+    if ($arg -eq "-Version" -and $i + 1 -lt $args.Count) { $Version = $args[++$i] }
+    elseif ($arg -like "-Version=*") { $Version = $arg.Substring(9) }
+    elseif ($arg -eq "-Source") { $Source = $true }
+    else { $ForwardArgs += $arg }
+}
 $ErrorActionPreference = "Stop"
 
 $Repo = "zGabrielR1/codelaboon"
@@ -79,11 +88,19 @@ function Install-Release([string]$Python) {
     Write-Host "Checksum verified."
     $wheelRoot = Join-Path $staging "wheel-root"
     if (Test-Path $wheelRoot) { Remove-Item $wheelRoot -Recurse -Force }
-    Expand-Archive (Join-Path $staging $wheel) -DestinationPath $wheelRoot
+    # Windows PowerShell 5.1 Expand-Archive only accepts .zip files, and
+    # a wheel is a zip with the wrong extension: copy it first.
+    $wheelZip = Join-Path $staging ($wheel -replace '\.whl$', '.zip')
+    Copy-Item (Join-Path $staging $wheel) $wheelZip -Force
+    Expand-Archive $wheelZip -DestinationPath $wheelRoot -Force
+    Remove-Item $wheelZip -Force -ErrorAction SilentlyContinue
     $previous = $env:PYTHONPATH
     try {
         $env:PYTHONPATH = $wheelRoot + $(if ($previous) { ";$previous" } else { "" })
-        & $Python -m codelaboon install --wheel (Join-Path $staging $wheel) @ForwardArgs
+        # Run install.py by path, not `-m codelaboon`: importing the
+        # package pulls in cli.py, which needs requests/PyJWT that a
+        # fresh machine does not have yet (pip installs them below).
+        & $Python (Join-Path $wheelRoot "codelaboon/install.py") install --wheel (Join-Path $staging $wheel) @ForwardArgs
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     } finally {
         $env:PYTHONPATH = $previous
@@ -112,17 +129,32 @@ function Install-Source([string]$Python) {
                 & git pull --ff-only
                 if ($LASTEXITCODE -ne 0) { Write-Warning "git pull failed; installing the existing checkout." }
             }
-            & $Python -m codelaboon install @ForwardArgs
+            & $Python "codelaboon/install.py" install @ForwardArgs
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         } finally { Pop-Location }
     } else {
         Push-Location (Split-Path -Parent $root)
         try {
-            & $Python -m codelaboon install @ForwardArgs
+            & $Python "codelaboon/install.py" install @ForwardArgs
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         } finally { Pop-Location }
     }
 }
 
 $Python = Find-Python
+try { Write-Host "Using Python: $Python ($(& $Python --version 2>&1))" } catch {}
 if ($Source -or $env:CODELABOON_INSTALL -eq "source") { Install-Source $Python } else { Install-Release $Python }
+# The installer updated the user PATH registry, which only new shells
+# inherit. Refresh this session too (including the host shell when run
+# via irm | iex) so `codelaboon` works immediately after installing.
+try {
+    $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+    if ($userPath) {
+        $current = @($env:PATH -split ";")
+        $missing = @($userPath -split ";" | Where-Object { $_ -and $current -notcontains $_ })
+        if ($missing) {
+            $env:PATH = $env:PATH + ";" + ($missing -join ";")
+            Write-Host "PATH refreshed for this terminal: $($missing -join ', ')"
+        }
+    }
+} catch {}

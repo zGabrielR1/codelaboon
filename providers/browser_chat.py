@@ -52,6 +52,55 @@ def enable_site(site):
     return manifest
 
 
+def browser_status(site):
+    """What detection can actually prove about a browser-chat site.
+
+    ``enabled`` is only the local setup marker — being signed in (and,
+    for the extension fallback, the add-on being loaded) can only be
+    proven by running the bridge (Test connection). This reports the
+    marker, Firefox presence/default status, and extension files so
+    the UI can say exactly what is missing instead of a bare enabled.
+    """
+    from providers.claude.firefox_bridge import find_firefox, firefox_is_default
+
+    if site == "claude":
+        from providers.claude.browser_provider import profile_marker as claude_marker
+
+        marker = claude_marker()
+    else:
+        marker = profile_marker(site)
+    executable = find_firefox()
+    is_default = firefox_is_default()
+    try:
+        manifest_found = extension_manifest().is_file()
+    except ValueError:
+        manifest_found = False
+    hints = []
+    if marker.is_file():
+        hints.append("setup done — test the connection to verify sign-in "
+                     "(headless engine imports your browser cookies automatically)")
+    else:
+        hints.append("not set up: run Setup, sign in to the site in any "
+                     "browser, then Test connection")
+    if executable:
+        hints.append(f"Firefox found ({executable}, extension fallback)")
+        if is_default is False:
+            hints.append("not the default browser (fallback launches Firefox directly)")
+    else:
+        hints.append("extension fallback: Firefox not found — install it or set CODELABOON_FIREFOX")
+    if not manifest_found:
+        hints.append("extension fallback files missing from this installation")
+    hints.append("temporary extension add-ons unload when the browser closes — reload after a restart")
+    return {
+        "enabled": marker.is_file(),
+        "firefox_found": bool(executable),
+        "firefox_path": executable or "",
+        "firefox_is_default": is_default,
+        "manifest_found": manifest_found,
+        "hint": "; ".join(hints),
+    }
+
+
 def setup_site(site):
     manifest = enable_site(site)
     config = SITES[site]
@@ -59,6 +108,7 @@ def setup_site(site):
     print("Codelaboon's headless browser engine needs no specific browser; it is prepared automatically on first test or chat.")
     print(f"Sign in to {label} in any browser (Firefox, Chrome, Edge, Brave, or Chromium), then run codelaboon {site}-browser test.")
     print(f"Optional extension fallback manifest: {manifest}")
+    print("Extension fallback: temporary add-ons unload when the browser closes; reload after a restart.")
     print(f"Cookie import from your browser is automatic; an export can also be placed at {browser_headless.cookie_import_dir() / (site + '.json')}.")
     print(f"If {label} keeps its sign-in in localStorage, export it as JSON to {browser_headless.cookie_import_dir() / (site + '-storage.json')}.")
     webbrowser.open(config["start_url"], new=2)

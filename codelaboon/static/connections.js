@@ -13,8 +13,9 @@ function renderBrowser(state){
  browserEnabled=!!state?.enabled;
  browserSetup.disabled=browserWorking;
  browserTest.disabled=browserWorking||!browserEnabled;
- if(!browserWorking&&!browserStatus.textContent){
-  browserStatus.textContent=browserEnabled?'Enabled locally. Test the browser connection before chatting.':'Enable the provider to prepare browser chat.';
+ if(!browserWorking&&browserStatus.dataset.hint!==(state?.hint||'')){
+  browserStatus.textContent=state?.hint||(browserEnabled?'Enabled locally. Test the browser connection before chatting.':'Enable the provider to prepare browser chat.');browserStatus.dataset.hint=state?.hint||'';
+ }
  }
 }
 async function browserAction(action){
@@ -48,7 +49,7 @@ function renderBrowserSite(site,state){
  const enabled=!!state?.enabled;siteBrowserState[site]=enabled;
  if(setup)setup.disabled=false;
  if(testBtn)testBtn.disabled=!enabled;
- if(status&&!status.textContent)status.textContent=enabled?'Enabled locally. Test the browser connection before chatting.':'Enable the provider to prepare browser chat.';
+ if(status){const hint=state?.hint||(enabled?'Enabled locally. Test the browser connection before chatting.':'Enable the provider to prepare browser chat.');if(status.dataset.hint!==hint){status.textContent=hint;status.dataset.hint=hint}}
  if(setup)setup.onclick=()=>siteBrowserAction(site,'setup');
  if(testBtn)testBtn.onclick=()=>siteBrowserAction(site,'test');
  const copy=$('#'+site+'-browser-copy');if(copy)copy.onclick=async()=>{const path=$('#'+site+'-browser-manifest');try{await navigator.clipboard.writeText(path.value);status.textContent='Extension manifest path copied.'}catch{path.focus();path.select();status.textContent='Extension manifest path selected. Use your copy shortcut.'}};

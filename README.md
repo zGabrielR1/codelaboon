@@ -276,7 +276,12 @@ set its free-lane flag, mark individual `free_models` by hand or with
 The browser provider uses the default model in your signed-in Claude.ai session
 through a headless browser engine; it does not require Firefox or any browser
 add-on. Anthropic's [Consumer Terms, section 3](https://www.anthropic.com/legal/consumer-terms)
-require explicit permission for automated browser access.
+require explicit permission for automated browser access. Connections
+reports what detection can prove for each browser site (setup marker,
+browser found/default, extension files); the extension fallback launches
+Firefox directly when installed rather than the OS-default browser, and
+temporary add-ons must be reloaded after browser restarts, then verified
+with the site's Test connection button.
 
 ```bash
 codelaboon claude-browser setup

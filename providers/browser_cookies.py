@@ -254,7 +254,10 @@ def _firefox_profiles() -> list[Path]:
         if ini.is_file():
             parser = configparser.ConfigParser()
             try:
-                parser.read(ini, encoding="utf-8", errors="replace")
+                # read_file + an errors-replaced handle: ConfigParser.read's
+                # `errors` kwarg differs across Python versions.
+                with ini.open(encoding="utf-8", errors="replace") as handle:
+                    parser.read_file(handle)
             except (configparser.Error, OSError):
                 parser = None
             if parser is not None:

@@ -73,7 +73,8 @@ class ClaudeBrowserProviderTests(unittest.TestCase):
                 self.assertEqual(result.json(), {"manifest": str(browser_provider.extension_manifest())})
                 self.assertTrue(self.provider.validate_api_key())
                 connections = requests.get(url + "/api/connections", headers=headers, timeout=5).json()
-                self.assertEqual(connections["claude_browser"], {"enabled": True})
+                self.assertTrue(connections["claude_browser"]["enabled"])
+                self.assertIn("hint", connections["claude_browser"])
                 with patch.object(browser_provider, "chat", return_value="Verified") as chat:
                     self.assertEqual(requests.post(test, headers=headers, timeout=5).json(), {"connected": True})
                     self.assertIn("Codelaboon browser bridge works", chat.call_args.args[0])

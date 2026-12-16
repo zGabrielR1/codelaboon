@@ -106,8 +106,11 @@ install_release() {
     rm -rf "$staging/wheel-root"
     mkdir -p "$staging/wheel-root"
     "$PYTHON" -m zipfile -e "$staging/$wheel" "$staging/wheel-root"
+    # Run install.py by path, not `-m codelaboon`: importing the package
+    # needs requests/PyJWT, which a fresh machine may not have yet
+    # (the installer pip-installs them from the wheel below).
     PYTHONPATH="$staging/wheel-root${PYTHONPATH:+:$PYTHONPATH}" \
-        "$PYTHON" -m codelaboon install --wheel "$staging/$wheel" "${FORWARD[@]}"
+        "$PYTHON" "$staging/wheel-root/codelaboon/install.py" install --wheel "$staging/$wheel" "${FORWARD[@]}"
 }
 
 install_source() {
@@ -131,7 +134,7 @@ install_source() {
             git pull --ff-only || echo "warning: git pull failed; installing the existing checkout" >&2
         fi
     fi
-    exec "$PYTHON" -m codelaboon install "${FORWARD[@]}"
+    exec "$PYTHON" codelaboon/install.py install "${FORWARD[@]}"
 }
 
 PYTHON="$(find_python)"
