@@ -1,3 +1,7 @@
+## 1.0.0rc83
+
+- Harden browser-chat echo guard: reject response candidates that begin by echoing a long sent prompt (transcript/user-message capture), fixing Claude browser replies that returned the full prompt/system text.
+
 ## 1.0.0rc82
 
 - Fix browser chat returning the sent prompt as the reply: headless reply collection ignores echoed user-message candidates (exact prompt, or prompt plus only small trailing UI chrome), and shared CDP automation excludes common user-message containers from response selection.
