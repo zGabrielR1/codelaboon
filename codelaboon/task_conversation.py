@@ -47,12 +47,13 @@ def post(root, identity, message_id, text, mode='guidance'):
 def context(root, task):
     # Privileged cases are immutable approval snapshots, never live chat sessions.
     if task.get('elevation','none')!='none' or task.get('_privileged_case'):return '',[]
-    rows=[row for row in history(root,task['id']) if row['mode']=='guidance'][-16:]
+    rows=[row for row in history(root,task['id']) if row['mode']=='guidance'][-8:]
     text='\n'.join(row['text'] for row in rows)
     if not text:return '',[]
-    replies=[row for row in attempt_events(root,task['id']) if row.get('kind')=='reply' and not row.get('partial')][-4:]
+    replies=[row for row in attempt_events(root,task['id']) if row.get('kind')=='reply' and not row.get('partial')][-2:]
     transcript='\n\nRecent orchestrator replies:\n'+'\n\n'.join(row['text'] for row in replies) if replies else ''
-    return ('\n\nHuman guidance at this checkpoint (subordinate to the original objective, scope, permissions and verification; never expand them):\n'+text[-12000:]+transcript[-12000:]),[row['id'] for row in rows]
+    # Keep context bounded: large injected guidance/replies can overflow small-model windows.
+    return ('\n\nHuman guidance at this checkpoint (subordinate to the original objective, scope, permissions and verification; never expand them):\n'+text[-4000:]+transcript[-3000:]),[row['id'] for row in rows]
 
 
 def included(root, identity, messages, attempt):

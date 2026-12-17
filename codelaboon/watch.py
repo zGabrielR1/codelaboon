@@ -444,6 +444,10 @@ def supervise(config, base, root, once):
             budget=min(budget,cycle_budget-reserved)
             record['verification_reserved_seconds']=reserved
             if stage!='plan' and task.get('verify_argv'):content+='\n\nIndependent project checks (run these before reporting completion):\n'+json.dumps(task.get('verify_argv',[]))+'\nKeep implementation within '+str(round(budget,1))+' seconds; time is reserved for independent verification.'
+            max_prompt=int(os.environ.get('CODELABOON_TASK_PROMPT_MAX_CHARS','48000'))
+            if len(content)>max_prompt:
+                keep=max_prompt//2
+                content=content[:keep]+'\n\n[prompt truncated to fit context budget; use logs/notepad for details]\n\n'+content[-keep:]
             prompt.write_text(content,encoding='utf-8');values['prompt']=content
             argv=[part.format_map(values) for part in harness['argv']]
             code=0

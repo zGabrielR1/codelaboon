@@ -65,6 +65,23 @@ def selected(identity,include_deleted=False):
     return path,root,record
 
 
+def _redact_log(text):
+    text=text.replace('\0','<NUL>')
+    text=re.sub(r'\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))','',text)
+    text=re.sub(r'(?i)(bearer\s+|(?:api[_-]?key|access[_-]?token|password)\s*[=:]\s*)[^\s,;]+',r'\1[redacted]',text)
+    text=re.sub(r'sk-[A-Za-z0-9_-]+','[redacted]',text)
+    return text
+
+
+def _read_log_tail(source, limit=65536):
+    try:
+        with source.open('rb') as stream:
+            stream.seek(0,2);size=stream.tell();stream.seek(max(0,size-limit));raw=stream.read(limit)
+    except FileNotFoundError:
+        return '', 0
+    return _redact_log(raw.decode('utf-8',errors='replace')), size
+
+
 def logs(identity,attempt_id=None):
     _,root,_=selected(identity)
     if attempt_id is not None:
@@ -78,17 +95,34 @@ def logs(identity,attempt_id=None):
         from codelaboon.work_monitor import latest_attempts
         attempt=latest_attempts(root,identity).get(identity)
     if not attempt:return {'task':identity,'text':'','attempt':None,'truncated':False}
-    source=Path(attempt['logs'])/'output.log'
+    attempt_dir=Path(attempt['logs'])
+    source=attempt_dir/'output.log'
     if not source.resolve().is_relative_to(root.resolve()):raise ValueError('Log path is outside the worker runtime')
+    text,size=_read_log_tail(source)
+    meta={}
     try:
-        with source.open('rb') as stream:
-            stream.seek(0,2);size=stream.tell();stream.seek(max(0,size-16384));raw=stream.read(16384)
-    except FileNotFoundError:raw=b'';size=0
-    text=raw.decode('utf-8',errors='replace').replace('\0','<NUL>')
-    text=re.sub(r'\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))','',text)
-    text=re.sub(r'(?i)(bearer\s+|(?:api[_-]?key|access[_-]?token|password)\s*[=:]\s*)[^\s,;]+',r'\1[redacted]',text)
-    text=re.sub(r'sk-[A-Za-z0-9_-]+','[redacted]',text)
-    return {'task':identity,'text':text,'attempt':Path(attempt['logs']).name,'truncated':size>16384}
+        result=json.loads((attempt_dir/'result.json').read_text(encoding='utf-8'))
+        meta={'status':result.get('status'),'phase':result.get('phase'),'stage':result.get('stage'),
+              'engine':result.get('engine'),'failure_kind':result.get('failure_kind'),'exit_code':result.get('exit_code')}
+    except (OSError,ValueError):
+        meta={}
+    extra=[]
+    for name in ('orchestrator.log','check-1.log','check-2.log','check-3.log'):
+        path=attempt_dir/name
+        if path.exists():
+            extra.append(name)
+    if not text.strip():
+        parts=[]
+        if meta.get('phase') or meta.get('status'):
+            parts.append('Status: '+str(meta.get('status') or 'unknown')+' phase=' + str(meta.get('phase') or 'unknown'))
+        if extra:
+            parts.append('Available logs: '+', '.join(extra))
+        partial=attempt_dir/'reply.partial.txt'
+        if partial.exists():
+            tail,_=_read_log_tail(partial, 8192)
+            if tail.strip(): parts.append('Latest partial reply:\n'+tail.strip()[-4000:])
+        text='\n'.join(parts) if parts else 'No output yet. Waiting for the next attempt.'
+    return {'task':identity,'text':text,'attempt':attempt_dir.name,'truncated':size>65536,'meta':meta,'extra_logs':extra}
 
 
 def conversation(identity):
@@ -167,12 +201,51 @@ def changes(identity):
     return result
 
 
-def model_choices(cli):
+def _opencode_models():
+    import shutil, subprocess
+    binary = shutil.which('opencode')
+    if not binary:
+        return []
+    try:
+        result = subprocess.run([binary, 'models'], capture_output=True, text=True, timeout=8)
+    except Exception:
+        return []
+    if result.returncode != 0:
+        return []
+    rows = []
+    for line in result.stdout.splitlines():
+        model = line.strip()
+        if model and not model.startswith('#'):
+            rows.append({'id': model, 'kind': 'opencode', 'provider': 'opencode'})
+    return rows
+
+
+def model_choices(cli, engine=''):
     rows=[{'id':'free','kind':'cloud','provider':'auto'}]
+    seen = {'free'}
     for name,provider in cli.providers.items():
         models=getattr(provider,'models',None) or getattr(provider,'default_models',[])
+        names=getattr(provider,'model_names',{}) or {}
         if isinstance(models,(list,tuple)):
-            rows.extend({'id':name+'/'+model,'kind':'local' if name=='local' else 'cloud','provider':name} for model in models if isinstance(model,str))
+            for model in models:
+                if not isinstance(model,str):
+                    continue
+                item={'id':name+'/'+model,'kind':'local' if name=='local' else 'cloud','provider':name}
+                if model in names:
+                    item['name']=names[model]
+                if item['id'] not in seen:
+                    seen.add(item['id']); rows.append(item)
+        if isinstance(names, dict):
+            for model, label in names.items():
+                if not isinstance(model,str):
+                    continue
+                item={'id':name+'/'+model,'kind':'local' if name=='local' else 'cloud','provider':name,'name':label}
+                if item['id'] not in seen:
+                    seen.add(item['id']); rows.append(item)
+    if engine in ('', 'opencode'):
+        for item in _opencode_models():
+            if item['id'] not in seen:
+                seen.add(item['id']); rows.append(item)
     return {'models':rows,'notice':'Configured/default IDs, not availability guarantees. You may enter another provider/model ID. No model requests are made by this picker.'}
 
 

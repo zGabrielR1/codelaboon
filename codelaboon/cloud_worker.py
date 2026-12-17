@@ -11,8 +11,17 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 
+def _cap_prompt(prompt):
+    max_chars = int(os.environ.get('CODELABOON_TASK_PROMPT_MAX_CHARS', '48000'))
+    if isinstance(prompt, str) and len(prompt) > max_chars:
+        keep = max_chars // 2
+        return prompt[:keep] + '\n\n[prompt truncated to fit context budget]\n\n' + prompt[-keep:]
+    return prompt
+
+
 def completion(provider, model, prompt):
     from codelaboon.cli import CodelaboonCLI
+    prompt = _cap_prompt(prompt)
     if provider == 'free':
         from codelaboon import free_auto
         with contextlib.redirect_stdout(sys.stderr):
@@ -28,7 +37,7 @@ def completion(provider, model, prompt):
             cli = CodelaboonCLI()
             cli.load_providers()
         worker = cli.providers[provider]
-    text = worker.chat(model, [{'role': 'user', 'content': prompt}], max_tokens=4096)
+    text = worker.chat(model, [{'role': 'user', 'content': _cap_prompt(prompt)}], max_tokens=4096)
     if not isinstance(text, str) or not text.strip():
         raise ValueError('Cloud provider returned no text')
     return text

@@ -117,7 +117,7 @@ def create_server(port=8765, cli=None):
                     if url.path=='/api/tasks/gui':
                         return self.respond(200,task_api.gui_desktop(parse_qs(url.query).get('task',[''])[0]))
                     if url.path=='/api/tasks/attempts':return self.respond(200,task_api.attempts(parse_qs(url.query).get('task',[''])[0]))
-                    if url.path=='/api/tasks/models':return self.respond(200,task_api.model_choices(cli))
+                    if url.path=='/api/tasks/models':return self.respond(200,task_api.model_choices(cli, parse_qs(url.query).get('engine',[''])[0]))
                     if url.path=='/api/tasks/settings':return self.respond(200,task_api.settings(parse_qs(url.query).get('task',[''])[0]))
                     if url.path=='/api/tasks/changes':return self.respond(200,task_api.changes(parse_qs(url.query).get('task',[''])[0]))
                     if url.path == '/api/tasks/messages':

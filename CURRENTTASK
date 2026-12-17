@@ -1,1 +1,1 @@
-RC85 fixes the OpenCode default engine with DeepSeek browser chat (whitespace-normalized echo guard, no tool-calling advertisement for text-only browser models) and repairs the Connections page browser section JS syntax that broke GitHub browser-chat smoke tests. See RELEASE-RC85.md.\n
+RC86 fixes task model picker (engine-aware/OpenCode models), caps task prompt growth to avoid context overflows, and improves task log metadata. See RELEASE-RC86.md.\n

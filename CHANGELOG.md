@@ -1,3 +1,9 @@
+## 1.0.0rc86
+
+- Tasks: model picker is engine-aware, accepts `?engine=...`, includes provider model names and OpenCode CLI models (including `opencode/iceman-free`), and the Tasks UI reloads models on engine change.
+- Tasks: cap prompt growth to reduce small-context startup overflows (bounded notepad injection, smaller conversation/reply injection, final prompt cap via `CODELABOON_TASK_PROMPT_MAX_CHARS` in watch/cloud worker).
+- Tasks: logs API returns 64 KiB tail plus attempt metadata and extra log names; Tasks UI shows status/phase/engine/failure metadata.
+
 ## 1.0.0rc85
 
 - Fix OpenCode default-engine DeepSeek browser chat: the browser reply guard rejects prompt echoes whose whitespace was normalized (for example newlines collapsed to spaces), and OpenCode no longer advertises tool calling for text-only browser models.

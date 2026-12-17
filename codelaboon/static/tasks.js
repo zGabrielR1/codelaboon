@@ -189,7 +189,8 @@ async function loadLogs(){
     const log=$('#task-log');const previous=log.scrollTop;
     const text=data.text||'No output yet. Waiting for the next attempt.';
     if(log.textContent!==text){log.textContent=text;log.scrollTop=autoScroll?log.scrollHeight:previous}
-    $('#log-meta').textContent=data.attempt?'Attempt '+data.attempt+(data.truncated?' · last 16 KiB':''):'No attempts recorded';
+    const meta=data.meta||{};const parts=[];if(data.attempt)parts.push('Attempt '+data.attempt);if(meta.status)parts.push(meta.status);if(meta.phase)parts.push('phase='+meta.phase);if(meta.engine)parts.push(meta.engine);if(meta.failure_kind)parts.push('failure='+meta.failure_kind);if(data.truncated)parts.push('last 64 KiB');if((data.extra_logs||[]).length)parts.push('also: '+data.extra_logs.join(', '));
+    $('#log-meta').textContent=parts.length?parts.join(' · '):'No attempts recorded';
   }catch(error){if(error.name!=='AbortError'&&identity===selectedId&&$('#log-meta'))$('#log-meta').textContent='Could not refresh output. '+error.message}
 }
 async function refresh(){
@@ -213,11 +214,23 @@ async function controlTask(action){
   try{const receipt=await api('/api/tasks/control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task:task.id,action})});await refresh();notice(receipt.message)}
   catch(error){notice(error.message);renderDetail()}
 }
+async function loadModels(){
+  const engine=$('#task-engine')?.value||'';
+  try{
+    const choices=await api('/api/tasks/models?engine='+encodeURIComponent(engine));
+    const options=(choices.models||[]).map(model=>new Option((model.name?model.name+' ('+model.id+')':model.id),model.id));
+    $('#task-model-choices').replaceChildren(...options);
+    if($('#settings-worker-choices'))$('#settings-worker-choices').replaceChildren(...options.map(o=>new Option(o.text,o.value)));
+    if($('#settings-planner-choices'))$('#settings-planner-choices').replaceChildren(...options.map(o=>new Option(o.text,o.value)));
+  }catch(_){/* keep manual entry available */}
+}
 function setEngine(){
   const engine=state?.engines.find(row=>row.id===$('#task-engine').value);
   if(engine?.native_account)$('#task-model').value='devin/account-default';else if($('#task-model').value.startsWith('devin/'))$('#task-model').value='free';
+  if(engine?.id==='opencode'&&(!$('#task-model').value||$('#task-model').value==='free'))$('#task-model').value='opencode/iceman-free';
   $('#task-workers').max=engine?.worker_limit||1;$('#task-workers').value=engine?.native_swarm?4:1;$('#task-workers').readOnly=!engine?.native_swarm;
   $('#engine-note').textContent=engine?.native_account?'Uses your signed-in Devin/Windsurf account and its quota/pricing. Choose devin/account-default or devin/MODEL. Independent checks still determine success.':engine?.native_swarm?'Jcode provides the native worker pool. The limit is a ceiling, not a count of active agents.':'This engine runs one portable coordinator per cycle. It uses the same policy, independent checks, task controls and monitoring.';
+  loadModels();
 }
 $('#new-task').onclick=()=>{
   if(!state){notice('Wait for task state to load, then retry.');return}
@@ -225,7 +238,6 @@ $('#new-task').onclick=()=>{
   const available=state.engines.find(engine=>engine.installed&&(!engineCompatibility()||engine.id==='jcode'));
   $('#task-engine').value=available?.id||'';$('#review-task').disabled=!available;const presetProject=new URLSearchParams(location.search).get('project');if(presetProject)$('#task-project').value=presetProject;else $('#task-project').value=$('#task-project').value||state.workspace;api('/api/settings').then(v=>{if(v.full_access_default)$('#task-full').checked=true;if(!presetProject&&v.default_project&&(!$('#task-project').value||$('#task-project').value===state.workspace))$('#task-project').value=v.default_project}).catch(()=>{});
   $('#task-fields').hidden=false;$('#task-review').hidden=true;$('#review-task').hidden=false;$('#confirm-task').hidden=true;$('#edit-task').hidden=true;$('#task-form-error').hidden=true;setEngine();$('#task-dialog').showModal();
-  api('/api/tasks/models').then(choices=>$('#task-model-choices').replaceChildren(...choices.models.map(model=>new Option(model.id,model.id)))).catch(()=>{});
 };
 $('#task-scope-preset').onchange=event=>{$('#task-scope').value=event.target.value};
 $('#task-scope').oninput=()=>{$('#task-scope-preset').value=''};
