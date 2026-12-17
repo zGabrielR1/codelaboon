@@ -1076,10 +1076,10 @@ class ExtensionAndBundleTests(TempConfigTest):
         self.assertIn("dirtySince", patch_text)
 
     def test_version_and_release_notes(self):
-        self.assertEqual(__version__, "1.0.0rc84")
-        self.assertTrue((ROOT / "RELEASE-RC84.md").is_file())
+        self.assertEqual(__version__, "1.0.0rc85")
+        self.assertTrue((ROOT / "RELEASE-RC85.md").is_file())
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-        self.assertIn("## 1.0.0rc84", changelog)
+        self.assertIn("## 1.0.0rc85", changelog)
 
 
 if __name__ == "__main__":

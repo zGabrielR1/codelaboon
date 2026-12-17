@@ -97,10 +97,10 @@ class VersionTests(unittest.TestCase):
     def test_version_and_release_notes(self):
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
-        self.assertEqual(__version__, "1.0.0rc84")
-        self.assertTrue((root / "RELEASE-RC84.md").is_file())
+        self.assertEqual(__version__, "1.0.0rc85")
+        self.assertTrue((root / "RELEASE-RC85.md").is_file())
         changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
-        self.assertIn("## 1.0.0rc84", changelog)
+        self.assertIn("## 1.0.0rc85", changelog)
 
 
 if __name__ == "__main__":

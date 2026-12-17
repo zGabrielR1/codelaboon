@@ -16,7 +16,6 @@ function renderBrowser(state){
  if(!browserWorking&&browserStatus.dataset.hint!==(state?.hint||'')){
   browserStatus.textContent=state?.hint||(browserEnabled?'Enabled locally. Test the browser connection before chatting.':'Enable the provider to prepare browser chat.');browserStatus.dataset.hint=state?.hint||'';
  }
- }
 }
 async function browserAction(action){
  browserWorking=true;browserSetup.disabled=true;browserTest.disabled=true;

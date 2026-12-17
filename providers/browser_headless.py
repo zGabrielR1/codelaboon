@@ -853,20 +853,29 @@ def _run_chat(
             # (some sites render the sent message in a node matching response selectors).
             if isinstance(latest, str):
                 normalized = latest.strip()
-                if normalized == prompt_text:
+                prompt_ws = " ".join(prompt_text.split())
+                normalized_ws = " ".join(normalized.split())
+                if normalized == prompt_text or normalized_ws == prompt_ws:
                     latest = None
                 elif prompt_text and len(prompt_text) > 80:
                     probe = prompt_text[: min(len(prompt_text), 300)]
-                    if normalized.startswith(probe):
+                    probe_ws = " ".join(probe.split())
+                    if normalized.startswith(probe) or (probe_ws and normalized_ws.startswith(probe_ws)):
                         latest = None
                     else:
-                        # Tolerate small rendering differences (dropped/changed leading chars).
+                        # Tolerate small rendering differences (dropped/changed leading chars
+                        # or whitespace normalization such as newlines rendered as spaces).
                         mid = prompt_text[min(20, len(prompt_text) // 4): min(220, len(prompt_text))]
+                        mid_ws = " ".join(mid.split())
                         pos = normalized.find(mid) if len(mid) >= 60 else -1
+                        if pos == -1 and len(mid_ws) >= 60:
+                            pos = normalized_ws.find(mid_ws)
                         if pos != -1 and pos < 80:
                             latest = None
-                if latest is not None and prompt_text and normalized.startswith(prompt_text):
-                    tail = normalized[len(prompt_text):].strip()
+                if latest is not None and prompt_text and (
+                    normalized.startswith(prompt_text) or normalized_ws.startswith(prompt_ws)
+                ):
+                    tail = normalized_ws[len(prompt_ws):].strip() if normalized_ws.startswith(prompt_ws) else normalized[len(prompt_text):].strip()
                     # Allow a real answer that happens to quote a short prompt; only
                     # drop when the remainder is empty/tiny UI chrome.
                     if len(tail) < 120:

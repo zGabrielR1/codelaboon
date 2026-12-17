@@ -1,3 +1,8 @@
+## 1.0.0rc85
+
+- Fix OpenCode default-engine DeepSeek browser chat: the browser reply guard rejects prompt echoes whose whitespace was normalized (for example newlines collapsed to spaces), and OpenCode no longer advertises tool calling for text-only browser models.
+- Fix the Connections page browser section JavaScript syntax error (stray closing brace in `renderBrowser()`) that prevented browser connection rows from rendering and broke the GitHub browser-chat smoke job.
+
 ## 1.0.0rc84
 
 - Harden browser-chat echo guard for rendered prompt differences: detect long prompt echoes when a distinctive prompt chunk appears near the start of the captured response (fixes OpenCode/DeepSeek prompt echo with minor leading-character differences).

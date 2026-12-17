@@ -1,1 +1,1 @@
-RC84 hardens browser-chat echo detection for rendered prompt differences (OpenCode/DeepSeek prompt echo with minor leading-character differences). See RELEASE-RC84.md.\n
+RC85 fixes the OpenCode default engine with DeepSeek browser chat (whitespace-normalized echo guard, no tool-calling advertisement for text-only browser models) and repairs the Connections page browser section JS syntax that broke GitHub browser-chat smoke tests. See RELEASE-RC85.md.\n
