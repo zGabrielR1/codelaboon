@@ -1,4 +1,4 @@
-## 1.0.0rc86
+## 1.0.0rc87
 
 - Tasks: model picker is engine-aware, accepts `?engine=...`, includes provider model names and OpenCode CLI models (including `opencode/iceman-free`), and the Tasks UI reloads models on engine change.
 - Tasks: cap prompt growth to reduce small-context startup overflows (bounded notepad injection, smaller conversation/reply injection, final prompt cap via `CODELABOON_TASK_PROMPT_MAX_CHARS` in watch/cloud worker).

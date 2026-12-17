@@ -1,1 +1,2 @@
-RC86 fixes task model picker (engine-aware/OpenCode models), caps task prompt growth to avoid context overflows, and improves task log metadata. See RELEASE-RC86.md.\n
+﻿RC87 ships task model picker (engine-aware/OpenCode models), prompt caps to avoid context overflows, clearer task log metadata, and a CI test alignment for the 64 KiB log tail. See RELEASE-RC87.md.
+

@@ -100,7 +100,7 @@ class TaskGui(unittest.TestCase):
         identity=self.post('/api/tasks',self.body()).json()['task']
         attempt=self.root/'work-runtime'/'attempt';attempt.mkdir()
         (attempt/'result.json').write_text(json.dumps({'task':identity,'status':'failed','exit_code':1,'started':1}))
-        (attempt/'output.log').write_text('x'*20000+'\npassword=private-value\nBearer private-token\nsk-private-key\n<script>bad()</script>')
+        (attempt/'output.log').write_text('x'*70000+'\npassword=private-value\nBearer private-token\nsk-private-key\n<script>bad()</script>')
         data=self.client.get(self.url+'/api/tasks/logs?task='+identity,headers=self.headers).json()
         self.assertTrue(data['truncated']);self.assertNotIn('private-value',data['text']);self.assertNotIn('private-token',data['text']);self.assertNotIn('sk-private-key',data['text'])
         self.assertEqual(self.client.get(self.url+'/api/tasks/logs?task=../outside',headers=self.headers).status_code,400)
