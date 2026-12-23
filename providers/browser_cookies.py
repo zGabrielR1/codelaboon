@@ -584,7 +584,7 @@ def _storage_from_payload(data: Any, origins: tuple[str, ...] | None = None) -> 
 def parse_storage_file(path: Path, origins: tuple[str, ...] | None = None) -> dict[str, dict[str, str]]:
     """Parse an explicit localStorage/sessionStorage JSON export."""
     try:
-        raw = path.read_text(encoding="utf-8", errors="replace")
+        raw = path.read_text(encoding="utf-8-sig", errors="replace")
     except OSError:
         return {"localStorage": {}, "sessionStorage": {}}
     try:

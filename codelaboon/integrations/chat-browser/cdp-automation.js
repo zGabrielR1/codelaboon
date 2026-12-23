@@ -353,7 +353,7 @@
   function loginPage(url) {
     try {
       const parsed = new URL(url);
-      return /(^|\/)(login|signin|sign-in|auth|oauth|sso|signup)(\/|$)/i.test(parsed.pathname) ||
+      return /(^|\/)(login|sign[-_]?in|auth|oauth|sso|sign[-_]?up)(\/|$)/i.test(parsed.pathname) ||
         /(^|\.)(accounts|login|auth)\./i.test(parsed.hostname);
     } catch (error) {
       return false;

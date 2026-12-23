@@ -75,6 +75,10 @@ class BrowserChatError(ValueError):
     """The signed-in chat page could not complete the request."""
 
 
+class BrowserEngineError(BrowserChatError):
+    """The engine failed before the prompt was sent, so another engine may retry."""
+
+
 def _browser_root() -> Path:
     return config_dir() / "browser"
 
@@ -403,12 +407,16 @@ class HeadlessBrowser:
         binary: Path | None = None,
         download: bool = True,
         startup_timeout: float = 45.0,
+        engine: str | None = None,
     ):
         self.site = site
         self.start_url = start_url
         self.binary = binary
         self.download = download
         self.startup_timeout = startup_timeout
+        self.requested_engine = (
+            engine or os.environ.get("CODELABOON_BROWSER_ENGINE", "")
+        ).strip().lower()
         self.client: CDPClient | None = None
         self.endpoint: str | None = None
         self.process: subprocess.Popen | None = None
@@ -444,17 +452,18 @@ class HeadlessBrowser:
             return self
 
         errors: list[str] = []
-        try:
-            target = self.binary or find_obscura(download=self.download)
-            self._start_obscura(target)
-            return self
-        except Exception as error:
-            message = str(error) if isinstance(error, BrowserUnavailableError) else (
-                f"Could not prepare Obscura: {error}"
-            )
-            errors.append(message)
-            self.close()
-            self._closed = False
+        if self.requested_engine != "chromium":
+            try:
+                target = self.binary or find_obscura(download=self.download)
+                self._start_obscura(target)
+                return self
+            except Exception as error:
+                message = str(error) if isinstance(error, BrowserUnavailableError) else (
+                    f"Could not prepare Obscura: {error}"
+                )
+                errors.append(message)
+                self.close()
+                self._closed = False
 
         try:
             target = self._find_chromium()
@@ -610,6 +619,9 @@ class HeadlessBrowser:
         if hasattr(os, "geteuid") and os.geteuid() == 0:
             command.append("--no-sandbox")
         command.append("about:blank")
+        # A port file left by an earlier run would point at a dead browser.
+        active_port = user_data / "DevToolsActivePort"
+        active_port.unlink(missing_ok=True)
         self.log_handle = log_path.open("ab")
         _private_file(log_path)
         try:
@@ -622,7 +634,6 @@ class HeadlessBrowser:
             )
         except OSError as error:
             raise BrowserUnavailableError(f"Could not start the Chromium browser: {error}") from error
-        active_port = user_data / "DevToolsActivePort"
         deadline = time.monotonic() + self.startup_timeout
         endpoint = None
         while time.monotonic() < deadline:
@@ -652,6 +663,17 @@ class HeadlessBrowser:
             self.client = CDPClient(endpoint, connect_timeout=15.0)
         except CDPError as error:
             raise BrowserUnavailableError(f"Could not connect to the Chromium browser: {error}") from error
+
+    def diagnostics(self) -> str:
+        """Short engine state for error messages; read before close()."""
+        parts = []
+        if self.process is not None and self.process.poll() is not None:
+            parts.append(f"the browser process exited with status {self.process.returncode}")
+        if self.temp_directory:
+            tail = _read_tail(Path(self.temp_directory) / "browser.log")
+            if tail:
+                parts.append(f"browser log: {tail}")
+        return "; ".join(parts)
 
     def close(self) -> None:
         if self._closed:
@@ -778,6 +800,7 @@ def _run_chat(
     if client is None:
         raise BrowserUnavailableError("The headless browser did not expose a CDP connection.")
     session: CDPSession | None = None
+    prompt_sent = False
     try:
         session = open_page(client, url="about:blank")
         imported = browser_cookies.import_cookies(site)
@@ -785,7 +808,7 @@ def _run_chat(
             try:
                 set_cookies(client, session, imported)
             except CDPError as error:
-                raise BrowserChatError(f"Could not import {label} cookies: {error}") from error
+                raise BrowserEngineError(f"Could not import {label} cookies ({backend}): {error}") from error
         imported_storage = browser_cookies.import_storage(site)
         storage_script = None
         if imported_storage["localStorage"] or imported_storage["sessionStorage"]:
@@ -800,7 +823,7 @@ def _run_chat(
             try:
                 session.evaluate(storage_script)
             except CDPBridgeError as error:
-                raise BrowserChatError(f"Could not import {label} browser storage: {error}") from error
+                raise BrowserEngineError(f"Could not import {label} browser storage ({backend}): {error}") from error
         _inject_automation(session)
 
         # Heavy SPAs (DeepSeek/Claude) can take a while to load in Obscura.
@@ -826,12 +849,23 @@ def _run_chat(
             time.sleep(0.25)
         else:
             if last_page_error is not None:
-                raise BrowserChatError(f"{label} page became unavailable: {last_page_error}") from last_page_error
+                raise BrowserEngineError(
+                    f"{label} page became unavailable ({backend}): {last_page_error}"
+                ) from last_page_error
             if not (snapshot and snapshot.get("ok") and snapshot.get("signedIn")):
-                raise _login_error(site, label)
+                # Path only: queries and fragments can carry sign-in tokens.
+                where = str((snapshot or {}).get("url") or "").split("?")[0].split("#")[0]
+                title = str((snapshot or {}).get("title") or "")[:80]
+                raise BrowserEngineError(
+                    f"Page was at {where or 'unknown'} (title: {title!r}). "
+                    f"{label} chat box did not appear within {int(sign_in_wait)} seconds ({backend}). "
+                    "The page did not finish loading in this engine, or the session is not signed in."
+                )
         if login_detected or not (snapshot and snapshot.get("ok") and snapshot.get("signedIn")):
             raise _login_error(site, label)
 
+        # From here on the site may have received the prompt: never retry it.
+        prompt_sent = True
         sent = _send_prompt(session, prompt)
         if not sent.get("ok"):
             error = sent.get("error") if isinstance(sent.get("error"), str) else "The chat page rejected the prompt."
@@ -899,10 +933,14 @@ def _run_chat(
         )
     except BrowserChatError:
         raise
-    except CDPBridgeError as error:
-        raise BrowserChatError(str(error)) from error
-    except CDPError as error:
-        raise BrowserChatError(f"{label} browser automation failed: {error}") from error
+    except (CDPBridgeError, CDPError) as error:
+        stage = "after sending the prompt" if prompt_sent else "while loading the page"
+        message = f"{label} browser automation failed ({backend}, {stage}): {error}"
+        details = browser.diagnostics()
+        if details:
+            message = f"{message} [{details}]"
+        failure = BrowserChatError if prompt_sent else BrowserEngineError
+        raise failure(message) from error
     finally:
         if session is not None:
             close_page(client, session)
@@ -918,10 +956,15 @@ def chat(
     timeout: float | None = None,
     start_url_override: str | None = None,
 ) -> str:
-    """Send one prompt to a chat site in a fresh headless browser page."""
+    """Send one prompt to a chat site in a fresh headless browser page.
+
+    If Obscura starts but cannot load or drive the page, the prompt is retried
+    once in an installed Chromium-family browser, as long as it was never sent.
+    """
     del background, start_url_override  # kept in the signature for bridge parity
     effective_timeout = timeout if timeout is not None else REPLY_TIMEOUT
-    with HeadlessBrowser(site, start_url=start_url) as browser:
+
+    def attempt(browser: HeadlessBrowser) -> str:
         return _run_chat(
             browser,
             prompt,
@@ -931,3 +974,18 @@ def chat(
             backend=browser.engine,
             timeout=effective_timeout,
         )
+
+    with HeadlessBrowser(site, start_url=start_url) as browser:
+        try:
+            return attempt(browser)
+        except BrowserEngineError as error:
+            if browser.engine != "obscura" or browser.requested_engine == "obscura":
+                raise
+            first = error
+    # BrowserUnavailableError must not escape here: callers treat it as
+    # "no headless engine at all" and switch to the browser extension.
+    try:
+        with HeadlessBrowser(site, start_url=start_url, engine="chromium") as browser:
+            return attempt(browser)
+    except (BrowserUnavailableError, BrowserChatError) as error:
+        raise BrowserChatError(f"{first} Retry in Chrome/Edge also failed: {error}") from error
