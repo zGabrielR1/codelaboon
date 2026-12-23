@@ -64,9 +64,9 @@ class OpenCodeBrowserConfigTests(unittest.TestCase):
 class VersionTests(unittest.TestCase):
     def test_version(self):
         root = Path(__file__).resolve().parents[1]
-        self.assertEqual(__version__, "1.0.0rc87")
-        self.assertTrue((root / "RELEASE-RC87.md").is_file())
-        self.assertIn("## 1.0.0rc87", (root / "CHANGELOG.md").read_text(encoding="utf-8"))
+        self.assertEqual(__version__, "1.0.0rc88")
+        self.assertTrue((root / "RELEASE-RC88.md").is_file())
+        self.assertIn("## 1.0.0rc88", (root / "CHANGELOG.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

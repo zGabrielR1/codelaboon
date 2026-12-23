@@ -1,3 +1,7 @@
+## 1.0.0rc88
+
+- Plan desktop-app model routing (Claude desktop/extension, Codex, Antigravity IDE) as phased network/API-level routing into Codelaboon models, without desktop-app recompilation. See docs/desktop-app-routing.md.
+
 ## 1.0.0rc87
 
 - Tasks: model picker is engine-aware, accepts `?engine=...`, includes provider model names and OpenCode CLI models (including `opencode/iceman-free`), and the Tasks UI reloads models on engine change.
