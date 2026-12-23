@@ -1,3 +1,8 @@
+## Unreleased
+
+- Obscura is abandoned for future releases because browser chat does not work reliably with it. It is not yet removed; set `CODELABOON_BROWSER_ENGINE=chromium` to skip it. See docs/obscura.md.
+- Retry in Chrome/Edge when Obscura fails before the prompt is sent, and recognise `/sign_in` as a login page.
+
 ## 1.0.0rc90
 
 - Fix browser chat Obscura timeouts (DeepSeek/Kimi/GLM/Claude): keep headless as the real path (no extension fallback on chat errors), but give heavy SPAs more time to load/sign in (up to 75s sign-in window, 45s Obscura startup) so the page is ready before sending.

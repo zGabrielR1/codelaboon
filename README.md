@@ -296,6 +296,8 @@ prepares Codelaboon's headless engine on first use, and imports only Claude.ai
 cookies (plus Claude.ai localStorage from a local Firefox profile or explicit
 export) into an isolated profile.
 
+> **Note:** Obscura is being abandoned because browser chat does not work reliably with it. Until it is removed, set `CODELABOON_BROWSER_ENGINE=chromium`. See [docs/obscura.md](docs/obscura.md).
+
 Headless chat runs on [Obscura](https://github.com/h4ckf0r0day/obscura), a
 self-contained browser engine driven over the Chrome DevTools Protocol. On
 first use Codelaboon downloads the pinned Obscura release lazily, verifies it
