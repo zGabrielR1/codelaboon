@@ -1,4 +1,4 @@
-"""Text chat through a signed-in chat website in a headless browser.
+﻿"""Text chat through a signed-in chat website in a headless browser.
 
 Codelaboon drives the chat page over the Chrome DevTools Protocol using its
 own isolated Obscura (or Chromium-family) profile, so no specific desktop
@@ -55,7 +55,7 @@ def enable_site(site):
 def browser_status(site):
     """What detection can actually prove about a browser-chat site.
 
-    ``enabled`` is only the local setup marker — being signed in (and,
+    ``enabled`` is only the local setup marker ÔÇö being signed in (and,
     for the extension fallback, the add-on being loaded) can only be
     proven by running the bridge (Test connection). This reports the
     marker, Firefox presence/default status, and extension files so
@@ -77,7 +77,7 @@ def browser_status(site):
         manifest_found = False
     hints = []
     if marker.is_file():
-        hints.append("setup done — test the connection to verify sign-in "
+        hints.append("setup done ÔÇö test the connection to verify sign-in "
                      "(headless engine imports your browser cookies automatically)")
     else:
         hints.append("not set up: run Setup, sign in to the site in any "
@@ -87,10 +87,10 @@ def browser_status(site):
         if is_default is False:
             hints.append("not the default browser (fallback launches Firefox directly)")
     else:
-        hints.append("extension fallback: Firefox not found — install it or set CODELABOON_FIREFOX")
+        hints.append("extension fallback: Firefox not found ÔÇö install it or set CODELABOON_FIREFOX")
     if not manifest_found:
         hints.append("extension fallback files missing from this installation")
-    hints.append("temporary extension add-ons unload when the browser closes — reload after a restart")
+    hints.append("temporary extension add-ons unload when the browser closes ÔÇö reload after a restart")
     return {
         "enabled": marker.is_file(),
         "firefox_found": bool(executable),
@@ -126,13 +126,16 @@ def bridge_chat(prompt, *, background=False, site="claude"):
             label=config["label"],
             start_url=config["start_url"],
             background=background,
+            timeout=120.0,
         )
-    except browser_headless.BrowserUnavailableError as unavailable:
+    except (browser_headless.BrowserUnavailableError, browser_headless.BrowserChatError) as headless_error:
+        # Obscura/headless can be slow or fail to load heavy SPAs; fall back to the
+        # pre-Obscura extension bridge when available.
         try:
             return extension_chat(prompt, background=background, site=site)
         except ValueError as error:
             raise ValueError(
-                f"{unavailable} The browser extension fallback also did not connect: {error}"
+                f"{headless_error} The browser extension fallback also did not connect: {error}"
             ) from error
 
 
@@ -246,7 +249,7 @@ class KimiProvider(BaseBrowserChatProvider):
     site_id = "kimi"
     site_label = "Kimi"
     display_name = "Kimi (Browser)"
-    model_names = {MODEL: "Kimi · Browser default"}
+    model_names = {MODEL: "Kimi ┬À Browser default"}
     model_descriptions = {MODEL: "Text chat using the model available in your signed-in Kimi session."}
 
 
@@ -256,7 +259,7 @@ class GLMProvider(BaseBrowserChatProvider):
     site_id = "glm"
     site_label = "GLM"
     display_name = "GLM (Browser)"
-    model_names = {MODEL: "GLM · Browser default"}
+    model_names = {MODEL: "GLM ┬À Browser default"}
     model_descriptions = {MODEL: "Text chat using the model available in your signed-in GLM (Z.ai) session."}
 
 
@@ -266,5 +269,5 @@ class DeepSeekProvider(BaseBrowserChatProvider):
     site_id = "deepseek"
     site_label = "DeepSeek"
     display_name = "DeepSeek (Browser)"
-    model_names = {MODEL: "DeepSeek · Browser default"}
+    model_names = {MODEL: "DeepSeek ┬À Browser default"}
     model_descriptions = {MODEL: "Text chat using the model available in your signed-in DeepSeek session."}

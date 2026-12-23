@@ -402,7 +402,7 @@ class HeadlessBrowser:
         start_url: str | None = None,
         binary: Path | None = None,
         download: bool = True,
-        startup_timeout: float = 30.0,
+        startup_timeout: float = 45.0,
     ):
         self.site = site
         self.start_url = start_url
@@ -803,7 +803,10 @@ def _run_chat(
                 raise BrowserChatError(f"Could not import {label} browser storage: {error}") from error
         _inject_automation(session)
 
-        deadline = time.monotonic() + min(20.0, max(5.0, timeout))
+        # Heavy SPAs (DeepSeek/Claude) can take a while to load in Obscura.
+        # Leave enough time for the reply phase and for extension fallback.
+        sign_in_wait = min(75.0, max(20.0, timeout - 45.0))
+        deadline = time.monotonic() + sign_in_wait
         snapshot: dict[str, Any] | None = None
         login_detected = False
         last_page_error: CDPBridgeError | None = None

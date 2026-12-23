@@ -1,0 +1,37 @@
+﻿"""RC89: browser chat falls back to extension on headless timeout/error."""
+import unittest
+from unittest import mock
+
+from codelaboon import __version__
+
+
+class BrowserFallbackTests(unittest.TestCase):
+    def test_bridge_chat_falls_back_on_headless_chat_error(self):
+        from providers import browser_chat, browser_headless
+
+        with mock.patch.object(browser_headless, 'chat', side_effect=browser_headless.BrowserChatError('timeout')):
+            with mock.patch.object(browser_chat, 'extension_chat', return_value='ok') as ext:
+                out = browser_chat.bridge_chat('hi', site='deepseek')
+        self.assertEqual(out, 'ok')
+        ext.assert_called_once()
+
+    def test_bridge_chat_falls_back_on_unavailable(self):
+        from providers import browser_chat, browser_headless
+
+        with mock.patch.object(browser_headless, 'chat', side_effect=browser_headless.BrowserUnavailableError('no browser')):
+            with mock.patch.object(browser_chat, 'extension_chat', return_value='ok') as ext:
+                out = browser_chat.bridge_chat('hi', site='deepseek')
+        self.assertEqual(out, 'ok')
+        ext.assert_called_once()
+
+
+class VersionTests(unittest.TestCase):
+    def test_version(self):
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[1]
+        self.assertEqual(__version__, '1.0.0rc89')
+        self.assertTrue((root / 'RELEASE-RC89.md').is_file())
+
+
+if __name__ == '__main__':
+    unittest.main()

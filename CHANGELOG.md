@@ -1,3 +1,7 @@
+## 1.0.0rc89
+
+- Fix browser chat (DeepSeek/Kimi/GLM/Claude) timeouts under Obscura: fall back to the extension bridge on headless chat errors/timeouts, increase sign-in/startup waits, and cap headless timeout before fallback.
+
 ## 1.0.0rc88
 
 - Plan desktop-app model routing (Claude desktop/extension, Codex, Antigravity IDE) as phased network/API-level routing into Codelaboon models, without desktop-app recompilation. See docs/desktop-app-routing.md.

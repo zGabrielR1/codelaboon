@@ -1,1 +1,1 @@
-RC88 records the phased desktop-app model routing plan (Claude desktop/extension, Codex, Antigravity IDE) via network/API-level routing; no runtime behavior change. See docs/desktop-app-routing.md.\n
+RC89 fixes browser chat Obscura timeouts by falling back to the extension bridge on headless errors/timeouts and using safer sign-in/startup waits. See RELEASE-RC89.md.\n
