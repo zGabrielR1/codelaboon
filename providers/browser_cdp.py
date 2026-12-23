@@ -1,6 +1,6 @@
 """Dependency-free Chrome DevTools Protocol client and page helpers.
 
-Obscura and Chromium both expose CDP over a loopback WebSocket.  This module
+Chromium-family browsers expose CDP over a loopback WebSocket.  This module
 implements the small subset Codelaboon needs with the Python standard library
 only: the WebSocket handshake/framing, browser discovery, target sessions,
 navigation, evaluation, cookies, and clean shutdown.  No browser automation

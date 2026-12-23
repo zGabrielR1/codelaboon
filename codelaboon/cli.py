@@ -645,13 +645,15 @@ class CodelaboonCLI:
         subparsers.add_parser("claude", help="Open Claude Code on Codelaboon free models")
         browser = subparsers.add_parser("claude-browser", help="Set up or test the Claude.ai browser provider")
         browser_commands = browser.add_subparsers(dest="browser_action", required=True)
-        browser_commands.add_parser("setup", help="Open Claude.ai in your default browser and prepare browser chat")
+        browser_commands.add_parser("setup", help="Prepare Claude.ai browser chat")
         browser_commands.add_parser("test", help="Send one live test prompt through the signed-in browser")
+        browser_commands.add_parser("login", help="Sign in to Claude.ai in Codelaboon's own browser profile")
         for site_name, site_label in (("kimi", "Kimi"), ("deepseek", "DeepSeek"), ("glm", "GLM (Z.ai)")):
             site_browser = subparsers.add_parser(f"{site_name}-browser", help=f"Set up or test the {site_label} browser provider")
             site_commands = site_browser.add_subparsers(dest="browser_action", required=True)
-            site_commands.add_parser("setup", help=f"Open {site_label} in your default browser and prepare browser chat")
+            site_commands.add_parser("setup", help=f"Prepare {site_label} browser chat")
             site_commands.add_parser("test", help="Send one live test prompt through the signed-in browser")
+            site_commands.add_parser("login", help=f"Sign in to {site_label} in Codelaboon's own browser profile")
 
         subparsers.add_parser("ide", help="Connect official engine editor integrations to Codelaboon")
         subparsers.add_parser("proxy", help="Run a stable loopback gateway for desktop apps and editors")
@@ -801,6 +803,18 @@ class CodelaboonCLI:
             return
 
         if args.command in ("claude-browser", "kimi-browser", "deepseek-browser", "glm-browser"):
+            site_name = args.command.removesuffix("-browser")
+            if args.browser_action == "login":
+                from providers import browser_headless
+                from providers.browser_chat import enable_site
+                from providers.claude.firefox_bridge import SITES
+                try:
+                    enable_site(site_name)
+                    browser_headless.login(site_name, label=SITES[site_name]["label"],
+                                           start_url=SITES[site_name]["start_url"])
+                except (ValueError, RuntimeError, OSError) as error:
+                    parser.exit(1, f"{site_name} browser: {error}\n")
+                return
             site_name = args.command.removesuffix("-browser")
             try:
                 if site_name == "claude":

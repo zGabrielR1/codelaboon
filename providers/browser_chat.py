@@ -1,10 +1,9 @@
 ﻿"""Text chat through a signed-in chat website in a headless browser.
 
 Codelaboon drives the chat page over the Chrome DevTools Protocol using its
-own isolated Obscura (or Chromium-family) profile, so no specific desktop
-browser or browser add-on is required.  Sign in once in any browser; only the
-site's cookies and local storage are imported into Codelaboon's owner-only
-profile.  The
+own Chrome/Edge/Chromium profile, so no specific desktop
+browser or browser add-on is required.  Sign in once with the ``login``
+command, which opens Codelaboon's owner-only profile for the site.  The
 existing browser-extension loopback bridge remains as a fallback when no
 headless engine is available.  These providers are text-only (no tool
 calling) and join Free (Auto) routing when enabled; they are never probed
@@ -14,7 +13,6 @@ automatically.
 import json
 import secrets
 import time
-import webbrowser
 from pathlib import Path
 
 from requests import Response
@@ -78,10 +76,10 @@ def browser_status(site):
     hints = []
     if marker.is_file():
         hints.append("setup done ÔÇö test the connection to verify sign-in "
-                     "(headless engine imports your browser cookies automatically)")
+                     "(sign in with codelaboon <site>-browser login)")
     else:
-        hints.append("not set up: run Setup, sign in to the site in any "
-                     "browser, then Test connection")
+        hints.append("not set up: run Setup, sign in with the login command, "
+                     "then Test connection")
     if executable:
         hints.append(f"Firefox found ({executable}, extension fallback)")
         if is_default is False:
@@ -105,13 +103,10 @@ def setup_site(site):
     manifest = enable_site(site)
     config = SITES[site]
     label = config["label"]
-    print("Codelaboon's headless browser engine needs no specific browser; it is prepared automatically on first test or chat.")
-    print(f"Sign in to {label} in any browser (Firefox, Chrome, Edge, Brave, or Chromium), then run codelaboon {site}-browser test.")
+    print("Codelaboon uses your installed Chrome, Edge, Chromium, or Brave.")
+    print(f"Run codelaboon {site}-browser login to sign in, then codelaboon {site}-browser test.")
     print(f"Optional extension fallback manifest: {manifest}")
     print("Extension fallback: temporary add-ons unload when the browser closes; reload after a restart.")
-    print(f"Cookie import from your browser is automatic; an export can also be placed at {browser_headless.cookie_import_dir() / (site + '.json')}.")
-    print(f"If {label} keeps its sign-in in localStorage, export it as JSON to {browser_headless.cookie_import_dir() / (site + '-storage.json')}.")
-    webbrowser.open(config["start_url"], new=2)
 
 
 def bridge_chat(prompt, *, background=False, site="claude"):

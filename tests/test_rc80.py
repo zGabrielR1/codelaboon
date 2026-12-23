@@ -2,7 +2,6 @@
 
 import base64
 import hashlib
-import io
 import json
 import os
 import shutil
@@ -13,7 +12,6 @@ import tempfile
 import threading
 import time
 import unittest
-import zipfile
 from contextlib import nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -39,9 +37,8 @@ class TempConfigTest(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
         keys = [
-            "CODELABOON_OBSCURA_DIR", "CODELABOON_OBSCURA_BIN", "CODELABOON_OBSCURA_NO_DOWNLOAD",
-            "CODELABOON_OBSCURA_RELEASE_URL", "CODELABOON_BROWSER_CDP_URL",
-            "CODELABOON_BROWSER_CDP_TOKEN", "OBSCURA_CDP_TOKEN", "CODELABOON_BROWSER_BIN",
+            "CODELABOON_BROWSER_CDP_URL",
+            "CODELABOON_BROWSER_CDP_TOKEN", "CODELABOON_BROWSER_BIN",
             "CODELABOON_BROWSER_ALLOW_PRIVATE_NETWORK", "CODELABOON_BROWSER_COOKIE_FILE",
             "CODELABOON_BROWSER_COOKIES", "CODELABOON_FIREFOX_PROFILE_DIR",
             "CODELABOON_CHROMIUM_PROFILE_DIR", "CODELABOON_CHROME_COOKIE_KEY",
@@ -55,195 +52,6 @@ class TempConfigTest(unittest.TestCase):
         self.addCleanup(self.environment.stop)
         for key in keys:
             os.environ.pop(key, None)
-
-
-class HeadlessInstallTests(TempConfigTest):
-    def test_obscura_asset_names_by_platform(self):
-        self.assertEqual(browser_headless.obscura_asset("linux", "x86_64"),
-                         "obscura-x86_64-linux-stealth.tar.gz")
-        self.assertEqual(browser_headless.obscura_asset("linux", "aarch64"),
-                         "obscura-aarch64-linux-stealth.tar.gz")
-        self.assertEqual(browser_headless.obscura_asset("darwin", "arm64"),
-                         "obscura-aarch64-macos-stealth.tar.gz")
-        self.assertEqual(browser_headless.obscura_asset("darwin", "x86_64"),
-                         "obscura-x86_64-macos-stealth.tar.gz")
-        self.assertEqual(browser_headless.obscura_asset("win32", "AMD64"),
-                         "obscura-x86_64-windows-stealth.zip")
-        with self.assertRaises(browser_headless.BrowserUnavailableError):
-            browser_headless.obscura_asset("linux", "riscv64")
-        with self.assertRaises(browser_headless.BrowserUnavailableError):
-            browser_headless.obscura_asset("plan9", "x86_64")
-        with self.assertRaises(browser_headless.BrowserUnavailableError):
-            browser_headless.obscura_asset("win32", "aarch64")
-
-    def test_fetch_checksums_parses_sha256sums_and_errors(self):
-        digest = "a" * 64
-        body = (
-            f"{digest}  obscura-x86_64-linux-stealth.tar.gz\n"
-            "not-a-digest  ignored.tar.gz\n"
-            f"{'b' * 64} *obscura-x86_64-windows-stealth.zip\n"
-        ).encode()
-
-        class Response:
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *args):
-                return False
-
-            def read(self, limit):
-                return body
-
-        with patch("urllib.request.urlopen", return_value=Response()):
-            checksums = browser_headless._fetch_checksums("https://example.invalid/release")
-        self.assertEqual(checksums["obscura-x86_64-linux-stealth.tar.gz"], digest)
-        self.assertEqual(checksums["obscura-x86_64-windows-stealth.zip"], "b" * 64)
-        self.assertNotIn("ignored.tar.gz", checksums)
-
-        with patch("urllib.request.urlopen", side_effect=OSError("offline")):
-            with self.assertRaisesRegex(browser_headless.BrowserUnavailableError, "SHA256SUMS"):
-                browser_headless._fetch_checksums("https://example.invalid/release")
-
-    def test_safe_extract_tar_and_zip_ignore_unsafe_or_extra_entries(self):
-        tar_path = self.root / "obscura.tar.gz"
-        with tarfile.open(tar_path, "w:gz") as archive:
-            for name, data in [("obscura", b"browser"), ("obscura-worker", b"worker")]:
-                info = tarfile.TarInfo(name)
-                info.size = len(data)
-                archive.addfile(info, io.BytesIO(data))
-            for name, data in [("../evil", b"bad"), ("sub/extra", b"bad"), ("/abs", b"bad")]:
-                info = tarfile.TarInfo(name)
-                info.size = len(data)
-                archive.addfile(info, io.BytesIO(data))
-            link = tarfile.TarInfo("obscura-link")
-            link.type = tarfile.SYMTYPE
-            link.linkname = "/bin/sh"
-            archive.addfile(link)
-        destination = self.root / "tar-out"
-        destination.mkdir()
-        browser_headless._safe_extract_tar(tar_path, destination)
-        self.assertEqual(sorted(path.name for path in destination.iterdir()),
-                         ["obscura", "obscura-worker"])
-        self.assertEqual((destination / "obscura").read_bytes(), b"browser")
-        self.assertFalse((self.root / "evil").exists())
-
-        zip_path = self.root / "obscura.zip"
-        with zipfile.ZipFile(zip_path, "w") as archive:
-            archive.writestr("obscura.exe", b"browser")
-            archive.writestr("bundle/obscura-worker.exe", b"worker")
-            archive.writestr("notes.txt", b"ignored")
-            archive.writestr("../evil.exe", b"bad")
-        zip_out = self.root / "zip-out"
-        zip_out.mkdir()
-        browser_headless._safe_extract_zip(zip_path, zip_out)
-        self.assertEqual(sorted(path.name for path in zip_out.iterdir()),
-                         ["obscura-worker.exe", "obscura.exe"])
-        self.assertFalse((self.root / "evil.exe").exists())
-
-    def make_archive(self) -> tuple[bytes, str]:
-        buffer = io.BytesIO()
-        with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
-            for name, data in [("obscura", b"#!/bin/sh\nexit 0\n"), ("obscura-worker", b"worker")]:
-                info = tarfile.TarInfo(name)
-                info.size = len(data)
-                info.mode = 0o755
-                archive.addfile(info, io.BytesIO(data))
-        data = buffer.getvalue()
-        return data, hashlib.sha256(data).hexdigest()
-
-    def test_install_obscura_verifies_checksum_and_permissions(self):
-        archive, digest = self.make_archive()
-        asset = "obscura-x86_64-linux-stealth.tar.gz"
-        install_root = self.root / "installed-obscura"
-        os.environ["CODELABOON_OBSCURA_DIR"] = str(install_root)
-
-        def fake_download(url, destination, **kwargs):
-            self.assertTrue(url.endswith("/" + asset))
-            destination.write_bytes(archive)
-
-        with patch.object(browser_headless, "_fetch_checksums", return_value={asset: digest}), \
-                patch.object(browser_headless, "_download", side_effect=fake_download):
-            binary = browser_headless.install_obscura(base_url="https://example.invalid", asset=asset)
-        self.assertEqual(binary, install_root / "obscura")
-        self.assertTrue(os.access(binary, os.X_OK))
-        self.assertTrue((install_root / "obscura-worker").is_file())
-        self.assertEqual(install_root.stat().st_mode & 0o777, 0o700)
-        self.assertEqual(binary.stat().st_mode & 0o777, 0o700)
-        # Existing binary short-circuits download checks.
-        with patch.object(browser_headless, "_fetch_checksums", side_effect=AssertionError("should not fetch")):
-            self.assertEqual(browser_headless.install_obscura(), binary)
-
-    def test_install_obscura_rejects_bad_checksum_and_missing_manifest_entry(self):
-        archive, _digest = self.make_archive()
-        asset = "obscura-x86_64-linux-stealth.tar.gz"
-        install_root = self.root / "bad-install"
-        os.environ["CODELABOON_OBSCURA_DIR"] = str(install_root)
-
-        def fake_download(url, destination, **kwargs):
-            destination.write_bytes(archive)
-
-        with patch.object(browser_headless, "_fetch_checksums", return_value={asset: "0" * 64}), \
-                patch.object(browser_headless, "_download", side_effect=fake_download):
-            with self.assertRaisesRegex(browser_headless.BrowserUnavailableError, "checksum"):
-                browser_headless.install_obscura(base_url="https://example.invalid", asset=asset)
-        self.assertFalse((install_root / "obscura").exists())
-
-        with patch.object(browser_headless, "_fetch_checksums", return_value={}):
-            with self.assertRaisesRegex(browser_headless.BrowserUnavailableError, "did not publish"):
-                browser_headless.install_obscura(base_url="https://example.invalid", asset=asset)
-
-    def test_find_obscura_order_and_download_gate(self):
-        explicit = self.root / "bin" / "obscura"
-        explicit.parent.mkdir()
-        explicit.write_text("#!/bin/sh\n", encoding="utf-8")
-        explicit.chmod(0o755)
-        os.environ["CODELABOON_OBSCURA_BIN"] = str(explicit)
-        self.assertEqual(browser_headless.find_obscura(download=False), explicit)
-
-        os.environ["CODELABOON_OBSCURA_BIN"] = str(self.root / "missing")
-        with self.assertRaisesRegex(browser_headless.BrowserUnavailableError, "missing file"):
-            browser_headless.find_obscura(download=False)
-        os.environ["CODELABOON_OBSCURA_BIN"] = str(self.root / "not-exec")
-        (self.root / "not-exec").write_text("x", encoding="utf-8")
-        with self.assertRaisesRegex(browser_headless.BrowserUnavailableError, "not executable"):
-            browser_headless.find_obscura(download=False)
-        os.environ.pop("CODELABOON_OBSCURA_BIN", None)
-
-        installed_root = self.root / "managed"
-        installed_root.mkdir()
-        installed = installed_root / "obscura"
-        installed.write_text("x", encoding="utf-8")
-        installed.chmod(0o755)
-        os.environ["CODELABOON_OBSCURA_DIR"] = str(installed_root)
-        self.assertEqual(browser_headless.find_obscura(download=False), installed)
-        installed.unlink()
-
-        os.environ["CODELABOON_OBSCURA_NO_DOWNLOAD"] = "1"
-        with patch("shutil.which", return_value=None):
-            with self.assertRaisesRegex(browser_headless.BrowserUnavailableError, "not installed"):
-                browser_headless.find_obscura(download=True)
-        os.environ.pop("CODELABOON_OBSCURA_NO_DOWNLOAD", None)
-        with patch("shutil.which", return_value="/usr/bin/obscura"):
-            self.assertEqual(browser_headless.find_obscura(download=False), Path("/usr/bin/obscura"))
-        with patch("shutil.which", return_value=None), \
-                patch.object(browser_headless, "install_obscura", return_value=installed) as install:
-            self.assertEqual(browser_headless.find_obscura(download=True), installed)
-        install.assert_called_once()
-
-    def test_release_url_override_and_private_network_detection(self):
-        os.environ["CODELABOON_OBSCURA_RELEASE_URL"] = "https://mirror.example/obscura/"
-        self.assertEqual(browser_headless.release_base_url(), "https://mirror.example/obscura")
-        for host in ("localhost", "chat.localhost", "127.0.0.1", "10.1.2.3", "192.168.1.5", "::1"):
-            self.assertTrue(browser_headless._is_private_host(host), host)
-        for host in ("chat.deepseek.com", "8.8.8.8", ""):
-            self.assertFalse(browser_headless._is_private_host(host), host)
-        self.assertTrue(browser_headless._allow_private("http://127.0.0.1:8000/"))
-        self.assertFalse(browser_headless._allow_private("https://chat.deepseek.com/"))
-        os.environ["CODELABOON_BROWSER_ALLOW_PRIVATE_NETWORK"] = "1"
-        self.assertTrue(browser_headless._allow_private("https://chat.deepseek.com/"))
-        os.environ["CODELABOON_BROWSER_ALLOW_PRIVATE_NETWORK"] = "0"
-        self.assertFalse(browser_headless._allow_private("http://127.0.0.1:8000/"))
-        os.environ.pop("CODELABOON_BROWSER_ALLOW_PRIVATE_NETWORK", None)
 
 
 class FakeProcess:
@@ -306,80 +114,7 @@ class HeadlessProcessTests(TempConfigTest):
         with self.assertRaisesRegex(browser_headless.BrowserUnavailableError, "Unsupported"):
             browser_headless._discover_websocket("ftp://example.invalid")
 
-    def test_start_obscura_public_and_private_profiles_and_cleanup(self):
-        binary = self.root / "obscura-bin"
-        binary.write_text("#!/bin/sh\n", encoding="utf-8")
-        binary.chmod(0o755)
-        captured = {}
-
-        class Client:
-            def __init__(self, endpoint, **kwargs):
-                captured["endpoint"] = endpoint
-                captured["client_kwargs"] = kwargs
-                self.closed = False
-
-            def close(self):
-                self.closed = True
-
-        process = FakeProcess()
-
-        def fake_popen(command, **kwargs):
-            captured["command"] = command
-            captured["env"] = kwargs["env"]
-            ready_index = command.index("--ready-file") + 1
-            Path(command[ready_index]).write_text(json.dumps({
-                "port": 43210, "host": "127.0.0.1", "websocket_path": "/devtools/browser",
-            }), encoding="utf-8")
-            return process
-
-        with patch("subprocess.Popen", side_effect=fake_popen), \
-                patch.object(browser_headless, "CDPClient", Client):
-            browser = browser_headless.HeadlessBrowser(
-                "deepseek", start_url="https://chat.deepseek.com/", binary=binary)
-            browser.start()
-            temporary = Path(browser.temp_directory)
-            self.assertEqual(browser.engine, "obscura")
-            self.assertEqual(browser.endpoint, "ws://127.0.0.1:43210/devtools/browser")
-            self.assertEqual(captured["endpoint"], browser.endpoint)
-            self.assertGreaterEqual(len(captured["env"]["OBSCURA_CDP_TOKEN"]), 32)
-            self.assertEqual(captured["client_kwargs"]["token"], captured["env"]["OBSCURA_CDP_TOKEN"])
-            self.assertIn("--stealth", captured["command"])
-            self.assertIn("--quiet", captured["command"])
-            self.assertNotIn("--allow-private-network", captured["command"])
-            self.assertNotIn("OBSCURA_ALLOW_PRIVATE_NETWORK", captured["env"])
-            storage = browser.storage_dir
-            self.assertEqual(storage, config_dir() / "browser" / "profiles" / "deepseek")
-            self.assertEqual(storage.stat().st_mode & 0o777, 0o700)
-            self.assertIn(str(storage), captured["command"])
-            self.assertIs(browser.client.closed if False else False, False)
-            client = browser.client
-            browser.close()
-            self.assertTrue(process.terminated)
-            self.assertTrue(client.closed)
-            self.assertFalse(temporary.exists())
-
-            # Private targets opt into Obscura's private-network mode.
-            process2 = FakeProcess()
-            captured2 = {}
-
-            def fake_popen2(command, **kwargs):
-                captured2["command"] = command
-                captured2["env"] = kwargs["env"]
-                ready_index = command.index("--ready-file") + 1
-                Path(command[ready_index]).write_text(json.dumps({"port": 43211}), encoding="utf-8")
-                return process2
-
-            with patch("subprocess.Popen", side_effect=fake_popen2), \
-                    patch.object(browser_headless, "CDPClient", Client):
-                browser2 = browser_headless.HeadlessBrowser(
-                    "glm", start_url="http://127.0.0.1:8000/", binary=binary)
-                browser2.start()
-                self.assertIn("--allow-private-network", captured2["command"])
-                self.assertEqual(captured2["env"]["OBSCURA_ALLOW_PRIVATE_NETWORK"], "1")
-                browser2.close()
-            self.assertTrue(process2.terminated)
-
-    def test_start_falls_back_to_chromium_and_reports_all_failures(self):
+    def test_start_chromium_and_reports_failures(self):
         class Client:
             def __init__(self, endpoint, **kwargs):
                 self.endpoint = endpoint
@@ -396,9 +131,7 @@ class HeadlessProcessTests(TempConfigTest):
             return process
 
         browser = browser_headless.HeadlessBrowser("kimi", start_url="https://www.kimi.com/")
-        with patch.object(browser_headless, "find_obscura",
-                          side_effect=browser_headless.BrowserUnavailableError("no obscura")), \
-                patch.object(browser, "_find_chromium", return_value=self.root / "chromium"), \
+        with patch.object(browser, "_find_chromium", return_value=self.root / "chromium"), \
                 patch("subprocess.Popen", side_effect=fake_popen), \
                 patch.object(browser_headless, "CDPClient", Client):
             browser.start()
@@ -406,16 +139,14 @@ class HeadlessProcessTests(TempConfigTest):
             self.assertEqual(browser.endpoint, "ws://127.0.0.1:9222/devtools/browser/abc")
             client = browser.client
             browser.close()
-        self.assertTrue(process.terminated, "chromium process must be terminated after obscura fallback")
+        self.assertTrue(process.terminated, "chromium process must be terminated")
         self.assertTrue(client.closed)
 
         failing = browser_headless.HeadlessBrowser("kimi")
-        with patch.object(browser_headless, "find_obscura",
-                          side_effect=browser_headless.BrowserUnavailableError("no obscura")), \
-                patch.object(failing, "_find_chromium",
+        with patch.object(failing, "_find_chromium",
                              side_effect=browser_headless.BrowserUnavailableError("no chromium")):
             with self.assertRaisesRegex(browser_headless.BrowserUnavailableError,
-                                        "No headless browser engine.*no obscura.*no chromium"):
+                                        "No headless browser engine.*no chromium"):
                 failing.start()
 
     def test_external_cdp_endpoint_and_process_failures(self):
@@ -432,14 +163,6 @@ class HeadlessProcessTests(TempConfigTest):
             client_class.assert_called_once_with("ws://127.0.0.1:9222/devtools/browser", token="token123")
             browser.close()
         client.close.assert_called_once()
-
-        process = FakeProcess(status=7)
-        with self.assertRaisesRegex(browser_headless.BrowserUnavailableError, "status 7"):
-            browser_headless._wait_ready_file(self.root / "missing-ready.json", process, 0.05)
-        process2 = FakeProcess()
-        with patch("time.monotonic", side_effect=[0.0, 1.0]):
-            with self.assertRaisesRegex(browser_headless.BrowserUnavailableError, "ready in time"):
-                browser_headless._wait_ready_file(self.root / "missing-ready.json", process2, 0.5)
 
 
 class FakeSession:
@@ -489,7 +212,7 @@ class HeadlessChatFlowTests(TempConfigTest):
             ],
             send_result={"ok": True, "before": ["old"]},
         )
-        browser = SimpleNamespace(client=object(), engine="obscura")
+        browser = SimpleNamespace(client=object(), engine="chromium")
         imported = [{"name": "sid", "value": "secret", "domain": ".deepseek.com", "path": "/"}]
         storage = {"localStorage": {"userToken": "tok"}, "sessionStorage": {"tab": "1"}}
         with patch.object(browser_headless, "open_page", return_value=session) as open_page, \
@@ -501,7 +224,7 @@ class HeadlessChatFlowTests(TempConfigTest):
                 patch("time.sleep"):
             result = browser_headless._run_chat(
                 browser, "hello", site="deepseek", label="DeepSeek",
-                start_url="https://chat.deepseek.com/", backend="obscura", timeout=5.0)
+                start_url="https://chat.deepseek.com/", backend="chromium", timeout=5.0)
         self.assertEqual(result, "fresh answer")
         open_page.assert_called_once_with(browser.client, url="about:blank")
         import_cookies.assert_called_once_with("deepseek")
@@ -519,7 +242,7 @@ class HeadlessChatFlowTests(TempConfigTest):
         close_page.assert_called_once_with(browser.client, session)
 
     def test_run_chat_login_and_send_errors_do_not_become_extension_fallback(self):
-        browser = SimpleNamespace(client=object(), engine="obscura")
+        browser = SimpleNamespace(client=object(), engine="chromium")
         login_session = FakeSession([{"ok": True, "signedIn": False, "loginPage": True}])
         with patch.object(browser_headless, "open_page", return_value=login_session), \
                 patch.object(browser_headless, "close_page") as close_page, \
@@ -530,7 +253,7 @@ class HeadlessChatFlowTests(TempConfigTest):
                                         "DeepSeek is not signed in.*browser-cookies"):
                 browser_headless._run_chat(
                     browser, "hello", site="deepseek", label="DeepSeek",
-                    start_url="https://chat.deepseek.com/", backend="obscura", timeout=5.0)
+                    start_url="https://chat.deepseek.com/", backend="chromium", timeout=5.0)
         close_page.assert_called_once_with(browser.client, login_session)
 
         send_session = FakeSession([{"ok": True, "signedIn": True, "loginPage": False}],
@@ -543,10 +266,10 @@ class HeadlessChatFlowTests(TempConfigTest):
             with self.assertRaisesRegex(browser_headless.BrowserChatError, "rejected the prompt"):
                 browser_headless._run_chat(
                     browser, "hello", site="deepseek", label="DeepSeek",
-                    start_url="https://chat.deepseek.com/", backend="obscura", timeout=5.0)
+                    start_url="https://chat.deepseek.com/", backend="chromium", timeout=5.0)
 
     def test_run_chat_timeout_and_bridge_errors(self):
-        browser = SimpleNamespace(client=object(), engine="obscura")
+        browser = SimpleNamespace(client=object(), engine="chromium")
         timeout_session = FakeSession(
             [{"ok": True, "signedIn": True, "loginPage": False, "responses": [], "stopping": False}],
             send_result={"ok": True, "before": []},
@@ -559,7 +282,7 @@ class HeadlessChatFlowTests(TempConfigTest):
             with self.assertRaisesRegex(browser_headless.BrowserChatError, "did not return a reply within 0"):
                 browser_headless._run_chat(
                     browser, "hello", site="deepseek", label="DeepSeek",
-                    start_url="https://chat.deepseek.com/", backend="obscura", timeout=0.0)
+                    start_url="https://chat.deepseek.com/", backend="chromium", timeout=0.0)
 
         error_session = FakeSession(
             [{"ok": True, "signedIn": True, "loginPage": False}],
@@ -577,13 +300,13 @@ class HeadlessChatFlowTests(TempConfigTest):
             with self.assertRaisesRegex(browser_headless.BrowserChatError, "page crashed"):
                 browser_headless._run_chat(
                     browser, "hello", site="deepseek", label="DeepSeek",
-                    start_url="https://chat.deepseek.com/", backend="obscura", timeout=5.0)
+                    start_url="https://chat.deepseek.com/", backend="chromium", timeout=5.0)
 
         missing = browser_headless.HeadlessBrowser("kimi")
         with self.assertRaisesRegex(browser_headless.BrowserUnavailableError, "did not expose"):
             browser_headless._run_chat(
                 missing, "hello", site="kimi", label="Kimi",
-                start_url="https://www.kimi.com/", backend="obscura", timeout=5.0)
+                start_url="https://www.kimi.com/", backend="chromium", timeout=5.0)
 
     def test_latest_response_and_snapshot_validation(self):
         self.assertEqual(browser_headless._latest_response(["a", "b"], ["a"]), "b")
@@ -605,7 +328,7 @@ class HeadlessChatFlowTests(TempConfigTest):
             def __init__(self, site, start_url=None):
                 calls["site"] = site
                 calls["start_url"] = start_url
-                self.engine = "obscura"
+                self.engine = "chromium"
 
             def __enter__(self):
                 return self
@@ -619,7 +342,7 @@ class HeadlessChatFlowTests(TempConfigTest):
                 "hi", site="deepseek", label="DeepSeek",
                 start_url="https://chat.deepseek.com/", background=True, timeout=7.0), "ok")
         self.assertEqual(calls, {"site": "deepseek", "start_url": "https://chat.deepseek.com/", "closed": True})
-        self.assertEqual(run.call_args.kwargs["backend"], "obscura")
+        self.assertEqual(run.call_args.kwargs["backend"], "chromium")
         self.assertEqual(run.call_args.kwargs["timeout"], 7.0)
 
 
@@ -955,16 +678,11 @@ class ProviderDispatchTests(TempConfigTest):
         with self.assertRaisesRegex(ValueError, "Unknown browser chat site"):
             browser_chat.test_site("unknown")
 
-        with patch.object(browser_chat.webbrowser, "open", return_value=True) as opened, \
-                patch("builtins.print") as output:
+        with patch("builtins.print") as output:
             browser_chat.setup_site("kimi")
-        opened.assert_called_once_with("https://www.kimi.com/", new=2)
         printed = "\n".join(str(call.args[0]) for call in output.call_args_list if call.args)
-        self.assertIn("headless", printed.lower())
+        self.assertIn("codelaboon kimi-browser login", printed)
         self.assertIn("Optional extension fallback manifest", printed)
-        self.assertIn("browser-cookies", printed)
-        self.assertIn("-storage.json", printed)
-        self.assertTrue((config_dir() / "browser-cookies").is_dir())
 
     def test_web_site_setup_manifest_and_test_contract(self):
         provider = DeepSeekProvider("")

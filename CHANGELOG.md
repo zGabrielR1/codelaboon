@@ -1,7 +1,8 @@
 ## Unreleased
 
-- Obscura is abandoned for future releases because browser chat does not work reliably with it. It is not yet removed; set `CODELABOON_BROWSER_ENGINE=chromium` to skip it. See docs/obscura.md.
-- Retry in Chrome/Edge when Obscura fails before the prompt is sent, and recognise `/sign_in` as a login page.
+- Remove Obscura. Browser chat now uses an installed Chrome, Edge, Chromium, or Brave (see docs/obscura.md).
+- Add `codelaboon <site>-browser login` to sign in once in Codelaboon's own browser profile.
+- Recognise `/sign_in` as a login page.
 
 ## 1.0.0rc90
 

@@ -2,7 +2,7 @@
 
 **Decision (2026-12-23):** Obscura does not work for Codelaboon browser chat. No future release should depend on it. Use Chrome, Edge or another Chromium-family browser instead.
 
-**Current state:** not yet removed. As of commit `171aeda`, Obscura is still tried first. To skip it, set `CODELABOON_BROWSER_ENGINE=chromium` (PowerShell: `$env:CODELABOON_BROWSER_ENGINE="chromium"`).
+**Current state:** removed. Browser chat uses an installed Chrome, Edge, Chromium or Brave.
 
 ## What failed
 
@@ -19,14 +19,10 @@ Reproduced on Linux with Obscura 0.2.9 and a local mock chat page (not DeepSeek)
 
 The cause of the WinError 10053 drop was not identified, and it is not proven that DeepSeek hits the script cutoff.
 
-## What works
+## Replacement
 
-On Windows, `deepseek-browser test` got a reply with `CODELABOON_BROWSER_ENGINE=chromium` and a `localStorage` export saved to `~/.config/codelaboon/browser-cookies/deepseek-storage.json`. That file grants access to the account: never commit or share it.
+Run `codelaboon <site>-browser login` once and sign in in the window that opens. Codelaboon reuses that browser profile headlessly, so it needs no cookie decryption or `localStorage` export. Delete the profile folder under `~/.config/codelaboon/browser/profiles/` to sign out.
+
+Old Obscura downloads in `~/.config/codelaboon/browser/obscura` are no longer used and can be deleted.
 
 Known issue: DeepSeek's "thought for N seconds" label is captured as part of the reply.
-
-## Follow-up for removal
-
-- Make Chromium-family browsers the only built-in engine.
-- Remove the Obscura download, install and launch code and its tests.
-- Update the README and setup messages.

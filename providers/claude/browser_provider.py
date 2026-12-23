@@ -3,7 +3,6 @@
 import json
 import secrets
 import time
-import webbrowser
 from pathlib import Path
 
 from requests import Response
@@ -39,12 +38,9 @@ def enable():
 
 def setup():
     manifest = enable()
-    print("Codelaboon's headless browser engine needs no specific browser; it is prepared automatically on first test or chat.")
-    print("Sign in to Claude.ai in any browser (Firefox, Chrome, Edge, Brave, or Chromium), then run codelaboon claude-browser test.")
+    print("Codelaboon uses your installed Chrome, Edge, Chromium, or Brave.")
+    print(f"Run codelaboon claude-browser login to sign in, then codelaboon claude-browser test.")
     print(f"Optional extension fallback manifest: {manifest}")
-    print(f"Cookie import from your browser is automatic; an export can also be placed at {browser_headless.cookie_import_dir() / 'claude.json'}.")
-    print(f"If Claude.ai keeps its sign-in in localStorage, export it as JSON to {browser_headless.cookie_import_dir() / 'claude-storage.json'}.")
-    webbrowser.open(START_URL, new=2)
 
 
 def chat(prompt, *, background=False):

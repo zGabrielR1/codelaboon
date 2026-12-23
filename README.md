@@ -284,31 +284,22 @@ temporary add-ons must be reloaded after browser restarts, then verified
 with the site's Test connection button.
 
 ```bash
-codelaboon claude-browser setup
+codelaboon claude-browser login
 codelaboon claude-browser test
 codelaboon chat claude_browser web-default "Explain this function"
 ```
 
-Setup opens Claude.ai in your system's default browser. Sign in there in any
-browser you already use (Firefox, Chrome, Edge, Brave, or Chromium), then run
-`codelaboon claude-browser test`. The test enables the provider automatically,
-prepares Codelaboon's headless engine on first use, and imports only Claude.ai
-cookies (plus Claude.ai localStorage from a local Firefox profile or explicit
-export) into an isolated profile.
+Run `codelaboon claude-browser login`, sign in in the window that opens, close
+it, then run `codelaboon claude-browser test`. The sign-in is kept in an
+isolated Codelaboon profile.
 
-> **Note:** Obscura is being abandoned because browser chat does not work reliably with it. Until it is removed, set `CODELABOON_BROWSER_ENGINE=chromium`. See [docs/obscura.md](docs/obscura.md).
+Headless chat runs on an installed Chrome, Chromium, Edge, or Brave, driven
+over the Chrome DevTools Protocol, or on an existing CDP endpoint set with
+`CODELABOON_BROWSER_CDP_URL` (and optional `CODELABOON_BROWSER_CDP_TOKEN`).
 
-Headless chat runs on [Obscura](https://github.com/h4ckf0r0day/obscura), a
-self-contained browser engine driven over the Chrome DevTools Protocol. On
-first use Codelaboon downloads the pinned Obscura release lazily, verifies it
-against the release's `SHA256SUMS`, and stores it under the owner-only config
-directory. If Obscura cannot be installed, Codelaboon falls back to an
-installed Chrome, Chromium, Edge, or Brave, or to an existing CDP endpoint set
-with `CODELABOON_BROWSER_CDP_URL` (and optional `CODELABOON_BROWSER_CDP_TOKEN`).
-No Firefox installation is required.
-
-Codelaboon imports cookies from local Firefox and Chromium-family profiles by
-default, and can also read an explicit JSON or Netscape `cookies.txt` export.
+Signing in with `login` is the recommended route. Without it, Codelaboon imports
+cookies from local Firefox profiles (and Chromium-family profiles on Linux),
+and can also read an explicit JSON or Netscape `cookies.txt` export.
 Firefox localStorage is imported automatically; for Chromium-family browsers
 export it as JSON. Place exports in the `browser-cookies` folder inside your
 Codelaboon config directory (`claude.json`, `claude-storage.json`) or set
@@ -576,18 +567,16 @@ the local gateway.
 ### Browser chat free lanes (Kimi, DeepSeek, GLM)
 
 Kimi, DeepSeek, and GLM (Z.ai) can also answer through their signed-in
-web chat using the same browser-less headless engine as Claude.ai browser
-chat. Run `codelaboon kimi-browser setup` (or `deepseek-browser` /
-`glm-browser`), sign in to the site in any browser you use, then run
-`codelaboon <site>-browser test`. `test` enables the provider automatically
-and prepares Obscura (or a fallback Chrome/Chromium/Edge/Brave or external
-CDP endpoint) on first use. When enabled they appear as `kimi/web-default`,
+web chat using the same headless browser as Claude.ai browser chat. Run
+`codelaboon deepseek-browser login` (or `kimi-browser` / `glm-browser`), sign in
+in the window that opens, close it, then run `codelaboon <site>-browser test`.
+`test` enables the provider automatically. When enabled they appear as `kimi/web-default`,
 `deepseek/web-default`, and `glm/web-default` and join Free (Auto); they are
 text-only and are never probed automatically.
 
-Sign-in uses the same targeted import as Claude.ai browser chat: only that
-site's cookies, plus localStorage from a local Firefox profile or explicit
-exports, are read from `browser-cookies` (`<site>.json`, `<site>-storage.json`).
+Without `login`, the same targeted import as Claude.ai browser chat applies:
+only that site's cookies, plus localStorage from a local Firefox profile or
+explicit exports in `browser-cookies` (`<site>.json`, `<site>-storage.json`).
 Set `CODELABOON_BROWSER_ALLOW_PRIVATE_NETWORK=1` only for local test pages.
 The shared automation profile has a dedicated DeepSeek adapter (composer
 `#chat-input` / `.ds-textarea`, `.ds-markdown` reply reading without
