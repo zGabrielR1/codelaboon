@@ -126,16 +126,13 @@ def bridge_chat(prompt, *, background=False, site="claude"):
             label=config["label"],
             start_url=config["start_url"],
             background=background,
-            timeout=120.0,
         )
-    except (browser_headless.BrowserUnavailableError, browser_headless.BrowserChatError) as headless_error:
-        # Obscura/headless can be slow or fail to load heavy SPAs; fall back to the
-        # pre-Obscura extension bridge when available.
+    except browser_headless.BrowserUnavailableError as unavailable:
         try:
             return extension_chat(prompt, background=background, site=site)
         except ValueError as error:
             raise ValueError(
-                f"{headless_error} The browser extension fallback also did not connect: {error}"
+                f"{unavailable} The browser extension fallback also did not connect: {error}"
             ) from error
 
 

@@ -35,8 +35,8 @@ class VersionTests(unittest.TestCase):
     def test_version(self):
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
-        self.assertEqual(__version__, '1.0.0rc89')
-        self.assertTrue((root / 'RELEASE-RC89.md').is_file())
+        self.assertEqual(__version__, '1.0.0rc90')
+        self.assertTrue((root / 'RELEASE-RC90.md').is_file())
 
 
 if __name__ == '__main__':

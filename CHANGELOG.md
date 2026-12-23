@@ -1,3 +1,7 @@
+## 1.0.0rc90
+
+- Fix browser chat Obscura timeouts (DeepSeek/Kimi/GLM/Claude): keep headless as the real path (no extension fallback on chat errors), but give heavy SPAs more time to load/sign in (up to 75s sign-in window, 45s Obscura startup) so the page is ready before sending.
+
 ## 1.0.0rc89
 
 - Fix browser chat (DeepSeek/Kimi/GLM/Claude) timeouts under Obscura: fall back to the extension bridge on headless chat errors/timeouts, increase sign-in/startup waits, and cap headless timeout before fallback.

@@ -1,1 +1,1 @@
-RC89 fixes browser chat Obscura timeouts by falling back to the extension bridge on headless errors/timeouts and using safer sign-in/startup waits. See RELEASE-RC89.md.\n
+RC90 fixes browser chat Obscura timeouts by giving heavy SPAs more sign-in/startup time (no fake extension fallback on chat errors). See RELEASE-RC90.md.\n
