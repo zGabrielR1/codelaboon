@@ -20,7 +20,7 @@ MAX_REPLY = 2_000_000
 
 # Chat websites the browser extension can drive, by site id.  The start
 # URL receives a ``#codelaboon=<token>`` fragment the extension picks up.
-SITES = {site: {"label": row["label"], "start_url": row["start_url"]} for site, row in _REGISTRY.items()}
+SITES = {site: {"label": row["label"], "start_url": row["start_url"]} for site, row in _REGISTRY.items() if row.get("extension", True)}
 
 
 def find_firefox():

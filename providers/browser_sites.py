@@ -35,6 +35,15 @@ SITES = {
         "domains": ("z.ai",), "origins": ("https://chat.z.ai",),
         "context_chars": 200_000,
     },
+    # Meta's Muse is an agent with access to whatever the account connects,
+    # so it is never part of automatic (free) routing.
+    "muse": {
+        "label": "Muse", "provider": "muse",
+        "start_url": "https://muse.ai/",
+        "domains": ("muse.ai",), "origins": ("https://muse.ai",),
+        "context_chars": 100_000,
+        "extension": False,  # The add-on does not cover this site.
+    },
 }
 
 BUILTIN = dict(SITES)  # Websites the user adds join SITES at runtime.

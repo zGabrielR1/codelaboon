@@ -4,6 +4,12 @@
 - Add `codelaboon <site>-browser login` to sign in once in Codelaboon's own browser profile.
 - Recognise `/sign_in` as a login page.
 
+## 1.0.0rc93
+
+- Muse (muse.ai) browser provider.
+- Desktop apps: background gateway, model test, port check before settings change.
+- News: readable text, real announcements, search, sort, New markers and source errors.
+
 ## 1.0.0rc92
 
 See [RELEASE-RC92.md](RELEASE-RC92.md): website providers you add yourself, encrypted export and import, a vision desktop operator with approvals, desktop app connection settings.

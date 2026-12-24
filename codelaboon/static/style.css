@@ -96,3 +96,5 @@ dialog input:not([type=checkbox]),dialog select,dialog textarea{background:var(-
 #operator-screen{display:block;max-width:100%;border:1px solid var(--line);border-radius:var(--radius);margin:12px 0}#operator-steps{font:12.5px var(--mono);color:var(--muted);overflow-wrap:anywhere}
 .desktop-main>section{margin-bottom:14px}.desktop-main textarea{width:100%}
 .connections-main p.card-actions{color:var(--ink)}
+
+.news-tools{display:flex;gap:8px;margin:12px 0}.news-tools input{flex:1;min-width:0}.news-new{margin-left:8px;font-size:12px;color:var(--accent)}

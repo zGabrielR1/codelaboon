@@ -1,8 +1,8 @@
 """Run desktop AI apps on Codelaboon's models, the way engines do.
 
 ``launch`` writes the app's own settings (keeping a copy of what was there),
-starts the loopback gateway and opens the app; ``restore`` puts the settings
-back.  No app is patched.
+starts the loopback gateway in the background and opens the app; ``restore``
+puts the settings back and stops that gateway.  No app is patched.
 """
 
 import argparse
@@ -10,10 +10,14 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
+import socket
 import subprocess
 import sys
-import threading
+import time
 import tomllib
+import urllib.error
+import urllib.request
 import uuid
 import webbrowser
 
@@ -274,6 +278,8 @@ def restore(app):
         raise ValueError("Codelaboon has not changed this app's settings.")
     target = _restore_codex(state) if app == "codex" else _restore_claude(state)
     _state_path(app).unlink(missing_ok=True)
+    if not any(configured(name) for name in MANAGED):
+        stop_gateway()
     return target
 
 
@@ -311,35 +317,98 @@ def install(app):
     return 0
 
 
-_gateways = {}
-
-
-def start_gateway(providers, model="free", port=PORT, reload_providers=None):
-    """Serve the gateway from this process until it exits (used by the web workspace)."""
-    if port in _gateways:
-        return False
-    from codelaboon.native_gateway import serve
-
+def _call(port, path, body=None, timeout=10):
+    """One authenticated loopback request to the gateway."""
     token = credential(config_dir() / "proxy.token")
-    ready, failure = threading.Event(), []
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{port}{path}", data=None if body is None else json.dumps(body).encode(),
+        headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(request, timeout=timeout) as response:
+        return response.read()
 
-    def run():
-        try:
-            with serve(providers, port=port, token=token, model_alias=model,
-                       reload_providers=reload_providers):
-                ready.set()
-                threading.Event().wait()
-        except OSError as error:
-            failure.append(error)
-            _gateways.pop(port, None)
-            ready.set()
 
-    _gateways[port] = threading.Thread(target=run, daemon=True)
-    _gateways[port].start()
-    ready.wait(30)
-    if failure:
-        raise ValueError(f"Port {port} is in use. Is codelaboon proxy already running?")
-    return True
+def gateway_state(port=PORT):
+    """"ours" when our gateway answers, "other" when something else holds the port, else ""."""
+    with socket.socket() as probe:
+        probe.settimeout(1)
+        if probe.connect_ex(("127.0.0.1", port)):
+            return ""
+    try:
+        return "ours" if isinstance(json.loads(_call(port, "/v1/models")).get("data"), list) else "other"
+    except (OSError, ValueError, AttributeError):
+        return "other"
+
+
+def start_gateway(model="free", port=PORT):
+    """Start a background gateway unless one is running.  Returns True if it started one."""
+    state = gateway_state(port)
+    if state == "ours":
+        return False
+    if state:
+        raise ValueError(f"Port {port} is used by another program. Choose another with --port.")
+    options = {"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP} \
+        if os.name == "nt" else {"start_new_session": True}
+    log = config_dir() / "desktop-gateway.log"
+    with open(log, "ab") as output:
+        process = subprocess.Popen(
+            [sys.executable, "-m", "codelaboon", "proxy", "--port", str(port), "--model", model],
+            cwd=Path(__file__).resolve().parent.parent, stdin=subprocess.DEVNULL,
+            stdout=output, stderr=output, **options)
+    _write(_state_path("gateway"), json.dumps({"pid": process.pid, "port": port, "model": model}))
+    deadline = time.time() + 90
+    while time.time() < deadline and process.poll() is None:
+        if gateway_state(port) == "ours":
+            return True
+        time.sleep(0.5)
+    raise ValueError(f"The gateway did not start. See {log}")
+
+
+def stop_gateway():
+    """Stop the gateway started here, and only while it still answers as ours."""
+    state = _state("gateway")
+    if not state:
+        return False
+    stopped = gateway_state(state["port"]) == "ours"
+    if stopped:
+        os.kill(state["pid"], signal.SIGTERM)
+    _state_path("gateway").unlink(missing_ok=True)
+    return stopped
+
+
+def verify(app, model="free", port=PORT):
+    """Send one tiny request the way the app would, and return the reply body."""
+    prompt = "Reply with only: ready"
+    if app == "codex":
+        path, body = "/v1/responses", {"model": model, "input": prompt, "stream": False}
+    else:
+        path, body = "/v1/messages", {"model": model, "max_tokens": 64,
+                                      "messages": [{"role": "user", "content": prompt}]}
+    try:
+        return _call(port, path, body, timeout=300).decode("utf-8", "replace")
+    except urllib.error.HTTPError as error:
+        raise ValueError(f"{model} did not answer: {error.read(500).decode('utf-8', 'replace')}") from error
+    except OSError as error:
+        raise ValueError(f"The gateway on port {port} did not answer: {error}") from error
+
+
+def launch(app, model="free", port=PORT, models=()):
+    """Gateway first, then settings, then the app: a failure changes no settings."""
+    if app not in MANAGED:
+        raise ValueError("Automatic setup covers: " + ", ".join(MANAGED))
+    running = _state("gateway")
+    if gateway_state(port) == "ours" and running and running.get("model") != model:
+        stop_gateway()
+        time.sleep(1)
+    started = start_gateway(model, port)
+    try:
+        target = setup(app, model, port, models)
+    except (ValueError, OSError):
+        if started:
+            stop_gateway()
+        raise
+    opened = open_app(app)
+    return target, opened
 
 
 def detect(model="free", port=PORT):
@@ -350,7 +419,7 @@ def detect(model="free", port=PORT):
 
 def main(arguments=None):
     parser = argparse.ArgumentParser(prog="codelaboon desktop-apps", description=__doc__.split("\n")[0])
-    parser.add_argument("action", choices=("detect", "connect", "install", "setup", "launch", "restore"))
+    parser.add_argument("action", choices=("detect", "connect", "install", "setup", "launch", "test", "restore"))
     parser.add_argument("app", nargs="?", choices=tuple(APPS))
     parser.add_argument("--model", default="free", help="free or PROVIDER/MODEL the app uses")
     parser.add_argument("--also", action="append", default=[], help="More models for Claude's picker")
@@ -360,6 +429,8 @@ def main(arguments=None):
         for row in detect(args.model, args.port):
             state = "configured" if row["configured"] else "installed" if row["path"] else "not found"
             print(f"{row['id']:<15} {state:<11} {'launch' if row['managed'] else row['mode']}")
+        print("Gateway: " + ({"ours": "running", "other": "port in use by another program"}.get(
+            gateway_state(args.port)) or "not running"))
         return 0
     if not args.app:
         print("Name an app: " + ", ".join(APPS), file=sys.stderr)
@@ -374,17 +445,22 @@ def main(arguments=None):
             return install(args.app)
         elif args.action == "restore":
             print("Restored " + restore(args.app) + ". Restart the app.")
-        else:
+        elif args.action == "test":
+            started = start_gateway(args.model, args.port)
+            try:
+                print(verify(args.app, args.model, args.port)[:1000])
+            finally:
+                if started:
+                    stop_gateway()
+        elif args.action == "setup":
             print("Configured " + setup(args.app, args.model, args.port, args.also))
-            if args.action == "setup":
-                print(f"Keep this running while you use the app: codelaboon proxy --port {args.port} --model {args.model}")
-                return 0
-            if not open_app(args.app):
-                print("Open the app yourself. If it was already open, quit and reopen it.")
-            print(f"When you are done: codelaboon desktop-apps restore {args.app}", flush=True)
-            from codelaboon.proxy import main as proxy_main
-
-            proxy_main(["--port", str(args.port), "--model", args.model])
+            print(f"Keep this running while you use the app: codelaboon proxy --port {args.port} --model {args.model}")
+        else:
+            target, opened = launch(args.app, args.model, args.port, args.also)
+            print("Configured " + target)
+            print("The gateway runs in the background until you restore, or the computer restarts.")
+            print("Quit and reopen the app if it was already open." if opened else "Open the app yourself.")
+            print(f"When you are done: codelaboon desktop-apps restore {args.app}")
     except (ValueError, OSError) as error:
         print(error, file=sys.stderr)
         return 2

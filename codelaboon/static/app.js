@@ -1,4 +1,4 @@
-const browserSites={claude_browser:'claude',chatgpt_browser:'chatgpt',deepseek:'deepseek',kimi:'kimi',glm:'glm'};
+const browserSites={claude_browser:'claude',chatgpt_browser:'chatgpt',deepseek:'deepseek',kimi:'kimi',glm:'glm',muse:'muse'};
 const params=new URLSearchParams(location.search);
 const requestedTask=params.get('task');
 const requestedProvider=params.get('provider');

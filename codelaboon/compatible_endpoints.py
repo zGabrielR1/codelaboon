@@ -21,7 +21,7 @@ import sys
 from urllib.parse import urlsplit
 
 RESERVED_IDS = {
-    "free", "task", "local", "chatgpt", "claude", "claude_browser", "chatgpt_browser",
+    "free", "task", "local", "chatgpt", "claude", "claude_browser", "chatgpt_browser", "muse",
     "gemini", "freebuff", "hermes", "qoder", "copilot", "nvidia", "openrouter",
     "openrouter_free", "luna", "ourfree", "kilo", "pollinations", "howtofix",
     "vercel", "vercel_free", "freeai", "mistral_labs", "groq", "cerebras",

@@ -33,7 +33,7 @@ def get(path, query):
     return 200, {"apps": desktop_apps.detect()}, None
 
 
-def post(path, body, reload_providers, providers=None):
+def post(path, body, reload_providers):
     """Return ``(status, value)``; ``reload_providers`` runs after settings change."""
     if path == "/api/web-providers":
         from providers import browser_custom
@@ -65,14 +65,20 @@ def post(path, body, reload_providers, providers=None):
         model = str(body.get("model") or "free").strip()
         if action == "restore":
             return 200, {"message": "Restored " + desktop_apps.restore(app) + ". Restart the app."}
+        if action == "test":
+            started = desktop_apps.start_gateway(model)
+            try:
+                desktop_apps.verify(app, model)
+            finally:
+                if started:
+                    desktop_apps.stop_gateway()
+            return 200, {"message": model + " answered through the gateway."}
         if action != "launch":
             return 400, {"error": "Unknown action."}
-        target = desktop_apps.setup(app, model)
-        started = desktop_apps.start_gateway(providers, model)
-        opened = desktop_apps.open_app(app)
+        target, opened = desktop_apps.launch(app, model)
         return 200, {"message": " ".join((
             "Configured " + target + ".",
-            "The gateway runs while this workspace is open." if started else "The gateway was already running; it keeps its model setting.",
+            "The gateway runs in the background until you restore.",
             "Quit and reopen the app if it was already open." if opened else "Open the app yourself."))}
     if path == "/api/operator":
         return 200, operator_agent.start(

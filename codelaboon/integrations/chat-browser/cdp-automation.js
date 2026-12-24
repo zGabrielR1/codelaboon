@@ -43,6 +43,16 @@
     },
     "www.kimi.com": KIMI,
     "kimi.com": KIMI,
+    "muse.ai": {
+      label: "Muse",
+      composer: ["textarea:not([readonly])", '[contenteditable="true"][role="textbox"]'],
+      send: ['button[aria-label*="send" i]:not(:disabled)', 'button[aria-label*="enviar" i]:not(:disabled)',
+        'button[type="submit"]:not(:disabled)'],
+      stop: ['button[aria-label*="stop" i]', 'button[aria-label*="parar" i]'],
+      // The landing page asks for a phone number or email.
+      signedOut: ['form input[placeholder*="email" i]'],
+      freshSelectors: ['[aria-label*="new chat" i]', '[aria-label*="novo chat" i]'],
+    },
     "chatgpt.com": {
       label: "ChatGPT",
       composer: ["#prompt-textarea", '[contenteditable="true"][role="textbox"]', "textarea:not([readonly])"],

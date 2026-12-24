@@ -107,8 +107,9 @@ def setup_site(site):
     label = config["label"]
     print("Codelaboon uses your installed Chrome, Edge, Chromium, or Brave.")
     print(f"Run codelaboon {site}-browser login to sign in, then codelaboon {site}-browser test.")
-    print(f"Optional extension fallback manifest: {manifest}")
-    print("Extension fallback: temporary add-ons unload when the browser closes; reload after a restart.")
+    if site in SITES:
+        print(f"Optional extension fallback manifest: {manifest}")
+        print("Extension fallback: temporary add-ons unload when the browser closes; reload after a restart.")
 
 
 def site_config(site):
@@ -325,9 +326,20 @@ class ChatGPTBrowserProvider(BaseBrowserChatProvider):
     model_descriptions = {MODEL: "Chat using the model available in your signed-in ChatGPT session."}
 
 
+class MuseProvider(BaseBrowserChatProvider):
+    """Meta's Muse agent through a signed-in browser session."""
+
+    site_id = "muse"
+    site_label = "Muse"
+    display_name = "Muse (Browser)"
+    model_names = {MODEL: "Muse · Browser default"}
+    model_descriptions = {MODEL: "Chat with your signed-in Muse agent. It can act on apps you connected to it."}
+
+
 PROVIDER_CLASSES = {
     "chatgpt": ChatGPTBrowserProvider,
     "deepseek": DeepSeekProvider,
     "kimi": KimiProvider,
     "glm": GLMProvider,
+    "muse": MuseProvider,
 }

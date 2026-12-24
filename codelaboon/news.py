@@ -47,7 +47,6 @@ import requests
 OFFICIAL_FEEDS = (
     ("OpenAI News", "https://openai.com/news/rss.xml"),
     ("Google AI Blog", "https://blog.google/technology/ai/rss/"),
-    ("Anthropic News", "https://www.anthropic.com/news/rss.xml"),
     ("GitHub Changelog", "https://github.blog/changelog/feed/"),
     ("Cursor Changelog", "https://cursor.com/changelog/rss.xml"),
 )
@@ -116,7 +115,8 @@ REDDIT_SUBREDDITS = ("LocalLLaMA", "OpenAI", "GeminiAI")
 REDDIT_QUERIES = ("free credits", "free tier API")
 MAX_AGE_SECONDS = 90 * 86400
 DEFAULT_TTL_SECONDS = 6 * 3600
-MIN_SCORE = 35
+FORMAT = 2  # Bump when parsing changes so an old cache is crawled again.
+MIN_SCORE = 30
 
 # --- scoring ----------------------------------------------------------
 
@@ -139,6 +139,9 @@ _PENALTIES = (
     ("paid plan", 6), ("customer stor", 14), ("case study", 10),
     ("into paid subscriptions", 12), ("announces partnership", 6),
     ("partnering with", 6),
+    # Search-bait round-ups, not announcements.
+    ("pricing 20", 12), ("best free", 12), ("top 10", 12), ("alternatives", 8),
+    ("how to", 10), ("guide", 8), ("courses", 20), ("crypto", 15), ("student", 8),
 )
 _STRONG_FREE_PHRASES = (
     "free tier", "free credits", "free credit", "free model", "free api",
@@ -165,6 +168,14 @@ def _host(url):
         return ""
 
 
+# "Free 300 million token allocation", "the API is now free", and the like.
+_OFFER_RE = re.compile(
+    r"\bfree\b[^.!?]{0,40}\b(tokens?|credits?|api|tier|access|quota|usage|plan)\b|"
+    r"\b(tokens?|credits?|api|models?|access)\b[^.!?]{0,40}\b(for free|free of charge|now free)\b|"
+    r"\b(is|are|now|makes? [^.!?]{0,40}) free\b(?! and open)|\bfree (to use|in [a-z]+code|access|trial of)\b|"
+    r"\b(add|use|get|try)\b[^.!?]{0,60}\bfor free\b")
+
+
 def has_strong_offer(text):
     """A concrete free offer, as opposed to the word "free" in passing."""
     lowered = (text or "").lower()
@@ -174,7 +185,7 @@ def has_strong_offer(text):
         return True
     if ("limited time" in lowered or "limited-time" in lowered) and "free" in lowered:
         return True
-    return bool(re.search(r":[a-z0-9.\-]+free\b", lowered))
+    return bool(_OFFER_RE.search(lowered) or re.search(r":[a-z0-9.\-]+free\b", lowered))
 
 
 def trust_tier(item):
@@ -245,6 +256,10 @@ def score_item(item, now=None):
     elif " api " in f" {text} ":
         score += 3
         tags.append("api")
+    if has_strong_offer(text):
+        score += 8
+    if re.match(r"\s*\d+ ", text):
+        score -= 12  # "7 free ..." round-ups
     for pattern, points in _FRONTIER:
         if re.search(pattern, text):
             score += points
@@ -287,6 +302,17 @@ def canonical_url(url):
                        parts.path.rstrip("/") or "/", urlencode(query), ""))
 
 
+def _plain(text):
+    """Feed text without markup; search feeds put whole links in descriptions."""
+    text = html_lib.unescape(str(text or ""))
+    text = re.sub(r"<[^>]*(>|$)", " ", text)
+    return re.sub(r"\s+", " ", html_lib.unescape(text)).strip()
+
+
+def _web_url(url):
+    return url if urlsplit(url or "").scheme in ("http", "https") else ""
+
+
 def dedup(items):
     seen_urls, seen_titles, out = set(), set(), []
     for item in items:
@@ -294,8 +320,10 @@ def dedup(items):
         if key_url and key_url in seen_urls:
             continue
         seen_urls.add(key_url)
-        title_key = re.sub(r"[^a-z0-9]+", " ",
-                           (item.get("title") or "").lower()).strip()[:70]
+        title = item.get("title") or ""
+        if item.get("kind") == "search" and " - " in title:
+            title = title.rsplit(" - ", 1)[0]  # the publisher's name
+        title_key = re.sub(r"[^a-z0-9]+", " ", title.lower()).strip()[:70]
         if title_key and title_key in seen_titles:
             continue
         seen_titles.add(title_key)
@@ -405,13 +433,14 @@ def parse_feed(content, source_name, kind):
                 candidate = "".join(child.itertext()).strip()
                 if candidate.startswith("http"):
                     url = candidate
-        snippet = _child_text(elem, {"description", "summary", "content"})
+        snippet = _plain(_child_text(elem, {"description", "summary", "content"}))
+        url = _web_url(url)
         date_raw = _child_text(elem, {"pubdate", "published", "updated", "date"})
         if not title or not url:
             continue
         items.append({
-            "title": html_lib.unescape(title)[:300],
-            "url": url, "snippet": html_lib.unescape(snippet)[:600],
+            "title": _plain(title)[:300],
+            "url": url, "snippet": snippet[:600],
             "source": source_name, "source_url": source_url,
             "kind": kind, "published_at": _parse_date(date_raw),
         })
@@ -621,8 +650,11 @@ def parse_openrouter_free(payload):
         pricing = model.get("pricing") or {}
         def _zero(value):
             return str(value).strip() in ("0", "0.0", "0.00", "")
+        outputs = (model.get("architecture") or {}).get("output_modalities") or ["text"]
+        # Media models report $0 per token but charge per item.
         free = model_id.endswith(":free") or (
-            _zero(pricing.get("prompt")) and _zero(pricing.get("completion")))
+            all(_zero(value) for value in pricing.values()) and bool(pricing)
+            and outputs == ["text"] and "$" not in str(model.get("description") or ""))
         if not model_id or not free:
             continue
         slug = model_id[:-5] if model_id.endswith(":free") else model_id
@@ -809,7 +841,8 @@ def collect(force=False, now=None):
     """Return the news payload, crawling when the cache is stale/absent."""
     now = time.time() if now is None else now
     cached = load_cached()
-    if cached and not force and now - float(cached.get("fetched_at") or 0) < ttl_seconds():
+    if (cached and not force and cached.get("format") == FORMAT
+            and now - float(cached.get("fetched_at") or 0) < ttl_seconds()):
         return cached
     try:
         items, statuses = fetch_all(now)
@@ -824,7 +857,7 @@ def collect(force=False, now=None):
         return {**cached, "stale": True,
                 "refresh_error": "all news sources failed to respond"}
     payload = {"fetched_at": now, "items": items, "sources": statuses,
-               "stale": False}
+               "stale": False, "format": FORMAT}
     _save_cached(payload)
     return payload
 
@@ -860,7 +893,7 @@ def snapshot(now=None):
     cached = load_cached() or {"fetched_at": 0, "items": [], "sources": []}
     age = now - float(cached.get("fetched_at") or 0)
     payload = dict(cached)
-    payload["stale"] = age >= ttl_seconds()
+    payload["stale"] = age >= ttl_seconds() or cached.get("format") != FORMAT
     with _lock:
         payload["refreshing"] = _state["refreshing"]
         payload["refresh_error"] = _state["error"]
@@ -938,8 +971,10 @@ def main(arguments=None):
     parser.add_argument("--limit", type=int, default=20)
     parser.add_argument("--min-score", type=int, default=0)
     parser.add_argument("--category", choices=("official", "free-tier",
-                                                "limited-time", "openai-compatible", "api"),
+                                                "limited-time", "openai-compatible", "api", "catalog"),
                         help="Only rows tagged with this category")
+    parser.add_argument("--search", default="", help="Only rows mentioning this text")
+    parser.add_argument("--newest", action="store_true", help="Sort by date instead of rank")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(arguments)
     if args.action != "list":
@@ -954,6 +989,12 @@ def main(arguments=None):
     if args.category:
         needle = "official" if args.category == "official" else args.category
         items = [row for row in items if needle in (row.get("tags") or [])]
+    if args.search:
+        needle = args.search.lower()
+        items = [row for row in items
+                 if needle in f"{row.get('title')} {row.get('snippet')} {row.get('source')}".lower()]
+    if args.newest:
+        items.sort(key=lambda row: -(row.get("published_at") or 0))
     items = items[: max(0, args.limit)]
     if args.json:
         print(json.dumps({"fetched_at": payload.get("fetched_at"),

@@ -270,7 +270,7 @@ def create_server(port=8765, cli=None):
                         changed()
                         cli.load_providers()
 
-                    return self.respond(*web_features.post(self.path, body, reload_providers, cli.providers))
+                    return self.respond(*web_features.post(self.path, body, reload_providers))
                 except (ValueError, RuntimeError, OSError) as error:
                     return self.respond(400, {"error": str(error)[:400]})
             if self.path == "/api/desktop":

@@ -86,7 +86,7 @@
     model.setAttribute('aria-label', 'Model for ' + app.label);
     const actions = make('div', '', 'card-actions');
     const note = make('p', app.configured ? 'This app is set to use Codelaboon.' : '', 'card-note');
-    for (const [action, text] of [['launch', 'Use Codelaboon models and open'], ['restore', 'Restore original settings']]) {
+    for (const [action, text] of [['launch', 'Use Codelaboon models and open'], ['test', 'Test model'], ['restore', 'Restore original settings']]) {
       const button = make('button', text);
       button.type = 'button';
       button.disabled = action === 'restore' && !app.configured;
@@ -94,7 +94,7 @@
         note.textContent = 'Working…';
         try {
           note.textContent = (await call('/api/desktop-apps', { app: app.id, action, model: model.value })).message;
-          actions.lastChild.disabled = action === 'restore';
+          if (action !== 'test') actions.lastChild.disabled = action === 'restore';
         } catch (error) { note.textContent = error.message; }
       };
       actions.append(button);
