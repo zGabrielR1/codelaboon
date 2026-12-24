@@ -144,9 +144,10 @@ class HeadlessProcessTests(TempConfigTest):
 
         failing = browser_headless.HeadlessBrowser("kimi")
         with patch.object(failing, "_find_chromium",
-                             side_effect=browser_headless.BrowserUnavailableError("no chromium")):
+                             side_effect=browser_headless.BrowserUnavailableError("no chromium")), \
+                patch.object(browser_headless.browser_firefox, "find", return_value=None):
             with self.assertRaisesRegex(browser_headless.BrowserUnavailableError,
-                                        "No headless browser engine.*no chromium"):
+                                        "No headless browser engine.*or Firefox was found"):
                 failing.start()
 
     def test_external_cdp_endpoint_and_process_failures(self):
@@ -794,10 +795,10 @@ class ExtensionAndBundleTests(TempConfigTest):
         self.assertIn("dirtySince", patch_text)
 
     def test_version_and_release_notes(self):
-        self.assertEqual(__version__, "1.0.0rc93")
+        self.assertEqual(__version__, "1.0.0rc94")
         self.assertTrue((ROOT / "RELEASE-RC90.md").is_file())
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-        self.assertIn("## 1.0.0rc93", changelog)
+        self.assertIn("## 1.0.0rc94", changelog)
 
 
 if __name__ == "__main__":

@@ -347,6 +347,8 @@ class CDPSession:
 
 def open_page(client: CDPClient, *, url: str = "about:blank") -> CDPSession:
     """Create a target, attach a flattened session, and enable page domains."""
+    if hasattr(client, "open_page"):  # Firefox
+        return client.open_page()
     created = client.call("Target.createTarget", {"url": url}, timeout=45.0)
     target_id = created.get("targetId")
     if not isinstance(target_id, str) or not target_id:
@@ -366,6 +368,9 @@ def open_page(client: CDPClient, *, url: str = "about:blank") -> CDPSession:
 
 def close_page(client: CDPClient, session: CDPSession | None) -> None:
     if session is None or not session.target_id:
+        return
+    if hasattr(client, "close_page"):
+        client.close_page(session)
         return
     try:
         client.call("Target.closeTarget", {"targetId": session.target_id}, timeout=5.0)
@@ -425,6 +430,8 @@ def set_cookies(
     session: CDPSession | None,
     cookies: Iterable[Mapping[str, Any]],
 ) -> int:
+    if hasattr(client, "set_cookies"):
+        return client.set_cookies(cookies)
     cleaned = [item for item in (normalize_cookie(cookie) for cookie in cookies) if item]
     if not cleaned:
         return 0
@@ -448,6 +455,8 @@ def set_cookies(
 
 
 def get_cookies(client: CDPClient, session: CDPSession | None = None) -> list[dict[str, Any]]:
+    if hasattr(client, "get_cookies"):
+        return client.get_cookies()
     calls: list[tuple[CDPSession | None, str]] = []
     if session is not None:
         calls.append((session, "Network.getAllCookies"))

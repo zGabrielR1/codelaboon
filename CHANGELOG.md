@@ -4,6 +4,10 @@
 - Add `codelaboon <site>-browser login` to sign in once in Codelaboon's own browser profile.
 - Recognise `/sign_in` as a login page.
 
+## 1.0.0rc94
+
+- Browser chat and sign-in work with Firefox when no Chrome-family browser is installed.
+
 ## 1.0.0rc93
 
 - Muse (muse.ai) browser provider.

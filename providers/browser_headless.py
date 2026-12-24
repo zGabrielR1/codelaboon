@@ -1,8 +1,9 @@
-"""Headless chat automation through an installed Chromium-family browser.
+"""Headless chat automation through an installed browser.
 
 Codelaboon drives a signed-in chat page over the Chrome DevTools Protocol using
-Chrome, Edge, Chromium or Brave, or an already-running CDP endpoint.  Each site
-gets its own owner-only browser profile.  The recommended way to sign in is
+Chrome, Edge, Chromium or Brave, or an already-running CDP endpoint; without
+those it drives Firefox (or a fork) over WebDriver BiDi.  Each site gets its own
+owner-only browser profile per engine.  The recommended way to sign in is
 ``codelaboon <site>-browser login``, which opens that profile in a normal window.
 Without it, cookies and local storage are imported from a local browser profile
 or an explicit export.
@@ -25,7 +26,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from codelaboon.paths import config_dir
-from providers import browser_cookies, browser_custom, browser_sessions
+from providers import browser_cookies, browser_custom, browser_firefox, browser_sessions
 from providers.browser_cdp import (
     CDPBridgeError,
     CDPClient,
@@ -186,19 +187,39 @@ class HeadlessBrowser:
                 raise BrowserUnavailableError(str(error)) from error
             return self
 
+        kind = "chosen"
         try:
-            self._start_chromium(self._find_chromium())
+            kind, binary = self._find_browser()
+            if kind == "firefox":
+                self._start_firefox(binary)
+            else:
+                self._start_chromium(binary)
         except Exception as error:
             self.close()
             message = str(error) if isinstance(error, BrowserUnavailableError) else (
-                f"Could not start the Chromium browser: {error}"
+                f"Could not start the {kind} browser: {error}"
             )
             raise BrowserUnavailableError(
                 f"No headless browser engine is available. {message} "
                 "Set CODELABOON_BROWSER_CDP_URL to an existing CDP endpoint, "
-                "or install Chrome, Chromium, Edge, or Brave."
+                "or install Chrome, Chromium, Edge, Brave, or Firefox."
             ) from error
         return self
+
+    def _find_browser(self) -> tuple[str, Path]:
+        """Chromium first, then Firefox; ``CODELABOON_BROWSER`` picks one."""
+        choice = os.environ.get("CODELABOON_BROWSER", "").strip().lower()
+        if choice != "firefox":
+            try:
+                binary = self._find_chromium()
+                return ("firefox" if browser_firefox.is_firefox(binary) else "chromium"), binary
+            except BrowserUnavailableError:
+                if choice == "chromium" or os.environ.get("CODELABOON_BROWSER_BIN", "").strip():
+                    raise
+        found = browser_firefox.find()
+        if found:
+            return "firefox", found
+        raise BrowserUnavailableError("No Chrome, Edge, Chromium, Brave or Firefox was found.")
 
     def _find_chromium(self) -> Path:
         explicit = os.environ.get("CODELABOON_BROWSER_BIN", "").strip()
@@ -244,6 +265,19 @@ class HeadlessBrowser:
         raise BrowserUnavailableError(
             "No Chromium-family browser was found on PATH. Install Chrome, Chromium, Edge, or Brave."
         )
+
+    def _start_firefox(self, binary: Path) -> None:
+        storage = profile_dir(self.site)
+        profile = storage / "firefox"
+        _private_dir(profile)
+        temporary = tempfile.mkdtemp(prefix="codelaboon-firefox-")
+        self.temp_directory = temporary
+        log_path = Path(temporary) / "browser.log"
+        log_path.touch(mode=0o600)
+        self.storage_dir = storage
+        self.engine = "firefox"
+        self.process, self.log_handle, self.client = browser_firefox.start(
+            binary, profile, log_path, headless=headless_enabled(), timeout=self.startup_timeout)
 
     def _start_chromium(self, binary: Path) -> None:
         storage = profile_dir(self.site)
@@ -374,30 +408,30 @@ class HeadlessBrowser:
             shutil.rmtree(temporary, ignore_errors=True)
 
 
-def _login_marker(site: str) -> Path:
-    return profile_dir(site) / "own-sign-in"
+def _login_marker(site: str, engine: str = "chromium") -> Path:
+    """Each engine has its own profile, so each needs its own sign-in."""
+    return profile_dir(site) / ("own-sign-in-firefox" if engine == "firefox" else "own-sign-in")
 
 
 def login(site: str, *, label: str, start_url: str, interactive: bool = True) -> None:
     """Open the site's Codelaboon profile in a visible window so the user can sign in."""
-    binary = HeadlessBrowser(site)._find_chromium()
-    user_data = profile_dir(site) / "chromium"
+    kind, binary = HeadlessBrowser(site)._find_browser()
+    user_data = profile_dir(site) / kind
     _private_dir(user_data)
-    print(f"A browser window is opening. Sign in to {label}, then close that window.")
-    process = subprocess.Popen([
-        str(binary),
-        f"--user-data-dir={user_data}",
-        "--no-first-run",
-        "--no-default-browser-check",
-        "--disable-background-mode",
-        start_url,
-    ])
+    print(f"A {kind.title()} window is opening. Sign in to {label}, then close that window.")
+    if kind == "firefox":
+        browser_firefox.write_preferences(user_data)
+        command = browser_firefox.command(binary, user_data, start_url)
+    else:
+        command = [str(binary), f"--user-data-dir={user_data}", "--no-first-run",
+                   "--no-default-browser-check", "--disable-background-mode", start_url]
+    process = subprocess.Popen(command)
     if interactive:
         input("Press Enter here after you have closed the window... ")
         if process.poll() is None:
             print("The window is still open. Close it to finish.")
     process.wait()
-    _login_marker(site).touch(mode=0o600)
+    _login_marker(site, kind).touch(mode=0o600)
     command = f"codelaboon sites test {site}" if site.startswith(browser_custom.PREFIX) else f"codelaboon {site}-browser test"
     print("Saved. Check it with: " + command)
 
@@ -502,7 +536,7 @@ def _run_chat(
         session.site_override = browser_custom.override(site)
         # A profile the user signed into directly must not be overwritten by
         # older cookies or storage from another browser or an export file.
-        own_sign_in = _login_marker(site).is_file()
+        own_sign_in = _login_marker(site, getattr(browser, "engine", "")).is_file()
         imported = [] if own_sign_in else browser_cookies.import_cookies(site)
         if imported:
             try:
@@ -764,5 +798,6 @@ def import_session(site: str, data: dict[str, Any]) -> None:
                         + json.dumps(values) + ")) localStorage.setItem(k, v)")
             finally:
                 close_page(browser.client, session)
-    _login_marker(site).touch(mode=0o600)
+            engine = browser.engine
+    _login_marker(site, engine).touch(mode=0o600)
 
