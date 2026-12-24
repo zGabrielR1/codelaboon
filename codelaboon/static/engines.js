@@ -20,15 +20,28 @@ async function refresh() {
   $('#engines-error').hidden = true;
   try {
     const value = await api('/api/engines');
-    $('#engine-list').replaceChildren(...value.engines.map(engine => {
-      const card = make('article', '', 'card');
-      card.append(make('h3', engine.id),
-        make('p', engine.installed ? 'Ready' : engine.enabled ? 'Not installed' : 'Disabled',
-          'card-status' + (engine.installed ? ' connected' : '')),
-        make('p', engine.coordination + ' \u00b7 up to ' + engine.worker_limit + ' workers', 'card-note'));
-      if (!engine.installed) card.append(make('code', engine.prepare_command));
+    const ready = value.engines.filter(engine => engine.installed).length;
+    $('#engine-list').replaceChildren(...[...value.engines].sort((a, b) => b.installed - a.installed).map(engine => {
+      const card = make('article', '', 'card engine-card');
+      const head = make('div', '', 'card-head');
+      head.append(make('h3', engine.id),
+        make('span', engine.installed ? 'Ready' : engine.enabled ? 'Not installed' : 'Disabled',
+          'pill' + (engine.installed ? ' ready' : '')));
+      card.append(head, make('p', engine.coordination + ' \u00b7 up to ' + engine.worker_limit + (engine.worker_limit === 1 ? ' worker' : ' workers'), 'card-note'));
+      if (!engine.installed) {
+        const command = make('div', '', 'command');
+        const copy = make('button', 'Copy');
+        copy.type = 'button';
+        copy.onclick = async () => {
+          try { await navigator.clipboard.writeText(engine.prepare_command); copy.textContent = 'Copied'; }
+          catch { copy.textContent = 'Select it'; }
+        };
+        command.append(make('code', engine.prepare_command), copy);
+        card.append(command);
+      }
       return card;
     }));
+    $('#engine-list').setAttribute('aria-label', ready + ' of ' + value.engines.length + ' engines ready');
     const now = Date.now() / 1000;
     $('#pool-list').replaceChildren(...value.pool.map(row => {
       const line = make('div', '', 'connection-row');

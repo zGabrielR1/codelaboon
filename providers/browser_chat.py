@@ -336,7 +336,18 @@ class MuseProvider(BaseBrowserChatProvider):
     model_descriptions = {MODEL: "Chat with your signed-in Muse agent. It can act on apps you connected to it."}
 
 
+class GeminiBrowserProvider(BaseBrowserChatProvider):
+    """Gemini web chat through a signed-in browser session."""
+
+    site_id = "gemini"
+    site_label = "Gemini"
+    display_name = "Gemini (Browser)"
+    model_names = {MODEL: "Gemini · Browser default"}
+    model_descriptions = {MODEL: "Chat using the model available in your signed-in Gemini web session."}
+
+
 PROVIDER_CLASSES = {
+    "gemini": GeminiBrowserProvider,
     "chatgpt": ChatGPTBrowserProvider,
     "deepseek": DeepSeekProvider,
     "kimi": KimiProvider,

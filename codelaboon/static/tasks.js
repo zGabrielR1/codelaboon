@@ -241,7 +241,7 @@ $('#new-task').onclick=()=>{
 $('#task-scope-preset').onchange=event=>{$('#task-scope').value=event.target.value};
 $('#task-scope').oninput=()=>{$('#task-scope-preset').value=''};
 $('#task-engine').onchange=setEngine;$('#close-task').onclick=()=>$('#task-dialog').close();
-$('#task-open-folder').onclick=async()=>{try{await TaskActions.openFolder($('#task-project').value);notice('Opened '+$('#task-project').value)}catch(error){notice(error.message)}};
+$('#task-open-folder').onclick=async event=>{const button=event.currentTarget;button.disabled=true;try{const chosen=await TaskActions.pickFolder($('#task-project').value);if(chosen.path)$('#task-project').value=chosen.path}catch(error){$('#task-form-error').textContent=error.message;$('#task-form-error').hidden=false}finally{button.disabled=false}};
 $('#edit-task').onclick=()=>{$('#task-fields').hidden=false;$('#task-review').hidden=true;$('#review-task').hidden=false;$('#confirm-task').hidden=true;$('#edit-task').hidden=true;reviewed=null};
 $('#task-form').onsubmit=event=>{
   event.preventDefault();$('#task-form-error').hidden=true;

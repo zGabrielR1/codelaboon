@@ -3,9 +3,11 @@
 from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -95,6 +97,64 @@ def open_folder(path=None) -> dict:
     except OSError:
         raise ValueError("Could not open the project folder. Open it from your file manager instead.") from None
     return {"message": f"Opened {folder}", "path": str(folder)}
+
+
+_PICKER = threading.Lock()
+_TK_PICKER = """
+import sys, tkinter
+from tkinter import filedialog
+root = tkinter.Tk()
+root.withdraw()
+root.attributes('-topmost', True)
+root.update()
+chosen = filedialog.askdirectory(parent=root, initialdir=sys.argv[1], title='Choose the project folder', mustexist=True)
+sys.stdout.buffer.write(str(chosen or '').encode('utf-8'))
+"""
+
+
+def _picker_commands(start: Path) -> list[list[str]]:
+    """Folder dialogs to try, the desktop's own file manager style first."""
+    tk = [sys.executable, "-c", _TK_PICKER, str(start)]
+    if os.name == "nt":
+        return [tk]  # Tk shows the Explorer folder dialog on Windows.
+    if sys.platform == "darwin":
+        return [["osascript", "-e", 'on run argv\nPOSIX path of (choose folder with prompt "Choose the project folder" '
+                 'default location (POSIX file (item 1 of argv)))\nend run', str(start)], tk]
+    zenity = ["zenity", "--file-selection", "--directory", "--title=Choose the project folder", f"--filename={start}/"]
+    kdialog = ["kdialog", "--title", "Choose the project folder", "--getexistingdirectory", str(start)]
+    native = [kdialog, zenity] if "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", "").upper() else [zenity, kdialog]
+    return [command for command in native if shutil.which(command[0])] + [tk]
+
+
+def pick_folder(path=None) -> dict:
+    """Show the system's folder chooser on this computer and return the choice."""
+    start = _default_folder()
+    if isinstance(path, str) and path.strip() and "\0" not in path and len(path) <= 4096:
+        candidate = Path(os.path.expandvars(path)).expanduser()
+        if candidate.is_dir():
+            start = candidate
+    if not _PICKER.acquire(blocking=False):
+        raise ValueError("A folder window is already open. Finish with it first.")
+    try:
+        for command in _picker_commands(start.resolve()):
+            try:
+                result = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, timeout=600,
+                                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            except subprocess.TimeoutExpired:
+                raise ValueError("The folder window was left open too long.") from None
+            except OSError:
+                continue
+            chosen = result.stdout.decode("utf-8", errors="replace").rstrip("\r\n")
+            if result.returncode == 0 and chosen:
+                folder = Path(chosen).resolve()
+                if folder.is_dir():
+                    return {"path": str(folder), "message": f"Project folder: {folder}"}
+            # zenity, kdialog and osascript exit with 1 when the person cancels.
+            if result.returncode in (0, 1) and b"Traceback" not in result.stderr:
+                return {"path": None, "message": "No folder chosen."}
+    finally:
+        _PICKER.release()
+    raise ValueError("No folder window is available here. Type the folder path instead.")
 
 
 def list_tasks() -> dict:

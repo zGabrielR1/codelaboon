@@ -12,7 +12,7 @@ import time
 
 from codelaboon.paths import config_dir
 
-FREE_PROVIDERS = {'freeai', 'mistral_labs', 'ourfree', 'kilo', 'pollinations', 'openrouter_free', 'freebuff', 'gemini', 'qoder', 'zai_free', 'vercel_free', 'kimi', 'deepseek', 'glm', 'chatgpt_browser'}
+FREE_PROVIDERS = {'freeai', 'mistral_labs', 'ourfree', 'kilo', 'pollinations', 'openrouter_free', 'freebuff', 'gemini', 'qoder', 'zai_free', 'vercel_free', 'kimi', 'deepseek', 'glm', 'chatgpt_browser', 'gemini_browser'}
 WIRE_PROVIDERS = FREE_PROVIDERS - {'gemini', 'qoder'}
 TTL = 4*3600
 _LOCK = threading.RLock()

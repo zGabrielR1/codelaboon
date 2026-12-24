@@ -17,6 +17,14 @@ SITES = {
         "domains": ("chatgpt.com", "openai.com"), "origins": ("https://chatgpt.com",),
         "context_chars": 240_000,
     },
+    "gemini": {
+        "label": "Gemini", "provider": "gemini_browser",
+        "start_url": "https://gemini.google.com/app",
+        # Not all of google.com: cookie import and export must stay off mail and drive.
+        "domains": ("gemini.google.com",), "origins": ("https://gemini.google.com",),
+        "context_chars": 300_000,
+        "extension": False,
+    },
     "deepseek": {
         "label": "DeepSeek", "provider": "deepseek",
         "start_url": "https://chat.deepseek.com/",

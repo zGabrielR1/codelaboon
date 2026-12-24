@@ -43,6 +43,21 @@
     },
     "www.kimi.com": KIMI,
     "kimi.com": KIMI,
+    "gemini.google.com": {
+      label: "Gemini",
+      composer: ['rich-textarea .ql-editor[contenteditable="true"]', '[contenteditable="true"][role="textbox"]'],
+      // Exact names: "Enviar arquivos" is the upload button.
+      send: ['button[aria-label="Send message"]:not(:disabled)', 'button[aria-label="Enviar mensagem"]:not(:disabled)',
+        "button.send-button:not(:disabled)"],
+      response: ["model-response message-content", "model-response"],
+      stop: ['button[aria-label*="stop" i]', 'button[aria-label*="parar" i]', 'button[aria-label*="interromper" i]'],
+      // Signed-out visitors get a chat box too.
+      signedOut: ['a[href*="accounts.google.com/ServiceLogin"]'],
+      strictSend: true,
+      modelSwitcher: ['[data-test-id="bard-mode-menu-button"]'],
+      freshSelectors: ['[data-test-id="new-chat-button"] a', 'a[aria-label="New chat"]', 'a[aria-label="Nova conversa"]'],
+      freshPath: /^\/app\/[0-9a-z]+/,
+    },
     "muse.ai": {
       label: "Muse",
       composer: ["textarea:not([readonly])", '[contenteditable="true"][role="textbox"]'],
@@ -221,8 +236,10 @@
   }
   // "Thought for 3 seconds" style labels are page chrome, not part of the reply.
   const THOUGHT_LABEL = /^\s*(Thought for|Pensou por|Reasoned for|Pensado durante|已思考)[^\n]{0,40}\n+/i;
+  // Heading Gemini adds for screen readers.
+  const SPOKEN_LABEL = /^\s*(O Gemini disse|Gemini said)[ \t]*\n+/i;
   function nodeText(node) {
-    return rawNodeText(node).replace(THOUGHT_LABEL, "").trim();
+    return rawNodeText(node).replace(SPOKEN_LABEL, "").replace(THOUGHT_LABEL, "").trim();
   }
   function rawNodeText(node) {
     const current = site();
@@ -278,7 +295,10 @@
   function responseNodes() {
     const current = site();
     const specific = current && current.response ? collectResponseNodes(current.response) : [];
-    return specific.length ? specific : collectResponseNodes(GENERIC_RESPONSE);
+    if (specific.length) return specific;
+    // A guessed node holding the sent message is the whole conversation, not the reply.
+    const probe = sentPrompt.slice(0, 80);
+    return collectResponseNodes(GENERIC_RESPONSE).filter(node => !probe || !squash(node.textContent).includes(probe));
   }
   function isStopping() {
     const current = site();
@@ -293,7 +313,7 @@
     }
     return false;
   }
-  function findSend(composer) {
+  function findSend(composer, guess = true) {
     const current = site();
     let container = composer;
     for (let depth = 0; depth < 7 && container; depth++) {
@@ -301,6 +321,8 @@
       if (!container) break;
       const specific = current && current.send ? pick(current.send, container) : null;
       if (specific) return specific;
+      // A known send button that has not appeared yet must not be guessed at.
+      if (current && current.strictSend) continue;
       const buttons = [...container.querySelectorAll(
         'button:not(:disabled), [role="button"]:not([aria-disabled="true"]), .ds-icon-button')]
         .filter(el => {
@@ -319,10 +341,11 @@
           el.getAttribute("data-testid") || "",
           el.textContent || "",
         ].join(" ");
-        return /send|发送|發送|submit/i.test(label) || el.type === "submit";
+        // el.type is "submit" for every plain <button>; only trust a written one.
+        return /send|发送|發送|submit|enviar mensagem/i.test(label) || el.getAttribute("type") === "submit";
       });
       if (labelled) return labelled;
-      if (buttons.length && depth >= 2) return buttons[buttons.length - 1];
+      if (guess && buttons.length && depth >= 2) return buttons[buttons.length - 1];
     }
     const global = current && current.send ? pick(current.send) : null;
     return global || null;
@@ -387,6 +410,9 @@
       return;
     }
     const existing = current.freshPath && current.freshPath.test(location.pathname);
+    // Only the site's own reply elements prove an old chat is open: the generic
+    // guesses also match greetings on an empty home screen.
+    const turns = () => current.response ? collectResponseNodes(current.response) : responseNodes();
     let fresh = pick(current.freshSelectors || []);
     if (!fresh) {
       fresh = [...document.querySelectorAll('button, a, [role="button"]')]
@@ -398,11 +424,11 @@
             el.textContent || "",
           ].join(" ")));
     }
-    if (fresh && (existing || responseNodes().length)) {
+    if (fresh && (existing || turns().length)) {
       fresh.click();
       await sleep(1000);
       await until(
-        () => !responseNodes().length,
+        () => !turns().length,
         6000, `${current.label} did not open a new conversation.`
       );
     }
@@ -575,26 +601,62 @@
       if (!options.keep) await startFresh();
       else await until(() => responseNodes().length, 15000, `${current.label} saved chat could not be reopened.`);
       if (options.model) await selectModel(options.model);
-      const composer = await until(
+      await until(
         () => findComposer(),
         10000, `${current.label} chat did not open. Sign in through your browser and retry.`
       );
       await settle();
       const before = responseNodes().map(nodeText).filter(Boolean);
       remember(prompt);
-      setText(composer, prompt);
-      await sleep(300);
-      let button = null;
-      try {
-        button = await until(
-          () => findSend(composer),
-          10000, `${current.label}'s send button was unavailable.`
-        );
-      } catch (error) {
-        button = null;
+      // Pages that are still loading can replace the chat box and drop the text,
+      // so type until the page shows that it really took the message.
+      const bare = text => String(text || "").replace(/[^\p{L}\p{N}]+/gu, "");
+      const probe = bare(prompt).slice(0, 60);
+      const holds = box => !!box && bare(box.tagName === "TEXTAREA" ? box.value : box.textContent).includes(probe);
+      const holding = () => holds(findComposer()) ? findComposer() : null;
+      const echoed = () => !holding() && bare(document.body.textContent).includes(probe);
+      let typed = false;
+      let taken = false;
+      for (let attempt = 0; attempt < 4 && !taken; attempt++) {
+        let composer = holding();
+        if (!composer) {
+          const box = findComposer();
+          if (box) setText(box, prompt);
+          await sleep(600);
+          composer = holding();
+          if (!composer) continue;
+        }
+        typed = true;
+        let button = null;
+        try {
+          // Give a labelled button time to appear before guessing by position.
+          button = await until(() => findSend(composer, false), 2500, "no send button");
+        } catch (error) {
+          button = findSend(composer);
+        }
+        if (!holding()) continue;
+        composer = holding();
+        if (button) button.click();
+        else pressEnter(composer);
+        // Sent: the page shows the message or is answering, or the same box emptied.
+        const left = () => echoed() || anyVisible(current.stop) || (composer.isConnected && !holds(composer));
+        try {
+          await until(left, 4000, "unsent");
+          taken = true;
+        } catch (error) {
+          if (!holding()) continue;
+          pressEnter(holding());
+          try {
+            await until(left, 4000, "unsent");
+            taken = true;
+          } catch (failed) {}
+        }
       }
-      if (button) button.click();
-      else pressEnter(composer);
+      if (!taken) {
+        return { ok: false, error: typed
+          ? `${current.label} did not send the message typed into its chat box.`
+          : `${current.label}'s chat box did not keep the message; nothing was sent.` };
+      }
       return { ok: true, before };
     } catch (error) {
       return { ok: false, error: error.message || String(error) };

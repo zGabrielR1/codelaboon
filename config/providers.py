@@ -104,6 +104,7 @@ def _default_config() -> Dict[str, Dict[str, Any]]:
         "glm": {"api_key": "", "models": []},
         "chatgpt_browser": {"api_key": "", "models": []},
         "muse": {"api_key": "", "models": []},
+        "gemini_browser": {"api_key": "", "models": []},
     }
 
 

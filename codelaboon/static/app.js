@@ -1,4 +1,4 @@
-const browserSites={claude_browser:'claude',chatgpt_browser:'chatgpt',deepseek:'deepseek',kimi:'kimi',glm:'glm',muse:'muse'};
+const browserSites={claude_browser:'claude',chatgpt_browser:'chatgpt',deepseek:'deepseek',kimi:'kimi',glm:'glm',muse:'muse',gemini_browser:'gemini'};
 const params=new URLSearchParams(location.search);
 const requestedTask=params.get('task');
 const requestedProvider=params.get('provider');
@@ -29,7 +29,7 @@ $('#export').onclick=()=>{if(!current?.messages.length){showError('Start a conve
 
 
 $('#stop').onclick=()=>controller?.abort();
-const projectInput=$('#chat-project');function syncProjectLink(){const link=$('#chat-task-link');if(link)link.href='/tasks?project='+encodeURIComponent(projectInput?.value||'')}if(projectInput)projectInput.addEventListener('input',()=>{if(current){current.project=projectInput.value;if(sessions.includes(current))persist()}syncProjectLink()});$('#chat-open-folder').onclick=async()=>{try{await TaskActions.openFolder(projectInput?.value||current?.project)}catch(e){showError(e.message)}};syncProjectLink();
+const projectInput=$('#chat-project');function syncProjectLink(){const link=$('#chat-task-link');if(link)link.href='/tasks?project='+encodeURIComponent(projectInput?.value||'')}if(projectInput)projectInput.addEventListener('input',()=>{if(current){current.project=projectInput.value;if(sessions.includes(current))persist()}syncProjectLink()});$('#chat-open-folder').onclick=async event=>{const button=event.currentTarget;button.disabled=true;try{const chosen=await TaskActions.pickFolder(projectInput?.value||current?.project);if(chosen.path&&projectInput){projectInput.value=chosen.path;projectInput.dispatchEvent(new Event('input',{bubbles:true}))}}catch(e){showError(e.message)}finally{button.disabled=false}};syncProjectLink();
 $('#history-search').oninput=render;
 $('#archived').onclick=()=>{showArchived=!showArchived;$('#archived').textContent=showArchived?'Show active':'Show archived';render()};
 $('#archive').onclick=()=>{if(busy||!current||!sessions.includes(current))return;current.archived=!current.archived;persist();newChat()};

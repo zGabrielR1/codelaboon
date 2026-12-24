@@ -11,7 +11,7 @@
     + '<label>Default project folder<input id="gs-project" type="text" maxlength="4096" placeholder="Used when creating tasks"></label>'
     + '<p class="field-note">Environment variables CODELABOON_MODEL_CHECKS, CODELABOON_METRICS, CODELABOON_WORK_PERMISSIONS and CODELABOON_UPDATE_CHECK override these values when set.</p>'
     + '<p id="gs-error" role="alert"></p><p id="gs-note" role="status"></p>'
-    + '<div class="dialog-actions"><button type="button" id="gs-open-folder">Open folder</button><button type="button" id="gs-cancel">Cancel</button><button type="submit" id="gs-save" class="primary">Save settings</button></div></form>';
+    + '<div class="dialog-actions"><button type="button" id="gs-open-folder">Choose folder…</button><button type="button" id="gs-cancel">Cancel</button><button type="submit" id="gs-save" class="primary">Save settings</button></div></form>';
   document.body.append(dialog);
   const $ = s => dialog.querySelector(s);
   let tokenPromise = null;
@@ -59,7 +59,8 @@
   $('#gs-open-folder').onclick = async () => {
     $('#gs-error').textContent = '';
     try {
-      const result = await request('/api/desktop', { action: 'open_folder', path: $('#gs-project').value });
+      const result = await request('/api/desktop', { action: 'pick_folder', path: $('#gs-project').value });
+      if (result.path) $('#gs-project').value = result.path;
       $('#gs-note').textContent = result.message;
     } catch (e) {
       $('#gs-error').textContent = e.message;

@@ -23,10 +23,11 @@
   try{const response=await fetch(action==='delete'?'/api/tasks/control':'/api/tasks/open',{method:'POST',headers:{'Content-Type':'application/json','X-Codelaboon-Token':token},body:JSON.stringify(action==='delete'?{task,action:'delete'}:{task,engine:$('#task-action-engine').value,request_id:requestId})});const value=await response.json();if(!response.ok)throw Error(value.error||'Task action failed');dialog.close();document.dispatchEvent(new CustomEvent(completedAction==='delete'?'task-deleted':'task-opened',{detail:value}))}
   catch(e){$('#task-action-error').textContent=e.message}finally{submitting=false;button.disabled=false;$('#task-action-cancel').disabled=false;$('#task-action-engine').disabled=false}
  };
- async function openFolder(path){
+ async function pickFolder(path){return openFolder(path,'pick_folder')}
+ async function openFolder(path,action='open_folder'){
    if(!token){try{const session=await (await fetch('/api/session')).json();if(session.token)token=session.token}catch{}}
-   const response=await fetch('/api/desktop',{method:'POST',headers:{'Content-Type':'application/json','X-Codelaboon-Token':token},body:JSON.stringify({action:'open_folder',path:path?String(path):''})});
+   const response=await fetch('/api/desktop',{method:'POST',headers:{'Content-Type':'application/json','X-Codelaboon-Token':token},body:JSON.stringify({action,path:path?String(path):''})});
    const value=await response.json();if(!response.ok)throw Error(value.error||'Could not open the project folder');return value
   }
-  window.TaskActions={configure(value,rows){token=value;engines=rows||[]},open:(identity,preferred)=>show(identity,'open',preferred),remove:identity=>show(identity,'delete'),openFolder};
+  window.TaskActions={configure(value,rows){token=value;engines=rows||[]},open:(identity,preferred)=>show(identity,'open',preferred),remove:identity=>show(identity,'delete'),openFolder,pickFolder};
 })();

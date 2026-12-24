@@ -466,7 +466,7 @@ def _send_prompt(session: CDPSession, prompt: str, options: dict[str, Any] | Non
     _inject_automation(session)
     extra = "," + json.dumps(options) if options else ""
     value = session.evaluate(
-        "globalThis.__codelaboon.send(" + json.dumps(prompt) + extra + ")", timeout=60.0
+        "globalThis.__codelaboon.send(" + json.dumps(prompt) + extra + ")", timeout=120.0
     )
     if not isinstance(value, dict):
         raise BrowserChatError("The chat page did not accept the prompt.")

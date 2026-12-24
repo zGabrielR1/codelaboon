@@ -4,6 +4,13 @@
 - Add `codelaboon <site>-browser login` to sign in once in Codelaboon's own browser profile.
 - Recognise `/sign_in` as a login page.
 
+## 1.0.0rc96
+
+- New `gemini-browser` provider for Gemini's website.
+- Browser chat checks that a message was really typed and sent.
+- Folder buttons open the system folder chooser to pick the project folder.
+- Refreshed web UI.
+
 ## 1.0.0rc95
 
 - Browser chat reads replies on pages its selectors do not know, such as Muse.

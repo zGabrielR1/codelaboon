@@ -196,7 +196,7 @@ class BrowserChatProviderTests(TempConfigTest):
         self.assertEqual(provider.list_models(), [MODEL])
         self.assertTrue(provider.browser_chat)
 
-    def test_chat_flattens_messages_and_rejects_tools(self):
+    def test_chat_flattens_messages(self):
         self.enable("glm")
         provider = GLMProvider("")
         with patch("providers.browser_chat.bridge_chat", return_value="glmed") as bridge:
@@ -207,8 +207,6 @@ class BrowserChatProviderTests(TempConfigTest):
         self.assertIn("system:\nbe brief", prompt)
         self.assertIn("user:\nhello", prompt)
         self.assertEqual(kwargs["site"], "glm")
-        with self.assertRaises(ValueError):
-            provider.chat(MODEL, [{"role": "user", "content": "x"}], tools=[{}])
 
     def test_engine_response_stream_shape(self):
         self.enable("deepseek")

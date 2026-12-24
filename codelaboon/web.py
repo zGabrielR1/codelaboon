@@ -288,6 +288,8 @@ def create_server(port=8765, cli=None):
                                   desktop_agents.control_agent(body.get("agent"), action.removesuffix("_agent")))
                     elif action == "terminal":
                         result = desktop.open_workspace_terminal()
+                    elif action == "pick_folder":
+                        result = desktop.pick_folder(body.get("path"))
                     elif action == "open_folder":
                         result = desktop.open_folder(body.get("path"))
                     elif action == "command":
