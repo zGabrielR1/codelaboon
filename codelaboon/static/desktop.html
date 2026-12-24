@@ -1,11 +1,34 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Desktop | codelaboon</title><link rel="icon" href="/logo.svg"><link rel="stylesheet" href="/style.css"><script src="/shell.js" defer></script><script src="/desktop.js" defer></script><script src="/settings.js" defer></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Desktop | codelaboon</title><link rel="icon" href="/logo.svg"><link rel="stylesheet" href="/style.css"><script src="/shell.js" defer></script><script src="/desktop.js" defer></script><script src="/operator.js" defer></script><script src="/settings.js" defer></script></head>
 <body class="connections-page">
   
   <main class="connections-main desktop-main">
     <h1>Desktop</h1>
     <p id="desktop-workspace">Connecting to this workspace…</p>
+    <section aria-labelledby="operator-heading"><h2 id="operator-heading">Operator</h2>
+      <p>A vision model works on this computer's screen and your signed-in browser to reach a goal. Anything on screen can try to mislead it, so watch what you approve. It stops for passwords, codes and CAPTCHAs.</p>
+      <form id="operator-form">
+        <label for="operator-goal">Goal</label>
+        <textarea id="operator-goal" rows="3" maxlength="4000" required placeholder="Sign in to a provider with my Google account, create an API key and add it to Codelaboon."></textarea>
+        <label for="operator-model">Vision model (PROVIDER/MODEL)</label>
+        <input id="operator-model" required maxlength="512">
+        <label for="operator-mode">Ask me before</label>
+        <select id="operator-mode"><option value="each">every action</option><option value="sensitive" selected>sensitive actions</option><option value="auto">only saving a key</option></select>
+        <label for="operator-max">Step limit</label>
+        <input id="operator-max" type="number" min="1" max="80" value="40">
+        <button type="submit" class="primary">Start</button>
+      </form>
+      <p id="operator-error" role="alert"></p>
+      <div id="operator-run" hidden>
+        <p id="operator-state" role="status"></p>
+        <div id="operator-approval" class="card" hidden><h3>Approve this step?</h3><pre id="operator-pending"></pre><p id="operator-why"></p><div class="card-actions"><button type="button" id="operator-allow" class="primary">Allow</button><button type="button" id="operator-deny">Deny and stop</button></div></div>
+        <button type="button" id="operator-stop">Stop</button>
+        <img id="operator-screen" alt="Latest screen the model saw" hidden>
+        <ol id="operator-steps"></ol>
+      </div>
+    </section>
+    <section aria-labelledby="apps-heading"><h2 id="apps-heading">Desktop apps and extensions</h2><p>Run Codex or Claude desktop on free or configured Codelaboon models. Their settings are changed only when you press the button, and can be restored.</p><div id="desktop-apps" class="card-grid">Loading…</div></section>
     <div class="desktop-grid">
       <section aria-labelledby="terminal-heading">
         <h2 id="terminal-heading">Terminal</h2>

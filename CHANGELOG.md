@@ -4,6 +4,10 @@
 - Add `codelaboon <site>-browser login` to sign in once in Codelaboon's own browser profile.
 - Recognise `/sign_in` as a login page.
 
+## 1.0.0rc92
+
+See [RELEASE-RC92.md](RELEASE-RC92.md): website providers you add yourself, encrypted export and import, a vision desktop operator with approvals, desktop app connection settings.
+
 ## 1.0.0rc91
 
 See [RELEASE-RC91.md](RELEASE-RC91.md): ChatGPT browser provider, tool calling and retained chats for browser models, non-stop missions with model failover, rebuilt web interface.

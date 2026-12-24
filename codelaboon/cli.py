@@ -104,6 +104,19 @@ class CodelaboonCLI:
                 self.providers[endpoint["id"]] = provider
         except Exception as error:
             print(f"Warning: Compatible endpoints could not be loaded: {type(error).__name__}")
+        self._load_browser_sites()
+
+    def _load_browser_sites(self):
+        """Websites the user added as providers."""
+        from providers import browser_custom
+
+        sites = browser_custom.register()
+        for name in [name for name, provider in self.providers.items()
+                     if name.startswith(browser_custom.PREFIX) and name not in sites
+                     and getattr(provider, "browser_chat", False) is True]:
+            del self.providers[name]
+        for site in sites:
+            self.providers[site] = browser_custom.provider_class(site)("")
 
     def _get_provider_class(self, provider_name: str):
         """Get provider class based on provider name."""
@@ -639,6 +652,10 @@ class CodelaboonCLI:
         subparsers.add_parser("sessions", help="Share, resume or convert sessions across coding engines")
         subparsers.add_parser("ourfree", help="Run or connect the official standalone Our Free Model gateway")
         subparsers.add_parser("compatible", help="Manage multiple OpenAI-compatible endpoints (add/list/check/sources)")
+        subparsers.add_parser("sites", help="Add chat websites as providers (add/list/remove/login/test/models)")
+        subparsers.add_parser("vault", help="Encrypted export/import of configuration and sign-ins")
+        subparsers.add_parser("operator", help="Let a vision model operate this computer, with approvals")
+        subparsers.add_parser("desktop-apps", help="Connect desktop AI apps and editor extensions")
         subparsers.add_parser("news", help="Free AI/provider offers news, ranked by trust and intelligence")
         subparsers.add_parser("opencode", help="Open the default native OpenCode UI")
         subparsers.add_parser("omp", help="Open the optional OMP interface (automatic setup)")
@@ -1164,6 +1181,11 @@ def main() -> None:
     if sys.argv[1:2] == ['news']:
         from codelaboon.news import main as news_main
         raise SystemExit(news_main(sys.argv[2:]))
+    for command, module in (('sites', 'providers.browser_custom'), ('vault', 'codelaboon.vault'),
+                            ('operator', 'codelaboon.operator_agent'), ('desktop-apps', 'codelaboon.desktop_apps')):
+        if sys.argv[1:2] == [command]:
+            import importlib
+            raise SystemExit(importlib.import_module(module).main(sys.argv[2:]))
     if sys.argv[1:2] == ['compatible']:
         from codelaboon.compatible_endpoints import main as compatible_main
         raise SystemExit(compatible_main(sys.argv[2:]))

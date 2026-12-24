@@ -37,8 +37,11 @@ SITES = {
     },
 }
 
-PROVIDERS = tuple(row["provider"] for row in SITES.values())
-MODEL_PREFIXES = tuple(name + "/" for name in PROVIDERS)
+BUILTIN = dict(SITES)  # Websites the user adds join SITES at runtime.
+
+
+def providers():
+    return tuple(row["provider"] for row in SITES.values())
 
 
 def site_for_provider(provider):
@@ -46,4 +49,4 @@ def site_for_provider(provider):
 
 
 def is_browser_model(identifier):
-    return str(identifier).removeprefix("codelaboon/").startswith(MODEL_PREFIXES)
+    return str(identifier).removeprefix("codelaboon/").startswith(tuple(name + "/" for name in providers()))

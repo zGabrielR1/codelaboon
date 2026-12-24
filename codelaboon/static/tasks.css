@@ -89,3 +89,9 @@ a.task-row:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .mission-fields{border:1px solid var(--line);border-radius:var(--radius);margin:16px 0 0;padding:4px 14px 12px}
 .notepad-form{display:flex;gap:8px;flex-wrap:wrap}
 #task-extra{max-height:38dvh;overflow:auto;flex-shrink:0}
+
+/* Short or wrapped layouts scroll the detail instead of clipping the composer. */
+.task-open .task-detail{overflow:auto}
+.task-open .task-conversation{display:contents}
+.task-open .task-conversation>#conversation-feed{flex:1 0 160px;min-height:160px}
+.task-open #message-form{position:sticky;bottom:0;background:var(--bg)}

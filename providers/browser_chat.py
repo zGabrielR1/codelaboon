@@ -14,7 +14,7 @@ import os
 from pathlib import Path
 
 from codelaboon.paths import config_dir
-from providers import browser_headless, browser_protocol, browser_sessions
+from providers import browser_custom, browser_headless, browser_protocol, browser_sessions
 from providers.base import BaseProvider
 from providers.browser_sites import SITES as SITE_REGISTRY
 from providers.claude.firefox_bridge import SITES, chat as extension_chat
@@ -43,7 +43,7 @@ def enable_site(site):
         from providers.claude.browser_provider import enable
 
         return enable()
-    if site not in SITES:
+    if site_config(site) is None:
         raise ValueError(f"Unknown browser chat site: {site}")
     manifest = extension_manifest()
     marker = profile_marker(site)
@@ -103,7 +103,7 @@ def browser_status(site):
 
 def setup_site(site):
     manifest = enable_site(site)
-    config = SITES[site]
+    config = site_config(site)
     label = config["label"]
     print("Codelaboon uses your installed Chrome, Edge, Chromium, or Brave.")
     print(f"Run codelaboon {site}-browser login to sign in, then codelaboon {site}-browser test.")
@@ -111,9 +111,14 @@ def setup_site(site):
     print("Extension fallback: temporary add-ons unload when the browser closes; reload after a restart.")
 
 
+def site_config(site):
+    """Label and address of a built-in or user-added site."""
+    return SITES.get(site) or SITE_REGISTRY.get(site)
+
+
 def bridge_chat(prompt, *, background=False, site="claude", resume_url=None, model=None):
     """Run one prompt headlessly, falling back to the extension bridge."""
-    config = SITES.get(site)
+    config = site_config(site)
     if config is None:
         raise ValueError(f"Unknown browser chat site: {site}")
     extra = {name: value for name, value in (("resume_url", resume_url), ("model", model)) if value}
@@ -127,7 +132,7 @@ def bridge_chat(prompt, *, background=False, site="claude", resume_url=None, mod
             **extra,
         )
     except browser_headless.BrowserUnavailableError as unavailable:
-        if resume_url or model:
+        if resume_url or model or site not in SITES:
             raise ValueError(str(unavailable)) from unavailable
         try:
             return extension_chat(prompt, background=background, site=site)
@@ -139,6 +144,8 @@ def bridge_chat(prompt, *, background=False, site="claude", resume_url=None, mod
 
 def test_site(site):
     provider_class = PROVIDER_CLASSES.get(site)
+    if provider_class is None and SITE_REGISTRY.get(site, {}).get("custom"):
+        provider_class = browser_custom.provider_class(site)
     if provider_class is None:
         raise ValueError(f"Unknown browser chat site: {site}")
     if not profile_marker(site).is_file():
@@ -150,7 +157,7 @@ def test_site(site):
 
 def discover_models(site):
     """Read and remember the models offered in the site's own menu."""
-    config = SITES.get(site)
+    config = site_config(site)
     if config is None:
         raise ValueError(f"Unknown browser chat site: {site}")
     names = browser_headless.list_models(site=site, label=config["label"], start_url=config["start_url"])

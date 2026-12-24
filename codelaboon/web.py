@@ -89,7 +89,7 @@ def create_server(port=8765, cli=None):
         from providers.browser_chat import browser_status
 
         rows = []
-        for site, row in browser_sites.items():
+        for site, row in list(browser_sites.items()):
             provider = cli.providers.get(row["provider"])
             if provider:
                 rows.append({"id": site, "label": row["label"], "provider": row["provider"],
@@ -167,6 +167,15 @@ def create_server(port=8765, cli=None):
                     return self.respond(200,task_api.snapshot())
                 except (OSError,ValueError,KeyError,TypeError):
                     return self.respond(400,{'error':'Task state could not be read. Check worker configuration and retry.'})
+            from codelaboon import web_features
+            if url.path in web_features.GET:
+                if self.headers.get('X-Codelaboon-Token') != token:
+                    return self.respond(403, {'error': 'Reload this workspace and retry'})
+                try:
+                    status, value, mime = web_features.get(url.path, url.query)
+                except (ValueError, OSError) as error:
+                    return self.respond(400, {'error': str(error)[:400]})
+                return self.respond(status, value, mime) if mime else self.respond(status, value)
             if url.path == '/api/engines':
                 if self.headers.get('X-Codelaboon-Token') != token:
                     return self.respond(403, {'error': 'Reload this workspace and retry'})
@@ -237,7 +246,7 @@ def create_server(port=8765, cli=None):
                 "/desktop": ("desktop.html", "text/html; charset=utf-8"),
                 "/desktop.js": ("desktop.js", "text/javascript; charset=utf-8"),
             })
-            assets.update({name: (name[1:], "text/javascript; charset=utf-8") for name in ("/shell.js", "/task-extra.js", "/engines.js")})
+            assets.update({name: (name[1:], "text/javascript; charset=utf-8") for name in ("/shell.js", "/task-extra.js", "/engines.js", "/markdown.js", "/web-providers.js", "/operator.js")})
             assets["/engines"] = ("engines.html", "text/html; charset=utf-8")
             if url.path not in assets:
                 return self.respond(404, {"error": "Not found"})
@@ -247,6 +256,23 @@ def create_server(port=8765, cli=None):
         def do_POST(self):
             if not self.trusted() or self.headers.get("X-Codelaboon-Token") != token:
                 return self.respond(403, {"error": "Reload this workspace and retry"})
+            from codelaboon import web_features
+            if self.path in web_features.POST:
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    if not 0 < length <= web_features.MAX_BODY:
+                        return self.respond(413, {"error": "Request is too large."})
+                    body = json.loads(self.rfile.read(length))
+                    if not isinstance(body, dict):
+                        raise ValueError("Invalid request.")
+
+                    def reload_providers():
+                        changed()
+                        cli.load_providers()
+
+                    return self.respond(*web_features.post(self.path, body, reload_providers, cli.providers))
+                except (ValueError, RuntimeError, OSError) as error:
+                    return self.respond(400, {"error": str(error)[:400]})
             if self.path == "/api/desktop":
                 try:
                     length = int(self.headers.get("Content-Length", "0"))

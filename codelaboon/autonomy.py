@@ -199,6 +199,9 @@ def prompt_section(root, task):
     if mission.get('history'):
         lines.append('Recent assignments:\n' + '\n'.join(
             f"{row['number']}. {row['title']} - {row['outcome']}" for row in mission['history'][-8:]))
+    if task.get('swarm', {}).get('foreground_desktop'):
+        lines.append('If another model provider is needed, the desktop tool "operate" can add one through the '
+                     "user's signed-in browser; the user approves the sensitive steps. Never enter passwords.")
     lines.append('Finish this assignment and verify it, then report what changed, what you checked, what is '
                  'still open, and what you would do next. The orchestrator decides the next assignment.')
     return '\n'.join(lines)

@@ -30,7 +30,8 @@ FREE_COMPATIBLE = {"freeai", "mistral_labs", "ourfree", "kilo", "pollinations", 
 
 def is_compatible(name, provider):
     """Built-in wire providers plus any configured compatible endpoint."""
-    return name in COMPATIBLE or getattr(provider, "compatible_endpoint", False) is True
+    return (name in COMPATIBLE or getattr(provider, "compatible_endpoint", False) is True
+            or getattr(provider, "browser_chat", False) is True)
 
 
 def is_free_lane(name, provider):

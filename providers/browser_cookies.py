@@ -36,10 +36,14 @@ SITE_ORIGINS = {site: row["origins"] for site, row in SITES.items()}
 
 
 def site_domains(site: str) -> tuple[str, ...]:
+    if site in SITES:
+        return SITES[site]["domains"]
     return SITE_DOMAINS.get(site, ())
 
 
 def site_origins(site: str) -> tuple[str, ...]:
+    if site in SITES:
+        return SITES[site]["origins"]
     return SITE_ORIGINS.get(site, ())
 
 

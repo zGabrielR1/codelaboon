@@ -136,6 +136,22 @@ def main(argv=None):
             return native.act(frame_id, action, x, y, keys, text, ticks)
 
         @server.tool()
+        def operate(goal: str) -> dict:
+            """Hand a multi-step desktop goal to the vision operator, for example adding a model
+            provider through the user's signed-in browser. The user approves sensitive steps in the
+            web workspace. Returns a run id; follow it with operate_status."""
+            require_desktop()
+            from codelaboon import operator_agent
+            native.close()
+            return operator_agent.start(goal, os.environ.get("CODELABOON_DESKTOP_VISION_MODEL", ""))
+
+        @server.tool()
+        def operate_status(run_id: str) -> dict:
+            """Progress and outcome of an operator run."""
+            from codelaboon import operator_agent
+            return operator_agent.read(run_id)
+
+        @server.tool()
         def desktop_release() -> str:
             """Release this session's foreground desktop so another worker can use it."""
             native.close()

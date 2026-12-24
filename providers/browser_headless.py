@@ -25,13 +25,14 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from codelaboon.paths import config_dir
-from providers import browser_cookies, browser_sessions
+from providers import browser_cookies, browser_custom, browser_sessions
 from providers.browser_cdp import (
     CDPBridgeError,
     CDPClient,
     CDPError,
     CDPSession,
     close_page,
+    get_cookies,
     open_page,
     set_cookies,
 )
@@ -397,7 +398,8 @@ def login(site: str, *, label: str, start_url: str, interactive: bool = True) ->
             print("The window is still open. Close it to finish.")
     process.wait()
     _login_marker(site).touch(mode=0o600)
-    print(f"Saved. Check it with: codelaboon {site}-browser test")
+    command = f"codelaboon sites test {site}" if site.startswith(browser_custom.PREFIX) else f"codelaboon {site}-browser test"
+    print("Saved. Check it with: " + command)
 
 
 def _automation_source() -> str:
@@ -409,6 +411,9 @@ def _automation_source() -> str:
 def _inject_automation(session: CDPSession) -> None:
     if session.evaluate("typeof globalThis.__codelaboon !== 'undefined'") is True:
         return
+    override = getattr(session, "site_override", None)
+    if isinstance(override, dict):
+        session.evaluate("globalThis.__codelaboonSiteOverride = " + json.dumps(override))
     session.evaluate(_automation_source())
     if session.evaluate("typeof globalThis.__codelaboon !== 'undefined'") is not True:
         raise BrowserChatError("Codelaboon could not attach to the chat page.")
@@ -494,6 +499,7 @@ def _run_chat(
     prompt_sent = False
     try:
         session = open_page(client, url="about:blank")
+        session.site_override = browser_custom.override(site)
         # A profile the user signed into directly must not be overwritten by
         # older cookies or storage from another browser or an export file.
         own_sign_in = _login_marker(site).is_file()
@@ -688,6 +694,7 @@ def list_models(*, site: str, label: str, start_url: str) -> list[str]:
     with browser_sessions.file_lock(site):
         with HeadlessBrowser(site, start_url=start_url) as browser:
             session = open_page(browser.client, url="about:blank")
+            session.site_override = browser_custom.override(site)
             try:
                 session.navigate(start_url)
                 deadline = time.monotonic() + 45.0
@@ -707,3 +714,55 @@ def list_models(*, site: str, label: str, start_url: str) -> list[str]:
                 raise BrowserChatError(f"Could not read {label} models: {error}") from error
             finally:
                 close_page(browser.client, session)
+
+
+def export_session(site: str) -> dict[str, Any]:
+    """Cookies and local storage of the site's profile, limited to the site itself."""
+    with browser_sessions.file_lock(site):
+        with HeadlessBrowser(site) as browser:
+            session = open_page(browser.client, url="about:blank")
+            try:
+                domains = browser_cookies.site_domains(site)
+                cookies = [
+                    cookie for cookie in get_cookies(browser.client, session)
+                    if any(str(cookie.get("domain", "")).lstrip(".") == domain
+                           or str(cookie.get("domain", "")).endswith("." + domain) for domain in domains)
+                ]
+                storage = {}
+                for origin in browser_cookies.site_origins(site):
+                    session.navigate(origin)
+                    value = session.evaluate(
+                        "location.origin === " + json.dumps(origin)
+                        + " ? Object.assign({}, localStorage) : null")
+                    if value:
+                        storage[origin] = value
+                return {"cookies": cookies, "localStorage": storage}
+            finally:
+                close_page(browser.client, session)
+
+
+def import_session(site: str, data: dict[str, Any]) -> None:
+    """Write an exported sign-in into the site's profile on this machine."""
+    domains = browser_cookies.site_domains(site)
+    cookies = [
+        cookie for cookie in data.get("cookies") or []
+        if any(str(cookie.get("domain", "")).lstrip(".") == domain
+               or str(cookie.get("domain", "")).endswith("." + domain) for domain in domains)
+    ]
+    with browser_sessions.file_lock(site):
+        with HeadlessBrowser(site) as browser:
+            session = open_page(browser.client, url="about:blank")
+            try:
+                if cookies:
+                    set_cookies(browser.client, session, cookies)
+                for origin, values in (data.get("localStorage") or {}).items():
+                    if origin not in browser_cookies.site_origins(site):
+                        continue
+                    session.navigate(origin)
+                    session.evaluate(
+                        "if (location.origin === " + json.dumps(origin) + ") for (const [k, v] of Object.entries("
+                        + json.dumps(values) + ")) localStorage.setItem(k, v)")
+            finally:
+                close_page(browser.client, session)
+    _login_marker(site).touch(mode=0o600)
+
