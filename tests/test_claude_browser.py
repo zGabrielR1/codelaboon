@@ -32,15 +32,13 @@ class ClaudeBrowserProviderTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "claude-browser setup"):
             self.provider.chat(browser_provider.MODEL, [{"role": "user", "content": "hi"}])
 
-    def test_setup_writes_marker_and_opens_claude(self):
-        with (
-            patch.object(browser_provider.webbrowser, "open", return_value=True) as browser,
-            patch("builtins.print") as output,
-        ):
+    def test_setup_writes_marker_and_points_to_login(self):
+        with patch("builtins.print") as output:
             browser_provider.setup()
         self.assertTrue(browser_provider.profile_marker().is_file())
-        browser.assert_called_once_with("https://claude.ai/new", new=2)
-        self.assertTrue(any("manifest" in call.args[0] for call in output.call_args_list))
+        printed = " ".join(call.args[0] for call in output.call_args_list)
+        self.assertIn("claude-browser login", printed)
+        self.assertIn("manifest", printed)
 
     def test_chat_sends_one_text_prompt_in_the_background(self):
         self.enable()

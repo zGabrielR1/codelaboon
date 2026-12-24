@@ -63,13 +63,12 @@ class DeepSeekBrowserTests(unittest.TestCase):
 
     def test_deepseek_setup_writes_marker_and_test_uses_deepseek_site(self):
         self.assertFalse(DeepSeekProvider("").validate_api_key())
-        with patch.object(browser_chat.webbrowser, "open", return_value=True) as opened, \
-                patch("builtins.print"):
+        with patch("builtins.print") as printed:
             browser_chat.setup_site("deepseek")
         self.assertEqual(browser_chat.enable_site("deepseek"), browser_chat.extension_manifest())
         self.assertTrue(browser_chat.extension_manifest().is_file())
         self.assertTrue((config_dir() / "deepseek-browser-extension-enabled").is_file())
-        self.assertIn("chat.deepseek.com", opened.call_args.args[0])
+        self.assertIn("deepseek-browser login", " ".join(c.args[0] for c in printed.call_args_list))
         with patch("providers.browser_chat.bridge_chat", return_value="works") as bridge:
             self.assertEqual(test_site("deepseek"), "works")
         self.assertEqual(bridge.call_args.kwargs["site"], "deepseek")
