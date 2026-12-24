@@ -217,6 +217,20 @@ def validate_swarm(options):
             raise ValueError(f'Swarm {key} must be {minimum}–{maximum}')
     if not isinstance(options.get('model'), str) or not options['model'].strip():
         raise ValueError('A swarm model is required')
+    if not isinstance(options.get('autonomous', False), bool):
+        raise ValueError('autonomous must be a boolean')
+    models = options.get('models', [])
+    if not isinstance(models, list) or len(models) > 30 or not all(
+            isinstance(item, str) and item and len(item) <= 256 for item in models):
+        raise ValueError('models must be a list of PROVIDER/MODEL identifiers')
+    limit = options.get('hourly_limit', 0)
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 0 <= limit <= 100000:
+        raise ValueError('hourly_limit must be 0 or more')
+    if not isinstance(options.get('orchestrator_model', ''), str):
+        raise ValueError('orchestrator_model must be text')
+    role_models = options.get('role_models', {})
+    if not isinstance(role_models, dict) or not all(isinstance(value, str) for value in role_models.values()):
+        raise ValueError('role_models must map roles to models')
     from codelaboon.engine_tasks import ENGINES
     engine=options.get('engine','jcode')
     foreground = options.get('foreground_desktop', False)

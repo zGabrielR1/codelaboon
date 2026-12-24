@@ -4,6 +4,10 @@
 - Add `codelaboon <site>-browser login` to sign in once in Codelaboon's own browser profile.
 - Recognise `/sign_in` as a login page.
 
+## 1.0.0rc91
+
+See [RELEASE-RC91.md](RELEASE-RC91.md): ChatGPT browser provider, tool calling and retained chats for browser models, non-stop missions with model failover, rebuilt web interface.
+
 ## 1.0.0rc90
 
 - Fix browser chat Obscura timeouts (DeepSeek/Kimi/GLM/Claude): keep headless as the real path (no extension fallback on chat errors), but give heavy SPAs more time to load/sign in (up to 75s sign-in window, 45s Obscura startup) so the page is ready before sending.

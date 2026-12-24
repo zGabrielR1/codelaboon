@@ -23,6 +23,8 @@ def create_server(port=8765, cli=None):
     auth_providers=ACCOUNT_PROVIDERS
     auth_states = {name: {"status": "idle"} for name in auth_providers}
     auth_lock = threading.Lock()
+    from providers.browser_sites import SITES as browser_sites
+    site_logins = {}
     task_lock=threading.Lock()
     task_requests={}
     desktop_browser = desktop.Browser()
@@ -71,6 +73,43 @@ def create_server(port=8765, cli=None):
         except ValueError:
             values["full_access_default"] = False
         return values
+
+    def site_login(site):
+        from providers import browser_headless
+
+        row = browser_sites[site]
+        try:
+            browser_headless.login(site, label=row["label"], start_url=row["start_url"], interactive=False)
+            site_logins[site] = {"status": "done", "message": "Sign-in window closed. Use Test to confirm."}
+        except (ValueError, RuntimeError, OSError) as error:
+            site_logins[site] = {"status": "failed", "message": str(error)[:400]}
+
+    def browser_rows():
+        from providers import browser_sessions
+        from providers.browser_chat import browser_status
+
+        rows = []
+        for site, row in browser_sites.items():
+            provider = cli.providers.get(row["provider"])
+            if provider:
+                rows.append({"id": site, "label": row["label"], "provider": row["provider"],
+                             "enabled": bool(provider.validate_api_key()), "hint": browser_status(site)["hint"],
+                             "models": browser_sessions.cached_models(site), "login": site_logins.get(site, {})})
+        return rows
+
+    def engines_report():
+        from codelaboon import autonomy
+        from codelaboon.engine_tasks import catalog
+        from codelaboon.work import configuration
+
+        pool = {}
+        try:
+            pool = autonomy.pool_state(configuration()[2])
+        except (OSError, ValueError):
+            pass
+        return {"engines": catalog(), "pool": [
+            {"model": name, "until": row.get("until", 0), "reason": row.get("reason", ""),
+             "calls_last_hour": len(row.get("uses", []))} for name, row in sorted(pool.items())]}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -128,6 +167,13 @@ def create_server(port=8765, cli=None):
                     return self.respond(200,task_api.snapshot())
                 except (OSError,ValueError,KeyError,TypeError):
                     return self.respond(400,{'error':'Task state could not be read. Check worker configuration and retry.'})
+            if url.path == '/api/engines':
+                if self.headers.get('X-Codelaboon-Token') != token:
+                    return self.respond(403, {'error': 'Reload this workspace and retry'})
+                try:
+                    return self.respond(200, engines_report())
+                except (OSError, ValueError, KeyError):
+                    return self.respond(500, {'error': 'Engine status could not be read.'})
             if url.path == '/api/runtime':
                 if self.headers.get('X-Codelaboon-Token') != token:
                     return self.respond(403, {'error': 'Reload this workspace and retry'})
@@ -143,17 +189,15 @@ def create_server(port=8765, cli=None):
                 if self.headers.get('X-Codelaboon-Token')!=token:return self.respond(403,{'error':'Reload this workspace and retry'})
                 from codelaboon.connections import KEY_PROVIDERS
                 cli.load_providers()
-                browser = cli.providers.get("claude_browser")
-                site_browsers = {site: cli.providers.get(site) for site in ("kimi", "deepseek", "glm")}
                 try:
                     from codelaboon.compatible_endpoints import inspect_endpoints
                     compatible = inspect_endpoints()
                 except Exception:
                     compatible = []
-                from providers.browser_chat import browser_status
+                sites = browser_rows()
                 return self.respond(200,{'connections':[{'id':name,'kind':'account' if name in auth_providers else 'key','configured':bool(cli.providers[name].validate_api_key()) if name in cli.providers else False,'login':dict(auth_states.get(name,{}))} for name in (*auth_providers,*KEY_PROVIDERS)],'shared':True,'compatible':compatible,
-                                         "claude_browser": {"enabled": browser.validate_api_key(), **browser_status("claude")} if browser else None,
-                                         **{f"{site}_browser": {"enabled": site_browsers[site].validate_api_key(), **browser_status(site)} if site_browsers[site] else None for site in ("kimi", "deepseek", "glm")}})
+                                         'browser_sites': sites,
+                                         **{(row['id'] + '_browser'): {'enabled': row['enabled'], 'hint': row['hint']} for row in sites}})
             if url.path == '/api/news':
                 if self.headers.get('X-Codelaboon-Token')!=token:return self.respond(403,{'error':'Reload this workspace and retry'})
                 from codelaboon import news
@@ -187,14 +231,14 @@ def create_server(port=8765, cli=None):
                     return self.respond(502, {"error": "Model discovery failed. Check provider configuration and retry."})
             assets = {"/": ("index.html", "text/html; charset=utf-8"), "/app.js": ("app.js", "text/javascript; charset=utf-8"), "/style.css": ("style.css", "text/css"), "/logo.svg": ("logo.svg", "image/svg+xml"),
                       '/tasks':('tasks.html','text/html; charset=utf-8'),'/tasks.js':('tasks.js','text/javascript; charset=utf-8'),'/tasks.css':('tasks.css','text/css')}
-            assets.update({'/connections':('connections.html','text/html; charset=utf-8'),'/connections.js':('connections.js','text/javascript; charset=utf-8'),'/connections.css':('connections.css','text/css'),'/task-actions.js':('task-actions.js','text/javascript; charset=utf-8'),'/settings.js':('settings.js','text/javascript; charset=utf-8')})
-            assets.update({'/workspace.css':('workspace.css','text/css')})
-            assets.update({'/news':('news.html','text/html; charset=utf-8'),'/news.js':('news.js','text/javascript; charset=utf-8'),'/news.css':('news.css','text/css')})
+            assets.update({'/connections':('connections.html','text/html; charset=utf-8'),'/connections.js':('connections.js','text/javascript; charset=utf-8'),'/task-actions.js':('task-actions.js','text/javascript; charset=utf-8'),'/settings.js':('settings.js','text/javascript; charset=utf-8')})
+            assets.update({'/news':('news.html','text/html; charset=utf-8'),'/news.js':('news.js','text/javascript; charset=utf-8')})
             assets.update({
                 "/desktop": ("desktop.html", "text/html; charset=utf-8"),
                 "/desktop.js": ("desktop.js", "text/javascript; charset=utf-8"),
-                "/desktop.css": ("desktop.css", "text/css; charset=utf-8"),
             })
+            assets.update({name: (name[1:], "text/javascript; charset=utf-8") for name in ("/shell.js", "/task-extra.js", "/engines.js")})
+            assets["/engines"] = ("engines.html", "text/html; charset=utf-8")
             if url.path not in assets:
                 return self.respond(404, {"error": "Not found"})
             file, mime = assets[url.path]
@@ -230,14 +274,21 @@ def create_server(port=8765, cli=None):
                     return self.respond(200, result)
                 except (ValueError, OSError) as error:
                     return self.respond(400, {"error": str(error)[:500]})
-            if self.path.startswith(("/api/claude-browser/", "/api/kimi-browser/", "/api/deepseek-browser/", "/api/glm-browser/")):
+            if self.path == '/api/doctor':
+                import contextlib, io
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    healthy = cli.doctor()
+                return self.respond(200, {"healthy": bool(healthy), "output": output.getvalue()[-20000:]})
+            if self.path.startswith("/api/") and self.path.split("/")[2].removesuffix("-browser") in browser_sites \
+                    and self.path.split("/")[2].endswith("-browser"):
                 site_name = self.path.split("/")[2].removesuffix("-browser")
-                provider_name = "claude_browser" if site_name == "claude" else site_name
-                browser = cli.providers.get(provider_name)
+                browser = cli.providers.get(browser_sites[site_name]["provider"])
                 if browser is None:
                     return self.respond(404, {"error": "Browser provider is unavailable."})
+                action = self.path.rsplit("/", 1)[-1]
                 try:
-                    if self.path.endswith("/setup"):
+                    if action in ("setup", "login"):
                         if site_name == "claude":
                             from providers.claude.browser_provider import enable
 
@@ -247,9 +298,23 @@ def create_server(port=8765, cli=None):
 
                             manifest = enable_site(site_name)
                         changed()
+                        if action == "login" and site_logins.get(site_name, {}).get("status") != "pending":
+                            site_logins[site_name] = {"status": "pending"}
+                            threading.Thread(target=site_login, args=(site_name,), daemon=True).start()
                         return self.respond(200, {"manifest": str(manifest)})
+                    if action == "forget":
+                        from providers import browser_sessions
+
+                        browser_sessions.forget(site_name)
+                        return self.respond(200, {"forgotten": True})
                     if not browser.validate_api_key():
                         return self.respond(400, {"error": "Enable the browser provider first."})
+                    if action == "models":
+                        from providers.browser_chat import discover_models
+
+                        return self.respond(200, {"models": discover_models(site_name)})
+                    if action != "test":
+                        return self.respond(404, {"error": "Not found"})
                     if site_name == "claude":
                         from providers.claude.browser_provider import test_connection
 

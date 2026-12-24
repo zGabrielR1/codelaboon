@@ -135,6 +135,20 @@ def run(config_path, once=False):
         lock.close()
 
 
+def orchestrate(root, task, project, attempt, record):
+    """Ask for the next mission directive, in a bounded child process."""
+    from codelaboon.execution_policy import child_environment
+    from codelaboon.task_conversation import tail
+    report = tail(attempt / 'reply.txt', 12000) or tail(attempt / 'output.log', 12000)
+    request = attempt / 'mission-input.json'
+    save(request, {'root': str(root), 'task': task, 'report': report, 'record': record})
+    command = [sys.executable, str(Path(__file__).with_name('autonomy.py')), str(request)]
+    try:
+        execute(command, project, attempt / 'mission.log', 900, env=child_environment(task))
+    except OSError as error:
+        (attempt / 'mission.log').write_text(str(error), encoding='utf-8')
+
+
 def supervise(config, base, root, once):
     tasks = config['tasks']
     harnesses = config['harnesses']
@@ -222,7 +236,17 @@ def supervise(config, base, root, once):
                 elif result.get('exit_code')!=0:
                     (directory/'PAUSE').touch()
                 save(state_path,state)
-        pending = [t for t in all_tasks.values() if ready(t, state, root)]
+        from codelaboon import autonomy
+        pending = []
+        for candidate in [t for t in all_tasks.values() if ready(t, state, root)]:
+            if autonomy.enabled(candidate):
+                candidate, wait_until = autonomy.prepare(root, candidate)
+                if wait_until:
+                    # Every model is cooling down; sleep instead of hammering one.
+                    state['next_run'][candidate['id']] = wait_until
+                    save(state_path, state)
+                    continue
+            pending.append(candidate)
         eligible = [h for h in harnesses if
                     state['cooldowns'].get(h['id'], 0) <= time.time()]
         available = []
@@ -348,7 +372,9 @@ def supervise(config, base, root, once):
             models = [task['swarm']['model'], *regression['fallback_models']]
             model = models[state.setdefault('regression_model', {}).get(task['id'], 0) % len(models)]
             harness = swarm_harness({**task, 'swarm': {**task['swarm'], 'model': model}})
-        if task.get('swarm'):
+        if autonomy.enabled(task):
+            content += autonomy.prompt_section(root, task)
+        elif task.get('swarm'):
             content += ('\n\nContinuous objective, verified cycle ' + str(state['cycles'].get(task['id'], 0)+1) +
                         '. Review previous progress and make the next useful increment. Do not redo completed work. '
                         'Keep work within this objective; verify changes and report progress and blockers.')
@@ -401,6 +427,8 @@ def supervise(config, base, root, once):
                   'profile':task.get('profile','coding'),'scope':task.get('scope',''),
                   'engine':task.get('swarm',{}).get('engine','configured harness'),
                   'supervision':task.get('supervision',{'enabled':False}),'phase':'working'}
+        if task.get('swarm'):
+            record['model'] = task['swarm']['model']
         save(attempt / 'result.json', record)
 
         def save_interruption():
@@ -602,6 +630,11 @@ def supervise(config, base, root, once):
             record['failure_kind']=failure_kind(tail(attempt/'output.log')+'\n'+tail(attempt/'orchestrator.log'))
         from codelaboon.task_diagnostics import record_failure
         record_failure(root,task,state,record,attempt)
+        if autonomy.enabled(task) and record.get('failure_kind') != 'verification_configuration' and record.pop('needs_attention', False):
+            # A mission changes its approach instead of stopping on a repeated failure.
+            (controls(root, task['id']) / 'PAUSE').unlink(missing_ok=True)
+            state.get('check_failures', {}).pop(task['id'], None)
+            record['recovery'] = 'The orchestrator receives this failure and reassigns the work.'
         after_changes=fingerprints(project)
         save(attempt/'project-changes.json',{'observed_files':sorted(name for name in before_changes.keys()|after_changes.keys() if before_changes.get(name)!=after_changes.get(name)),
              'notice':'Observed between attempt checkpoints; concurrent editors may also have changed these files.'})
@@ -642,6 +675,10 @@ def supervise(config, base, root, once):
         state['last_attempts'][task['id']] = str(attempt)
         state['task_cursor'] += 1
         state['harness_cursor'] += 1
+        if autonomy.enabled(task):
+            state['cooldowns'].pop(harness['id'], None)  # the model pool handles backoff
+            save(state_path, state)
+            orchestrate(root, task, project, attempt, record)
         save(state_path, state)
         if once:
             return

@@ -85,10 +85,11 @@ CATALOG: Tuple[FreeModel, ...] = (
     FreeModel("freebuff", "z-ai/glm-5.3-flash", 8.4, 8.3, "Freebuff GLM 5.3"),
     FreeModel("freebuff", "deepseek/deepseek-v4-flash", 8.8, 8.6, "Freebuff DeepSeek V4"),
     FreeModel("qoder", "auto", 8.6, 7.5, "Qoder Smart Routing"),
-    FreeModel("claude_browser", "web-default", 9.0, 7.8, "Claude · Browser (Firefox)"),
-    FreeModel("deepseek", "web-default", 8.9, 8.6, "DeepSeek · Browser (Firefox)"),
-    FreeModel("glm", "web-default", 8.4, 8.2, "GLM · Browser (Firefox)"),
-    FreeModel("kimi", "web-default", 8.2, 8.4, "Kimi · Browser (Firefox)"),
+    FreeModel("claude_browser", "web-default", 9.0, 7.8, "Claude · Browser"),
+    FreeModel("chatgpt_browser", "web-default", 9.1, 7.6, "ChatGPT · Browser"),
+    FreeModel("deepseek", "web-default", 8.9, 8.6, "DeepSeek · Browser"),
+    FreeModel("glm", "web-default", 8.4, 8.2, "GLM · Browser"),
+    FreeModel("kimi", "web-default", 8.2, 8.4, "Kimi · Browser"),
 )
 
 

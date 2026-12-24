@@ -12,18 +12,15 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import quote
 
+from providers.browser_sites import SITES as _REGISTRY
+
 PORT = 18767
 HOST = f"127.0.0.1:{PORT}"
 MAX_REPLY = 2_000_000
 
 # Chat websites the browser extension can drive, by site id.  The start
 # URL receives a ``#codelaboon=<token>`` fragment the extension picks up.
-SITES = {
-    "claude": {"label": "Claude.ai", "start_url": "https://claude.ai/new"},
-    "kimi": {"label": "Kimi", "start_url": "https://www.kimi.com/"},
-    "deepseek": {"label": "DeepSeek", "start_url": "https://chat.deepseek.com/"},
-    "glm": {"label": "GLM (Z.ai)", "start_url": "https://chat.z.ai/"},
-}
+SITES = {site: {"label": row["label"], "start_url": row["start_url"]} for site, row in _REGISTRY.items()}
 
 
 def find_firefox():

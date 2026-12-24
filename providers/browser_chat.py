@@ -5,24 +5,26 @@ own Chrome/Edge/Chromium profile, so no specific desktop
 browser or browser add-on is required.  Sign in once with the ``login``
 command, which opens Codelaboon's owner-only profile for the site.  The
 existing browser-extension loopback bridge remains as a fallback when no
-headless engine is available.  These providers are text-only (no tool
-calling) and join Free (Auto) routing when enabled; they are never probed
+headless engine is available.  The sites are text-only, so tool
+calling is emulated in text) and join Free (Auto) routing when enabled; they are never probed
 automatically.
 """
 
-import json
-import secrets
-import time
+import os
 from pathlib import Path
 
-from requests import Response
-
 from codelaboon.paths import config_dir
-from providers import browser_headless
+from providers import browser_headless, browser_protocol, browser_sessions
 from providers.base import BaseProvider
+from providers.browser_sites import SITES as SITE_REGISTRY
 from providers.claude.firefox_bridge import SITES, chat as extension_chat
 
 MODEL = "web-default"
+PICKED = "web:"  # "web:<name in the site's model menu>"
+MAX_MESSAGE_CHARS = 120_000
+HANDOFF = ("This chat is getting long. Write a handoff summary so a new chat can continue the work: "
+           "the goal, decisions made, files and commands involved, current state, and what remains. "
+           "Reply with the summary only.")
 
 
 def profile_marker(site):
@@ -109,11 +111,12 @@ def setup_site(site):
     print("Extension fallback: temporary add-ons unload when the browser closes; reload after a restart.")
 
 
-def bridge_chat(prompt, *, background=False, site="claude"):
+def bridge_chat(prompt, *, background=False, site="claude", resume_url=None, model=None):
     """Run one prompt headlessly, falling back to the extension bridge."""
     config = SITES.get(site)
     if config is None:
         raise ValueError(f"Unknown browser chat site: {site}")
+    extra = {name: value for name, value in (("resume_url", resume_url), ("model", model)) if value}
     try:
         return browser_headless.chat(
             prompt,
@@ -121,8 +124,11 @@ def bridge_chat(prompt, *, background=False, site="claude"):
             label=config["label"],
             start_url=config["start_url"],
             background=background,
+            **extra,
         )
     except browser_headless.BrowserUnavailableError as unavailable:
+        if resume_url or model:
+            raise ValueError(str(unavailable)) from unavailable
         try:
             return extension_chat(prompt, background=background, site=site)
         except ValueError as error:
@@ -132,7 +138,7 @@ def bridge_chat(prompt, *, background=False, site="claude"):
 
 
 def test_site(site):
-    provider_class = {"kimi": KimiProvider, "deepseek": DeepSeekProvider, "glm": GLMProvider}.get(site)
+    provider_class = PROVIDER_CLASSES.get(site)
     if provider_class is None:
         raise ValueError(f"Unknown browser chat site: {site}")
     if not profile_marker(site).is_file():
@@ -142,8 +148,18 @@ def test_site(site):
     )
 
 
+def discover_models(site):
+    """Read and remember the models offered in the site's own menu."""
+    config = SITES.get(site)
+    if config is None:
+        raise ValueError(f"Unknown browser chat site: {site}")
+    names = browser_headless.list_models(site=site, label=config["label"], start_url=config["start_url"])
+    browser_sessions.cache_models(site, names)
+    return names
+
+
 class BaseBrowserChatProvider(BaseProvider):
-    """Shared text-only chat through a signed-in browser chat page."""
+    """A chat website used as a model, with retained chats and emulated tools."""
 
     browser_chat = True
     site_id = ""
@@ -157,82 +173,109 @@ class BaseBrowserChatProvider(BaseProvider):
         return profile_marker(self.site_id).is_file()
 
     def list_models(self):
-        return [MODEL] if self.validate_api_key() else []
+        if not self.validate_api_key():
+            return []
+        return [MODEL] + [PICKED + name for name in browser_sessions.cached_models(self.site_id)]
+
+    def _setup_command(self):
+        return f"codelaboon {self.site_id}-browser setup"
+
+    def _bridge(self, prompt, **kwargs):
+        return bridge_chat(prompt, site=self.site_id, **kwargs)
 
     def chat(self, model, messages, **kwargs):
+        return self._converse(model, messages, **kwargs)[0]
+
+    def _context_limit(self):
+        try:
+            return int(os.environ["CODELABOON_BROWSER_CONTEXT_CHARS"])
+        except (KeyError, ValueError):
+            return SITE_REGISTRY[self.site_id]["context_chars"]
+
+    def _converse(self, model, messages, *, tools=None, tool_choice=None, session=None, background=False, **_):
+        """Return ``(text, tool_calls)`` for one turn of a conversation."""
         if not self.validate_api_key():
-            raise ValueError(
-                f"Run codelaboon {self.site_id}-browser setup to enable the browser provider.")
-        if model != MODEL:
-            raise ValueError(f"Use web-default for the {self.site_label} browser provider.")
-        if kwargs.get("tools"):
-            raise ValueError(f"{self.site_label} browser chat supports text only.")
-        if not messages or not any(m.get("role") == "user" for m in messages):
-            last_role = messages[-1].get("role") if messages else None
+            raise ValueError(f"Run {self._setup_command()} to enable the browser provider.")
+        if model != MODEL and not (model.startswith(PICKED) and model[len(PICKED):].strip()):
+            raise ValueError(f"Use web-default or web:MODEL for the {self.site_label} browser provider.")
+        picked = model[len(PICKED):].strip() if model.startswith(PICKED) else None
+        rows = browser_protocol.normalize(messages or [], self.site_label)
+        if not any(row["role"] in ("user", "tool") for row in rows):
+            last_role = rows[-1]["role"] if rows else None
             raise ValueError(
                 f"{self.site_label} browser chat requires at least one user text message (last role: {last_role!r}).")
-        parts = []
-        for message in messages:
-            role, content = message.get("role"), message.get("content")
-            if role == "developer":
-                role = "system"
-            if isinstance(content, list):
-                if any(part.get("type") != "text" for part in content):
-                    raise ValueError(f"{self.site_label} browser chat accepts text input only.")
-                content = "\n".join(part.get("text", "") for part in content)
-            if role not in ("system", "user", "assistant") or not isinstance(content, str):
-                raise ValueError(f"{self.site_label} browser chat supports text messages only.")
-            parts.append(f"{role}:\n{content}" if len(messages) > 1 else content)
-        prompt = "\n\n".join(parts)
+        functions = [] if tool_choice == "none" else browser_protocol.function_tools(tools)
+        names = [function["name"] for function in functions]
+        guide = ""
+        if functions:
+            required = tool_choice if tool_choice == "required" else (
+                (tool_choice.get("function") or {}).get("name") if isinstance(tool_choice, dict) else None)
+            guide = browser_protocol.tool_instructions(functions, required=required)
+        session = session or os.environ.get("CODELABOON_BROWSER_SESSION", "")
+
+        stored, seen = browser_sessions.resume(self.site_id, session, model, rows, names)
+        url = stored["url"] if stored else None
+        if url:
+            prompt = browser_protocol.render(rows[seen:], continuing=True)
+            used = stored.get("chars", 0)
+            if used + len(prompt) > self._context_limit():
+                prompt, url, used = self._compact(url, rows, seen, guide, background), None, 0
+        else:
+            prompt, used = self._opening(rows, guide), 0
         if not prompt.strip():
             raise ValueError(f"{self.site_label} browser chat requires a nonempty prompt.")
-        return bridge_chat(prompt, background=kwargs.get("background", False), site=self.site_id)
+
+        options = {name: value for name, value in (("resume_url", url), ("model", picked)) if value}
+        browser_headless.last.url = None
+        try:
+            reply = self._bridge(prompt, background=background, **options)
+        except ValueError as error:
+            if not url or "saved chat could not be reopened" not in str(error):
+                raise
+            # The chat was deleted on the website: rebuild it from the full history.
+            prompt, used = self._opening(rows, guide), 0
+            options.pop("resume_url")
+            reply = self._bridge(prompt, background=background, **options)
+        text, calls = browser_protocol.parse_tool_calls(reply, set(names)) if names else (reply, [])
+        answered = rows + [{"role": "assistant", "content": reply}]
+        chat_url = getattr(browser_headless.last, "url", None)
+        if chat_url and chat_url.rstrip("/") == SITE_REGISTRY[self.site_id]["start_url"].rstrip("/"):
+            chat_url = None  # The page has no address of its own to return to.
+        browser_sessions.remember(
+            browser_sessions.key(self.site_id, session, model, answered, names),
+            chat_url, used + len(prompt) + len(reply), self.site_id)
+        return text, calls
+
+    def _opening(self, rows, guide):
+        """First message of a new chat: tool guide plus the transcript, shortened if huge."""
+        if guide:
+            rows = [{"role": "system", "content": guide}] + rows
+        text = browser_protocol.render(rows)
+        limit = min(MAX_MESSAGE_CHARS, self._context_limit())
+        if len(text) <= limit:
+            return text
+        keep = limit // 2
+        return (text[:keep] + "\n\n[Earlier conversation omitted to fit this chat. "
+                "Re-read files if you need details.]\n\n" + text[-keep:])
+
+    def _compact(self, url, rows, seen, guide, background):
+        """Ask the full chat for a handoff, then open a new one with it."""
+        try:
+            summary = self._bridge(HANDOFF, background=background, resume_url=url)
+        except ValueError:
+            return self._opening(rows, guide)
+        fixed = [row for row in rows if row["role"] == "system"]
+        goal = next((row for row in rows if row["role"] == "user"), None)
+        kept = fixed + ([goal] if goal else []) + [
+            {"role": "system", "content": "Summary of the work so far:\n" + summary}]
+        return self._opening(kept + [row for row in rows[seen:] if row is not goal], guide)
 
     def engine_response(self, model, body):
-        """Return a text completion on the shared engine gateway."""
-        messages = []
-        for message in body.get("messages", []):
-            role = message.get("role")
-            content = message.get("content")
-            if message.get("tool_calls") or message.get("function_call") or role in ("tool", "function"):
-                raise ValueError(f"Start a new text conversation to use {self.site_label} browser chat.")
-            if role == "developer":
-                role = "system"
-            if isinstance(content, list):
-                if any(part.get("type") != "text" for part in content):
-                    raise ValueError(f"{self.site_label} browser chat accepts text input only.")
-                content = "\n".join(part.get("text", "") for part in content)
-            messages.append({"role": role, "content": content})
-
-        reply = self.chat(model, messages, background=True)
-        response = Response()
-        response.status_code = 200
-        response.encoding = "utf-8"
-        response.codelaboon_google_oauth = False
-        metadata = {
-            "id": "chatcmpl-" + secrets.token_hex(12),
-            "created": int(time.time()),
-            "model": body["model"],
-        }
-        if body.get("stream"):
-            response.headers["Content-Type"] = "text/event-stream"
-            chunk = dict(metadata, object="chat.completion.chunk")
-            data = (
-                dict(chunk, choices=[{"index": 0, "delta": {"role": "assistant", "content": reply},
-                                      "finish_reason": None}]),
-                dict(chunk, choices=[{"index": 0, "delta": {}, "finish_reason": "stop"}]),
-            )
-            wire = "".join(f"data: {json.dumps(event)}\n\n" for event in data) + "data: [DONE]\n\n"
-        else:
-            response.headers["Content-Type"] = "application/json"
-            wire = json.dumps(dict(
-                metadata, object="chat.completion",
-                choices=[{"index": 0, "message": {"role": "assistant", "content": reply},
-                          "finish_reason": "stop"}],
-            ))
-        response._content = wire.encode("utf-8")
-        response._content_consumed = True
-        return response
+        """Answer the engine gateway, returning tool calls when the model asks for them."""
+        text, calls = self._converse(
+            model, body.get("messages", []), tools=body.get("tools"),
+            tool_choice=body.get("tool_choice"), background=True)
+        return browser_protocol.completion_response(body, text, calls)
 
 
 class KimiProvider(BaseBrowserChatProvider):
@@ -263,3 +306,21 @@ class DeepSeekProvider(BaseBrowserChatProvider):
     display_name = "DeepSeek (Browser)"
     model_names = {MODEL: "DeepSeek ┬À Browser default"}
     model_descriptions = {MODEL: "Text chat using the model available in your signed-in DeepSeek session."}
+
+
+class ChatGPTBrowserProvider(BaseBrowserChatProvider):
+    """ChatGPT web chat through a signed-in browser session."""
+
+    site_id = "chatgpt"
+    site_label = "ChatGPT"
+    display_name = "ChatGPT (Browser)"
+    model_names = {MODEL: "ChatGPT · Browser default"}
+    model_descriptions = {MODEL: "Chat using the model available in your signed-in ChatGPT session."}
+
+
+PROVIDER_CLASSES = {
+    "chatgpt": ChatGPTBrowserProvider,
+    "deepseek": DeepSeekProvider,
+    "kimi": KimiProvider,
+    "glm": GLMProvider,
+}

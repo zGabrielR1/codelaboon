@@ -37,11 +37,28 @@
       composer: ['.tiptap[contenteditable="true"]', '[contenteditable="true"][role="textbox"]'],
       send: ['button[aria-label="Send message"]:not(:disabled)', 'button[data-testid="send-button"]:not(:disabled)'],
       response: [".font-claude-response", '[data-testid="assistant-message"]'],
+      modelSwitcher: ['[data-testid="model-selector-dropdown"]'],
       stop: ['button[aria-label*="stop" i]', 'button[data-testid*="stop" i]'],
       fresh: true,
     },
     "www.kimi.com": KIMI,
     "kimi.com": KIMI,
+    "chatgpt.com": {
+      label: "ChatGPT",
+      composer: ["#prompt-textarea", '[contenteditable="true"][role="textbox"]', "textarea:not([readonly])"],
+      send: [
+        'button[data-testid="send-button"]:not(:disabled)',
+        "#composer-submit-button:not(:disabled)",
+        'button[aria-label*="send" i]:not(:disabled)',
+      ],
+      response: ['[data-message-author-role="assistant"]'],
+      stop: ['button[data-testid="stop-button"]', 'button[aria-label*="stop" i]'],
+      // ChatGPT shows a chat box to signed-out visitors too.
+      signedOut: ['[data-testid="login-button"]', '[data-testid="signup-button"]'],
+      modelSwitcher: ['[data-testid="model-switcher-dropdown-button"]', 'button[aria-label*="model" i]'],
+      freshSelectors: ['[data-testid="create-new-chat-button"]', '[aria-label*="new chat" i]'],
+      freshPath: /^\/c\//,
+    },
     "chat.deepseek.com": {
       label: "DeepSeek",
       composer: [
@@ -176,9 +193,39 @@
     const specific = current.composer ? pick(current.composer) : null;
     return specific || genericComposer();
   }
+  // Keep code blocks fenced so tool calls and code survive the trip back.
+  function markdown(node) {
+    if (node.nodeType === 3) return node.textContent;
+    if (node.nodeType !== 1) return "";
+    const tag = node.tagName;
+    if (tag === "BUTTON" || tag === "SVG" || tag === "STYLE") return "";
+    if (tag === "PRE") {
+      const code = node.querySelector("code") || node;
+      return "\n```\n" + code.textContent.replace(/\n$/, "") + "\n```\n";
+    }
+    if (tag === "BR") return "\n";
+    const text = [...node.childNodes].map(markdown).join("");
+    if (tag === "LI") return "- " + text.trim() + "\n";
+    if (tag === "TD" || tag === "TH") return text.trim() + " | ";
+    return /^(P|DIV|UL|OL|H[1-6]|TR|TABLE|BLOCKQUOTE|SECTION)$/.test(tag) ? text + "\n" : text;
+  }
+  // "Thought for 3 seconds" style labels are page chrome, not part of the reply.
+  const THOUGHT_LABEL = /^\s*(Thought for|Pensou por|Reasoned for|Pensado durante|已思考)[^\n]{0,40}\n+/i;
   function nodeText(node) {
+    return rawNodeText(node).replace(THOUGHT_LABEL, "").trim();
+  }
+  function rawNodeText(node) {
     const current = site();
     const exclude = (current && current.excludeResponse) || [];
+    let fenced = false;
+    try { fenced = !!node.querySelector("pre"); } catch (error) { fenced = false; }
+    if (fenced) {
+      const clone = node.cloneNode(true);
+      for (const selector of exclude) {
+        try { clone.querySelectorAll(selector).forEach(child => child.remove()); } catch (error) {}
+      }
+      return markdown(clone).replace(/\n{3,}/g, "\n\n").trim();
+    }
     if (!exclude.length || !exclude.some(selector => {
       try { return !!node.querySelector(selector); } catch (error) { return false; }
     })) {
@@ -359,6 +406,50 @@
       return false;
     }
   }
+  const anyVisible = selectors => (selectors || []).some(selector => {
+    try { return [...document.querySelectorAll(selector)].some(visible); } catch (error) { return false; }
+  });
+  function challenged() {
+    return /just a moment|attention required|verify you are human/i.test(document.title || "") ||
+      anyVisible(['iframe[src*="challenges.cloudflare.com"]', "#challenge-form"]);
+  }
+  const menuItems = () => [...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="option"]')]
+    .filter(visible);
+  const itemName = item => ((item.innerText || item.textContent || "").trim().split("\n")[0] || "").trim();
+  async function openModelMenu() {
+    const current = site();
+    const button = pick((current && current.modelSwitcher) || []);
+    if (!button) throw new Error(`${current.label} did not offer a model menu.`);
+    // Radix menus open on pointerdown, others on click.
+    button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+    await sleep(200);
+    if (!menuItems().length) button.click();
+    await until(() => menuItems().length, 4000, `${current.label} model menu did not open.`);
+  }
+  const closeMenu = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  async function selectModel(name) {
+    await openModelMenu();
+    const wanted = name.toLowerCase();
+    const items = menuItems();
+    const item = items.find(el => itemName(el).toLowerCase() === wanted) ||
+      items.find(el => itemName(el).toLowerCase().includes(wanted));
+    if (!item) {
+      closeMenu();
+      throw new Error(`${site().label} has no model named ${name}. Offered: ${items.map(itemName).join(", ")}`);
+    }
+    item.click();
+    await sleep(500);
+  }
+  async function models() {
+    try {
+      await openModelMenu();
+      const names = [...new Set(menuItems().map(itemName).filter(Boolean))];
+      closeMenu();
+      return { ok: true, models: names };
+    } catch (error) {
+      return { ok: false, models: [], error: error.message || String(error) };
+    }
+  }
   function snapshot() {
     try {
       const current = site();
@@ -372,7 +463,9 @@
         url,
         title: document.title || "",
         composer: !!composer,
-        signedIn: !!composer && !loginPage(url),
+        signedIn: !!composer && !loginPage(url) && !anyVisible(current.signedOut),
+        signedOut: anyVisible(current.signedOut),
+        challenge: challenged(),
         loginPage: loginPage(url),
         stopping: isStopping(),
         responses,
@@ -381,14 +474,16 @@
       return { ok: false, error: error.message || String(error) };
     }
   }
-  async function send(prompt) {
+  async function send(prompt, options = {}) {
     try {
       const current = site();
       if (!current) return { ok: false, error: "Unsupported chat site." };
       if (!findComposer()) {
         return { ok: false, error: `${current.label} chat is not signed in.` };
       }
-      await startFresh();
+      if (!options.keep) await startFresh();
+      else await until(() => responseNodes().length, 15000, `${current.label} saved chat could not be reopened.`);
+      if (options.model) await selectModel(options.model);
       const composer = await until(
         () => findComposer(),
         10000, `${current.label} chat did not open. Sign in through your browser and retry.`
@@ -412,5 +507,5 @@
       return { ok: false, error: error.message || String(error) };
     }
   }
-  globalThis.__codelaboon = { snapshot, send, config };
+  globalThis.__codelaboon = { snapshot, send, config, models };
 })();

@@ -45,7 +45,7 @@ class WhitespaceEchoGuardTests(unittest.TestCase):
 
 
 class OpenCodeBrowserConfigTests(unittest.TestCase):
-    def test_text_only_browser_models_disable_tool_calling(self):
+    def test_browser_models_offer_emulated_tool_calling(self):
         from codelaboon.native_tui import opencode_config
         rows = [
             {"id": "deepseek/web-default", "name": "DeepSeek", "api": "chat"},
@@ -57,16 +57,16 @@ class OpenCodeBrowserConfigTests(unittest.TestCase):
         config = opencode_config(rows, "http://127.0.0.1:1/v1", "token")
         models = config["provider"]["codelaboon"]["models"]
         for identifier in ("deepseek/web-default", "kimi/web-default", "glm/web-default", "claude_browser/web-default"):
-            self.assertFalse(models[identifier]["tool_call"], identifier)
+            self.assertTrue(models[identifier]["tool_call"], identifier)
         self.assertTrue(models["chatgpt/gpt-4"]["tool_call"])
 
 
 class VersionTests(unittest.TestCase):
     def test_version(self):
         root = Path(__file__).resolve().parents[1]
-        self.assertEqual(__version__, "1.0.0rc90")
+        self.assertEqual(__version__, "1.0.0rc91")
         self.assertTrue((root / "RELEASE-RC90.md").is_file())
-        self.assertIn("## 1.0.0rc90", (root / "CHANGELOG.md").read_text(encoding="utf-8"))
+        self.assertIn("## 1.0.0rc91", (root / "CHANGELOG.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

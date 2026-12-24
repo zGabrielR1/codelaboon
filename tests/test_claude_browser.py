@@ -82,15 +82,16 @@ class ClaudeBrowserProviderTests(unittest.TestCase):
                 server.shutdown()
                 thread.join()
 
-    def test_chat_rejects_tools_and_non_text_content(self):
+    def test_chat_emulates_tools_and_rejects_non_text_content(self):
         self.enable()
-        with self.assertRaisesRegex(ValueError, "text only"):
+        with patch.object(browser_provider, "chat", return_value="answer") as chat:
             self.provider.chat(
                 browser_provider.MODEL,
                 [{"role": "user", "content": "hi"}],
-                tools=[{"type": "function"}],
+                tools=[{"type": "function", "function": {"name": "read"}}],
             )
-        with self.assertRaisesRegex(ValueError, "text messages only"):
+        self.assertIn("codelaboon_call", chat.call_args.args[0])
+        with self.assertRaisesRegex(ValueError, "text input only"):
             self.provider.chat(
                 browser_provider.MODEL,
                 [{"role": "user", "content": [{"type": "image"}]}],
@@ -121,17 +122,19 @@ class ClaudeBrowserProviderTests(unittest.TestCase):
         self.assertTrue(wire.endswith("data: [DONE]\n\n"))
         self.assertIn('"content": "streamed"', wire)
 
-    def test_engine_response_rejects_tool_history(self):
+    def test_engine_response_accepts_tool_history(self):
         self.enable()
-        with self.assertRaisesRegex(ValueError, "new text conversation"):
-            self.provider.engine_response(
+        with patch.object(browser_provider, "chat", return_value="seen") as chat:
+            response = self.provider.engine_response(
                 browser_provider.MODEL,
                 {"model": "claude_browser/web-default",
                  "messages": [
-                     {"role": "assistant", "content": "", "tool_calls": [{"id": "call"}]},
-                     {"role": "tool", "content": "result"},
+                     {"role": "assistant", "content": "", "tool_calls": [{"id": "call", "function": {"name": "read", "arguments": "{}"}}]},
+                     {"role": "tool", "tool_call_id": "call", "content": "result"},
                  ]},
             )
+        self.assertEqual(response.json()["choices"][0]["message"]["content"], "seen")
+        self.assertIn("[read result]", chat.call_args.args[0])
 
 
 if __name__ == "__main__":

@@ -121,6 +121,7 @@ class CodelaboonCLI:
             "kimi": "providers.browser_chat.KimiProvider",
             "deepseek": "providers.browser_chat.DeepSeekProvider",
             "glm": "providers.browser_chat.GLMProvider",
+            "chatgpt_browser": "providers.browser_chat.ChatGPTBrowserProvider",
             "gemini": "providers.gemini.gemini_provider.GeminiProvider",
             "freebuff": "providers.freebuff.freebuff_provider.FreebuffProvider",
             "hermes": "providers.hermes.hermes_provider.HermesProvider",
@@ -196,7 +197,7 @@ class CodelaboonCLI:
             "chatgpt", "claude", "gemini", "freebuff", "qoder", "nvidia",
             "openrouter", "luna", "ourfree", "kilo", "pollinations",
             "wusrouter", "howtofix", "copilot", "vercel", "vercel_free",
-            "compatible", "kimi", "deepseek", "glm",
+            "compatible", "kimi", "deepseek", "glm", "chatgpt_browser",
             "local", "openrouter_free", "freeai", "mistral_labs", "groq", "cerebras",
         ):
             try:
@@ -648,12 +649,13 @@ class CodelaboonCLI:
         browser_commands.add_parser("setup", help="Prepare Claude.ai browser chat")
         browser_commands.add_parser("test", help="Send one live test prompt through the signed-in browser")
         browser_commands.add_parser("login", help="Sign in to Claude.ai in Codelaboon's own browser profile")
-        for site_name, site_label in (("kimi", "Kimi"), ("deepseek", "DeepSeek"), ("glm", "GLM (Z.ai)")):
+        for site_name, site_label in (("chatgpt", "ChatGPT"), ("kimi", "Kimi"), ("deepseek", "DeepSeek"), ("glm", "GLM (Z.ai)")):
             site_browser = subparsers.add_parser(f"{site_name}-browser", help=f"Set up or test the {site_label} browser provider")
             site_commands = site_browser.add_subparsers(dest="browser_action", required=True)
             site_commands.add_parser("setup", help=f"Prepare {site_label} browser chat")
             site_commands.add_parser("test", help="Send one live test prompt through the signed-in browser")
             site_commands.add_parser("login", help=f"Sign in to {site_label} in Codelaboon's own browser profile")
+            site_commands.add_parser("models", help="List the models in the site's own model menu")
 
         subparsers.add_parser("ide", help="Connect official engine editor integrations to Codelaboon")
         subparsers.add_parser("proxy", help="Run a stable loopback gateway for desktop apps and editors")
@@ -802,7 +804,7 @@ class CodelaboonCLI:
             run_tui()
             return
 
-        if args.command in ("claude-browser", "kimi-browser", "deepseek-browser", "glm-browser"):
+        if args.command in ("claude-browser", "chatgpt-browser", "kimi-browser", "deepseek-browser", "glm-browser"):
             site_name = args.command.removesuffix("-browser")
             if args.browser_action == "login":
                 from providers import browser_headless
@@ -817,7 +819,11 @@ class CodelaboonCLI:
                 return
             site_name = args.command.removesuffix("-browser")
             try:
-                if site_name == "claude":
+                if args.browser_action == "models":
+                    from providers.browser_chat import discover_models
+
+                    print("\n".join(discover_models(site_name)) or "The site did not list any models.")
+                elif site_name == "claude":
                     from providers.claude.browser_provider import ClaudeBrowserProvider, setup, test_connection
 
                     if args.browser_action == "setup":

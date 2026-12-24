@@ -18,13 +18,14 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
 from codelaboon.paths import config_dir
-from providers import browser_cookies
+from providers import browser_cookies, browser_sessions
 from providers.browser_cdp import (
     CDPBridgeError,
     CDPClient,
@@ -52,6 +53,15 @@ class BrowserUnavailableError(RuntimeError):
 
 class BrowserChatError(ValueError):
     """The signed-in chat page could not complete the request."""
+
+
+# The chat URL of the last reply on this thread, so a conversation can be resumed.
+last = threading.local()
+
+
+def headless_enabled() -> bool:
+    """``CODELABOON_BROWSER_HEADLESS=0`` shows the window, e.g. to answer a site check."""
+    return os.environ.get("CODELABOON_BROWSER_HEADLESS", "1").strip().lower() not in ("0", "false", "no")
 
 
 def _browser_root() -> Path:
@@ -247,7 +257,7 @@ class HeadlessBrowser:
         self.storage_dir = storage
         command = [
             str(binary),
-            "--headless=new",
+            *(["--headless=new"] if headless_enabled() else []),
             "--remote-debugging-port=0",
             f"--user-data-dir={user_data}",
             "--no-first-run",
@@ -367,7 +377,7 @@ def _login_marker(site: str) -> Path:
     return profile_dir(site) / "own-sign-in"
 
 
-def login(site: str, *, label: str, start_url: str) -> None:
+def login(site: str, *, label: str, start_url: str, interactive: bool = True) -> None:
     """Open the site's Codelaboon profile in a visible window so the user can sign in."""
     binary = HeadlessBrowser(site)._find_chromium()
     user_data = profile_dir(site) / "chromium"
@@ -381,10 +391,11 @@ def login(site: str, *, label: str, start_url: str) -> None:
         "--disable-background-mode",
         start_url,
     ])
-    input("Press Enter here after you have closed the window... ")
-    if process.poll() is None:
-        print("The window is still open. Close it to finish.")
-        process.wait()
+    if interactive:
+        input("Press Enter here after you have closed the window... ")
+        if process.poll() is None:
+            print("The window is still open. Close it to finish.")
+    process.wait()
     _login_marker(site).touch(mode=0o600)
     print(f"Saved. Check it with: codelaboon {site}-browser test")
 
@@ -411,10 +422,11 @@ def _snapshot(session: CDPSession) -> dict[str, Any]:
     return value
 
 
-def _send_prompt(session: CDPSession, prompt: str) -> dict[str, Any]:
+def _send_prompt(session: CDPSession, prompt: str, options: dict[str, Any] | None = None) -> dict[str, Any]:
     _inject_automation(session)
+    extra = "," + json.dumps(options) if options else ""
     value = session.evaluate(
-        "globalThis.__codelaboon.send(" + json.dumps(prompt) + ")"
+        "globalThis.__codelaboon.send(" + json.dumps(prompt) + extra + ")", timeout=60.0
     )
     if not isinstance(value, dict):
         raise BrowserChatError("The chat page did not accept the prompt.")
@@ -472,6 +484,8 @@ def _run_chat(
     start_url: str,
     backend: str,
     timeout: float,
+    resume_url: str | None = None,
+    model: str | None = None,
 ) -> str:
     client = browser.client
     if client is None:
@@ -501,7 +515,7 @@ def _run_chat(
                              {"source": storage_script}, timeout=10.0)
             except CDPError:
                 pass  # Engines without early injection still get the current-page fallback.
-        session.navigate(start_url)
+        session.navigate(resume_url or start_url)
         if storage_script:
             try:
                 session.evaluate(storage_script)
@@ -512,6 +526,8 @@ def _run_chat(
         # Heavy SPAs (DeepSeek/Claude) can take a while to load headless.
         # Leave enough time for the reply phase and for extension fallback.
         sign_in_wait = min(75.0, max(20.0, timeout - 45.0))
+        if not headless_enabled():
+            sign_in_wait = max(sign_in_wait, 180.0)  # Time to answer a site check by hand.
         deadline = time.monotonic() + sign_in_wait
         snapshot: dict[str, Any] | None = None
         login_detected = False
@@ -526,9 +542,14 @@ def _run_chat(
                 continue
             if snapshot.get("ok") and snapshot.get("signedIn"):
                 break
-            if snapshot.get("loginPage"):
+            if snapshot.get("loginPage") or snapshot.get("signedOut"):
                 login_detected = True
                 break
+            if snapshot.get("challenge") and headless_enabled():
+                raise BrowserChatError(
+                    f"{label} is showing a human verification check. Codelaboon does not bypass it. "
+                    "Set CODELABOON_BROWSER_HEADLESS=0, retry, and complete the check in the window."
+                )
             time.sleep(0.25)
         else:
             if last_page_error is not None:
@@ -549,7 +570,8 @@ def _run_chat(
 
         # From here on the site may have received the prompt: never retry it.
         prompt_sent = True
-        sent = _send_prompt(session, prompt)
+        options = {name: value for name, value in (("keep", bool(resume_url)), ("model", model)) if value}
+        sent = _send_prompt(session, prompt, options) if options else _send_prompt(session, prompt)
         if not sent.get("ok"):
             error = sent.get("error") if isinstance(sent.get("error"), str) else "The chat page rejected the prompt."
             if "not signed in" in error.lower():
@@ -609,6 +631,8 @@ def _run_chat(
                 stable_since = now
             elif (not snap.get("stopping") and stable_since is not None
                   and now - stable_since >= REPLY_STABLE_SECONDS):
+                url = snap.get("url")
+                last.url = url.split("#")[0] if isinstance(url, str) else None
                 return latest.strip()
             time.sleep(0.3)
         raise BrowserChatError(
@@ -637,17 +661,49 @@ def chat(
     background: bool = False,
     timeout: float | None = None,
     start_url_override: str | None = None,
+    resume_url: str | None = None,
+    model: str | None = None,
 ) -> str:
-    """Send one prompt to a chat site in a fresh headless browser page."""
+    """Send one prompt to a chat site, in a new chat or in ``resume_url``."""
     del background, start_url_override  # kept in the signature for bridge parity
     effective_timeout = timeout if timeout is not None else REPLY_TIMEOUT
-    with HeadlessBrowser(site, start_url=start_url) as browser:
-        return _run_chat(
-            browser,
-            prompt,
-            site=site,
-            label=label,
-            start_url=start_url,
-            backend=browser.engine,
-            timeout=effective_timeout,
-        )
+    last.url = None
+    extra = {name: value for name, value in (("resume_url", resume_url), ("model", model)) if value}
+    with browser_sessions.file_lock(site):
+        with HeadlessBrowser(site, start_url=start_url) as browser:
+            return _run_chat(
+                browser,
+                prompt,
+                site=site,
+                label=label,
+                start_url=start_url,
+                backend=browser.engine,
+                timeout=effective_timeout,
+                **extra,
+            )
+
+
+def list_models(*, site: str, label: str, start_url: str) -> list[str]:
+    """Read the model menu of the signed-in chat page."""
+    with browser_sessions.file_lock(site):
+        with HeadlessBrowser(site, start_url=start_url) as browser:
+            session = open_page(browser.client, url="about:blank")
+            try:
+                session.navigate(start_url)
+                deadline = time.monotonic() + 45.0
+                while time.monotonic() < deadline:
+                    snapshot = _snapshot(session)
+                    if snapshot.get("loginPage") or snapshot.get("signedOut"):
+                        raise _login_error(site, label)
+                    if snapshot.get("signedIn"):
+                        break
+                    time.sleep(0.25)
+                else:
+                    raise BrowserChatError(f"{label} chat box did not appear.")
+                value = session.evaluate("globalThis.__codelaboon.models()", timeout=30.0)
+                names = value.get("models") if isinstance(value, dict) else None
+                return [name for name in names or [] if isinstance(name, str)]
+            except (CDPBridgeError, CDPError) as error:
+                raise BrowserChatError(f"Could not read {label} models: {error}") from error
+            finally:
+                close_page(browser.client, session)

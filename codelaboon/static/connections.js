@@ -1,68 +1,42 @@
 const $=s=>document.querySelector(s);
 let token='',connections=[],compatible=[],selectedKey='',loading=false;
 const names={freeai:'FreeAI',mistral_labs:"Mistral Labs",chatgpt:'ChatGPT',claude:'Claude',gemini:'Google Gemini',freebuff:'Freebuff',qoder:'Qoder',copilot:'GitHub Copilot',vercel:'Vercel AI Gateway',howtofix:'HowToFix',wusrouter:'WusRouter',groq:'Groq',cerebras:'Cerebras',openrouter:'OpenRouter',nvidia:'NVIDIA',luna:'Luna'};
-try{if(localStorage.getItem('codelaboon.theme')==='light')document.body.classList.add('light')}catch{}
 async function request(path,body){const response=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','X-Codelaboon-Token':token},...(body?{body:JSON.stringify(body)}:{})});const value=await response.json();if(!response.ok)throw Error(value.error||'Connection request failed');return value}
 function error(text){$('#connection-error').textContent=text;$('#connection-error').hidden=!text}
-const browserSetup=$('#claude-browser-setup');
-const browserTest=$('#claude-browser-test');
-const browserStatus=$('#claude-browser-status');
-let browserEnabled=false,browserWorking=false;
-function renderBrowser(state){
- $('#claude-browser').hidden=!state;
- browserEnabled=!!state?.enabled;
- browserSetup.disabled=browserWorking;
- browserTest.disabled=browserWorking||!browserEnabled;
- if(!browserWorking&&browserStatus.dataset.hint!==(state?.hint||'')){
-  browserStatus.textContent=state?.hint||(browserEnabled?'Enabled locally. Test the browser connection before chatting.':'Enable the provider to prepare browser chat.');browserStatus.dataset.hint=state?.hint||'';
+const siteNotes={};
+function renderSites(sites){
+ const list=$('#browser-sites');
+ if(list.dataset.ready!=='1'){list.replaceChildren();list.dataset.ready='1'}
+ for(const site of sites){
+  let card=document.getElementById(site.id+'-browser');
+  if(!card){
+   card=document.createElement('article');card.id=site.id+'-browser';card.className='card';
+   card.innerHTML='<h3></h3><p class="card-status" role="status"></p><div class="card-actions"></div><p class="card-note"></p>';
+   card.querySelector('h3').textContent=site.label;
+   for(const [action,text] of [['setup','Enable'],['login','Sign in'],['test','Test'],['models','Load models'],['forget','Forget chats']]){
+    const button=document.createElement('button');button.type='button';button.dataset.action=action;button.textContent=text;
+    button.onclick=()=>siteAction(site.id,action);card.querySelector('.card-actions').append(button)
+   }
+   const chat=document.createElement('a');chat.href='/?provider='+site.provider;chat.textContent='Open chat';card.querySelector('.card-actions').append(chat);
+   list.append(card)
+  }
+  const busy=card.dataset.busy==='1';
+  for(const button of card.querySelectorAll('button'))button.disabled=busy||(!site.enabled&&!['setup','login'].includes(button.dataset.action));
+  card.querySelector('a').hidden=!site.enabled;
+  card.querySelector('.card-status').textContent=site.login?.status==='pending'?'Sign in in the window that opened, then close it.':site.enabled?'Enabled':'Not enabled';
+  card.querySelector('.card-status').classList.toggle('connected',site.enabled);
+  card.querySelector('.card-note').textContent=siteNotes[site.id]||site.login?.message||(site.models?.length?'Models: '+site.models.join(', '):'')
  }
 }
-async function browserAction(action){
- browserWorking=true;browserSetup.disabled=true;browserTest.disabled=true;
- browserStatus.textContent=action==='test'?'Waiting for the browser and Claude.ai…':'Preparing browser chat…';
- try{
-  const value=await request('/api/claude-browser/'+action,{});
-  if(action==='setup'){
-   browserEnabled=true;
-   $('#claude-browser-manifest').value=value.manifest;
-   $('#claude-browser-steps').hidden=false;
-   browserStatus.textContent='Provider enabled. Test the connection; Codelaboon prepares its headless engine on first use.';
-  }else{
-   browserStatus.textContent='Connection verified. Claude.ai returned a reply.';
-   $('#claude-browser-chat').hidden=false;
-  }
- }catch(e){browserStatus.textContent=e.message}
- finally{browserWorking=false;browserSetup.disabled=false;browserTest.disabled=!browserEnabled}
-}
-browserSetup.onclick=()=>browserAction('setup');
-browserTest.onclick=()=>browserAction('test');
-$('#claude-browser-copy').onclick=async()=>{
- const path=$('#claude-browser-manifest');
- try{await navigator.clipboard.writeText(path.value);browserStatus.textContent='Extension manifest path copied.'}
- catch{path.focus();path.select();browserStatus.textContent='Extension manifest path selected. Use your copy shortcut.'}
-};
-const siteBrowserState={};
-function renderBrowserSite(site,state){
- const section=$('#'+site+'-browser');if(!section)return;section.hidden=!state;
- const setup=$('#'+site+'-browser-setup'),testBtn=$('#'+site+'-browser-test'),status=$('#'+site+'-browser-status');
- const enabled=!!state?.enabled;siteBrowserState[site]=enabled;
- if(setup)setup.disabled=false;
- if(testBtn)testBtn.disabled=!enabled;
- if(status){const hint=state?.hint||(enabled?'Enabled locally. Test the browser connection before chatting.':'Enable the provider to prepare browser chat.');if(status.dataset.hint!==hint){status.textContent=hint;status.dataset.hint=hint}}
- if(setup)setup.onclick=()=>siteBrowserAction(site,'setup');
- if(testBtn)testBtn.onclick=()=>siteBrowserAction(site,'test');
- const copy=$('#'+site+'-browser-copy');if(copy)copy.onclick=async()=>{const path=$('#'+site+'-browser-manifest');try{await navigator.clipboard.writeText(path.value);status.textContent='Extension manifest path copied.'}catch{path.focus();path.select();status.textContent='Extension manifest path selected. Use your copy shortcut.'}};
-}
-async function siteBrowserAction(site,action){
- const setup=$('#'+site+'-browser-setup'),testBtn=$('#'+site+'-browser-test'),status=$('#'+site+'-browser-status');
- if(setup)setup.disabled=true;if(testBtn)testBtn.disabled=true;
- if(status)status.textContent=action==='test'?'Waiting for the browser…':'Preparing browser chat…';
+async function siteAction(site,action){
+ const card=document.getElementById(site+'-browser');card.dataset.busy='1';
+ for(const button of card.querySelectorAll('button'))button.disabled=true;
+ siteNotes[site]=action==='test'||action==='models'?'Waiting for the website\u2026':'Working\u2026';card.querySelector('.card-note').textContent=siteNotes[site];
  try{
   const value=await request('/api/'+site+'-browser/'+action,{});
-  if(action==='setup'){siteBrowserState[site]=true;$('#'+site+'-browser-manifest').value=value.manifest;$('#'+site+'-browser-steps').hidden=false;if(status)status.textContent='Provider enabled. Test the connection; Codelaboon prepares its headless engine on first use.'}
-  else{if(status)status.textContent='Connection verified. The site returned a reply.';const chat=$('#'+site+'-browser-chat');if(chat)chat.hidden=false}
- }catch(e){if(status)status.textContent=e.message}
- finally{if(setup)setup.disabled=false;if(testBtn)testBtn.disabled=!siteBrowserState[site]}
+  siteNotes[site]={setup:'Enabled. Sign in next.',login:'',test:'The site returned a reply.',forget:'Saved chats forgotten; the next message starts a new chat.'}[action]??('Models: '+(value.models||[]).join(', '))
+ }catch(e){siteNotes[site]=e.message}
+ finally{card.dataset.busy='';await refresh()}
 }
 function render(){
  for(const [kind,target] of [['account','#account-connections'],['key','#key-connections']]){
@@ -115,7 +89,7 @@ function renderCompatible(){
   actions.append(configure,button);row.append(name,status,actions);list.append(row)
  }
 }
-async function refresh(){if(loading||!token)return;loading=true;try{const value=await request('/api/connections');error('');renderBrowser(value.claude_browser);renderBrowserSite('kimi',value.kimi_browser);renderBrowserSite('deepseek',value.deepseek_browser);renderBrowserSite('glm',value.glm_browser);const next=JSON.stringify(value.connections);if(next!==JSON.stringify(connections)){connections=value.connections;render()}const nextCompatible=JSON.stringify(value.compatible||[]);if(nextCompatible!==JSON.stringify(compatible)){compatible=value.compatible||[];renderCompatible()}}catch(e){error(e.message)}finally{loading=false}}
+async function refresh(){if(loading||!token)return;loading=true;try{const value=await request('/api/connections');error('');renderSites(value.browser_sites||[]);const next=JSON.stringify(value.connections);if(next!==JSON.stringify(connections)){connections=value.connections;render()}const nextCompatible=JSON.stringify(value.compatible||[]);if(nextCompatible!==JSON.stringify(compatible)){compatible=value.compatible||[];renderCompatible()}}catch(e){error(e.message)}finally{loading=false}}
 $('#refresh-connections').onclick=refresh;
 $('#cancel-connection-key').onclick=()=>{$('#connection-key-dialog').close();$('#connection-key').value=''};
 $('#connection-key-dialog').addEventListener('close',()=>{$('#connection-key').value=''});
@@ -126,7 +100,7 @@ $('#compatible-dialog').addEventListener('close',()=>{$('#compatible-key').value
 $('#compatible-detect').onclick=async()=>{if(!editingCompatible)return;const button=$('#compatible-detect');button.disabled=true;try{const value=await request('/api/compatible/detect',{endpoint:editingCompatible.id});if(value.detected&&value.detected.length){$('#compatible-free-models').value=value.detected.join(', ');$('#compatible-error').textContent='Detected '+value.detected.length+' free model(s) from the catalog — Save to apply.'}else{$('#compatible-error').textContent='Catalog carries no pricing/free markers — enter free model IDs manually.'}}catch(e){$('#compatible-error').textContent=e.message}finally{button.disabled=false}};
 $('#compatible-form').onsubmit=async event=>{event.preventDefault();$('#save-compatible').disabled=true;try{const freeModels=$('#compatible-free-models').value.split(',').map(s=>s.trim()).filter(Boolean);if(editingCompatible){await request('/api/compatible/update',{endpoint:editingCompatible.id,name:$('#compatible-name').value,base_url:$('#compatible-base-url').value,api_key:$('#compatible-key').value,free:$('#compatible-free').checked,free_models:freeModels})}else{await request('/api/compatible',{name:$('#compatible-name').value,base_url:$('#compatible-base-url').value,api_key:$('#compatible-key').value,free:$('#compatible-free').checked,free_models:freeModels,keyless:$('#compatible-keyless').checked})}editingCompatible=null;$('#compatible-dialog').close();await refresh()}catch(e){$('#compatible-error').textContent=e.message}finally{$('#save-compatible').disabled=false}};
 (async()=>{try{token=(await request('/api/session')).token;await refresh()}catch(e){error(e.message)}})();
-setInterval(()=>{if(!document.hidden&&connections.some(c=>c.login?.status==='pending'))refresh()},1500);
+setInterval(()=>{if(!document.hidden&&(connections.some(c=>c.login?.status==='pending')||document.querySelector('#browser-sites .card-status')?.closest('#browser-sites').textContent.includes('window that opened')))refresh()},1500);
 
 window.addEventListener('focus',refresh);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});

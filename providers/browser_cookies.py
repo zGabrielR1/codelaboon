@@ -28,20 +28,11 @@ from urllib.parse import urlsplit
 
 from codelaboon.paths import config_dir
 from providers.browser_cdp import normalize_cookie
+from providers.browser_sites import SITES
 
-SITE_DOMAINS = {
-    "claude": ("claude.ai",),
-    "kimi": ("kimi.com",),
-    "deepseek": ("deepseek.com",),
-    "glm": ("z.ai",),
-}
+SITE_DOMAINS = {site: row["domains"] for site, row in SITES.items()}
 
-SITE_ORIGINS = {
-    "claude": ("https://claude.ai",),
-    "kimi": ("https://www.kimi.com", "https://kimi.com"),
-    "deepseek": ("https://chat.deepseek.com",),
-    "glm": ("https://chat.z.ai",),
-}
+SITE_ORIGINS = {site: row["origins"] for site, row in SITES.items()}
 
 
 def site_domains(site: str) -> tuple[str, ...]:

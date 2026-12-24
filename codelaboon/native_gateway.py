@@ -24,7 +24,7 @@ from codelaboon.paths import config_dir
 from codelaboon.streaming import iter_text_lines, stream_bytes
 
 COMPATIBLE = {"ourfree", "kilo", "pollinations", "openrouter", "nvidia", "luna", "chatgpt",
-              "local", "openrouter_free", "freeai", "mistral_labs", "groq", "cerebras", "wusrouter", "howtofix", "copilot", "claude", "claude_browser", "kimi", "deepseek", "glm", "gemini", "freebuff", "zai_free", "vercel", "vercel_free"}
+              "local", "openrouter_free", "freeai", "mistral_labs", "groq", "cerebras", "wusrouter", "howtofix", "copilot", "claude", "claude_browser", "chatgpt_browser", "kimi", "deepseek", "glm", "gemini", "freebuff", "zai_free", "vercel", "vercel_free"}
 FREE_COMPATIBLE = {"freeai", "mistral_labs", "ourfree", "kilo", "pollinations", "openrouter_free", "freebuff", "zai_free", "vercel_free", "kimi", "deepseek", "glm"}
 
 
@@ -468,15 +468,6 @@ class Gateway:
         if self.model_alias and api=='anthropic' and (model in ('default','sonnet','opus','haiku') or model.startswith('claude-')):
             body=dict(body,model=self.model_alias)
         if self.task_model:body=dict(body,model=self.task_model.removeprefix('codelaboon/'))
-        if body["model"].startswith(("claude_browser/", "kimi/", "deepseek/", "glm/")):
-            # Engines often advertise tools on every turn. The browser can
-            # answer in text, so accept optional tools without forwarding them.
-            choice = body.get("tool_choice")
-            if isinstance(choice, dict):
-                choice = choice.get("type")
-            if choice not in (None, "auto", "none"):
-                raise ValueError("Browser chat cannot execute engine tools.")
-            body = {key: value for key, value in body.items() if key != "tools"}
         if api == "anthropic" and not body.get("model", "").startswith(("claude/","vercel/","vercel_free/")):
             from codelaboon.anthropic_bridge import MessagesResponse, to_chat
             routed = dict(body, model=body["model"].removesuffix("[1m]"))

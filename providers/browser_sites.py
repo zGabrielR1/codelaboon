@@ -1,0 +1,49 @@
+"""The one list of chat websites Codelaboon can drive.
+
+Every surface (CLI, web, gateway, routing) reads this registry, so adding a site
+means adding it here plus its page selectors in ``cdp-automation.js``.
+"""
+
+SITES = {
+    "claude": {
+        "label": "Claude.ai", "provider": "claude_browser",
+        "start_url": "https://claude.ai/new",
+        "domains": ("claude.ai",), "origins": ("https://claude.ai",),
+        "context_chars": 400_000,
+    },
+    "chatgpt": {
+        "label": "ChatGPT", "provider": "chatgpt_browser",
+        "start_url": "https://chatgpt.com/",
+        "domains": ("chatgpt.com", "openai.com"), "origins": ("https://chatgpt.com",),
+        "context_chars": 240_000,
+    },
+    "deepseek": {
+        "label": "DeepSeek", "provider": "deepseek",
+        "start_url": "https://chat.deepseek.com/",
+        "domains": ("deepseek.com",), "origins": ("https://chat.deepseek.com",),
+        "context_chars": 200_000,
+    },
+    "kimi": {
+        "label": "Kimi", "provider": "kimi",
+        "start_url": "https://www.kimi.com/",
+        "domains": ("kimi.com",), "origins": ("https://www.kimi.com", "https://kimi.com"),
+        "context_chars": 300_000,
+    },
+    "glm": {
+        "label": "GLM (Z.ai)", "provider": "glm",
+        "start_url": "https://chat.z.ai/",
+        "domains": ("z.ai",), "origins": ("https://chat.z.ai",),
+        "context_chars": 200_000,
+    },
+}
+
+PROVIDERS = tuple(row["provider"] for row in SITES.values())
+MODEL_PREFIXES = tuple(name + "/" for name in PROVIDERS)
+
+
+def site_for_provider(provider):
+    return next((site for site, row in SITES.items() if row["provider"] == provider), None)
+
+
+def is_browser_model(identifier):
+    return str(identifier).removeprefix("codelaboon/").startswith(MODEL_PREFIXES)

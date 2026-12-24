@@ -81,13 +81,16 @@ def execute(task, workers=4, timeout=1800, checks=(), model='free', engine='jcod
 
 
 def enqueue(task, workers=4, timeout=1800, checks=(), model='free', controller='local',
-            interval=60, cycles=0, config=None, project=None, permissions='default', profile='coding', supervise=None, scope='', review_interval=15, allowed_paths=None, elevation='none',engine='jcode',start_worker=True,execution_settings=None,foreground_desktop=False,depends_on=None,review_required=False,schedule_at=None):
+            interval=60, cycles=0, config=None, project=None, permissions='default', profile='coding', supervise=None, scope='', review_interval=15, allowed_paths=None, elevation='none',engine='jcode',start_worker=True,execution_settings=None,foreground_desktop=False,depends_on=None,review_required=False,schedule_at=None,mission=None):
     from codelaboon import work
     from codelaboon.work_queue import validate_swarm
     options = validate_swarm(dict(workers=workers, timeout=timeout, model=model,
                                   controller=controller, interval=interval, cycles=cycles,engine=engine))
     if foreground_desktop:
         options = validate_swarm({**options, 'foreground_desktop': True})
+    if mission is not None:
+        # A mission is never "done", so a cycle limit does not apply.
+        options = validate_swarm({**options, **mission, 'autonomous': True, 'cycles': 0})
     from codelaboon.paths import config_dir
     target = Path(config) if config else config_dir()/'work.json'
     if not target.exists():
@@ -96,6 +99,8 @@ def enqueue(task, workers=4, timeout=1800, checks=(), model='free', controller='
     if work.running(runtime):
         info = runtime/'service-info.json'
         features = json.loads(info.read_text()).get('features', []) if info.exists() else []
+        if mission is not None and 'autonomous-missions' not in features:
+            raise ValueError('Restart the background worker after upgrading before queuing a mission; nothing was queued')
         if 'continuous-swarm' not in features:
             raise ValueError('The running worker predates continuous swarms. Use work stop, wait until stopped, '
                              'then work start after upgrading; no task was queued.')
@@ -141,6 +146,10 @@ def _main(arguments=None):
     parser.add_argument('--model', default='free')
     parser.add_argument('--execution-settings-file',type=Path,help='JSON worker/planner model and prompt settings, captured before queue publication (--continuous)')
     parser.add_argument('--check', action='append', default=[], help='Independent acceptance command; repeat for multiple checks')
+    parser.add_argument('--autonomous', action='store_true', help='Non-stop mission: an orchestrator keeps assigning work (implies --continuous)')
+    parser.add_argument('--models', default='', help='Comma-separated PROVIDER/MODEL list a mission may use, best first')
+    parser.add_argument('--orchestrator-model', default='', help='Model that starts as orchestrator')
+    parser.add_argument('--hourly-limit', type=int, default=0, help='Switch models before this many calls per hour (0 = only on errors)')
     parser.add_argument('--continuous', action='store_true', help='Queue recurring verified cycles in the background supervisor')
     parser.add_argument('--foreground-desktop', action='store_true', help='Allow this continuous coding task to control the local desktop')
     parser.add_argument('--controller', choices=['local', 'worker'], default='local')
@@ -183,9 +192,16 @@ def _main(arguments=None):
         parser.error('Provide one task or --task-file')
     task = args.task_file.read_text(encoding='utf-8') if args.task_file else args.task
     checks = [shlex.split(item) for item in args.check]
+    mission = None
+    if args.autonomous:
+        args.continuous, args.controller = True, 'worker'
+        mission = {'models': [item.strip() for item in args.models.split(',') if item.strip()],
+                   'orchestrator_model': args.orchestrator_model, 'hourly_limit': args.hourly_limit}
+    elif args.models or args.orchestrator_model or args.hourly_limit:
+        parser.error('--models/--orchestrator-model/--hourly-limit belong to --autonomous')
     if args.continuous:
         enqueue(task, args.workers, args.timeout, checks, args.model, args.controller,
-                args.interval, args.cycles, args.config, args.project,args.permissions,args.profile,args.supervise,args.scope,args.review_interval,args.allow_path,args.elevation,args.engine,execution_settings=json.loads(args.execution_settings_file.read_text(encoding='utf-8')) if args.execution_settings_file else None, foreground_desktop=args.foreground_desktop,depends_on=args.depends_on or None,review_required=args.review,schedule_at=args.schedule_at)
+                args.interval, args.cycles, args.config, args.project,args.permissions,args.profile,args.supervise,args.scope,args.review_interval,args.allow_path,args.elevation,args.engine,execution_settings=json.loads(args.execution_settings_file.read_text(encoding='utf-8')) if args.execution_settings_file else None, foreground_desktop=args.foreground_desktop,depends_on=args.depends_on or None,review_required=args.review,schedule_at=args.schedule_at,mission=mission)
         return
     if args.foreground_desktop or args.elevation!='none' or args.permissions!='default' or args.profile!='coding' or args.scope or args.supervise is not None or args.allow_path:
         parser.error('Execution policy options belong to --continuous tasks')

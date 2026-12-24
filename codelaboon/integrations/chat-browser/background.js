@@ -3,6 +3,7 @@ const ORIGINS = new Set([
   "https://claude.ai",
   "https://www.kimi.com",
   "https://kimi.com",
+  "https://chatgpt.com",
   "https://chat.deepseek.com",
   "https://chat.z.ai",
 ]);

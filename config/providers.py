@@ -102,6 +102,7 @@ def _default_config() -> Dict[str, Dict[str, Any]]:
         "kimi": {"api_key": "", "models": []},
         "deepseek": {"api_key": "", "models": []},
         "glm": {"api_key": "", "models": []},
+        "chatgpt_browser": {"api_key": "", "models": []},
     }
 
 

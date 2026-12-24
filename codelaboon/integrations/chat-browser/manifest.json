@@ -22,7 +22,7 @@
       "run_at": "document_start"
     },
     {
-      "matches": ["https://chat.deepseek.com/*"],
+      "matches": ["https://chatgpt.com/*", "https://chat.deepseek.com/*"],
       "js": ["content.js"],
       "run_at": "document_start"
     },

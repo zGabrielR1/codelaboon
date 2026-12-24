@@ -50,6 +50,11 @@ def snapshot():
             'swarm':task.get('swarm'),'gui_regression':bool(task.get('regression',{}).get('gui')),'verification':task.get('verify_argv',[])})
         from codelaboon.task_settings import read
         result['tasks'][-1]['execution_settings']=read(root,task)
+        from codelaboon import autonomy
+        if autonomy.enabled(task):
+            mission=autonomy.load(root,task)
+            result['tasks'][-1]['mission']={key:mission.get(key) for key in ('number','directive','note','orchestrator_model','models','role_models')}
+            result['tasks'][-1]['mission']['history']=mission.get('history',[])[-10:]
         from codelaboon.work_queue import controls
         result['tasks'][-1]['retry_pending']=(controls(root,identity)/'RETRY.json').is_file()
     return result
@@ -328,10 +333,17 @@ def enqueue(body):
         raise ValueError('Invalid depends_on selection')
     if type(body.get('review_required',False)) is not bool:raise ValueError('Invalid review_required selection')
     from codelaboon.swarm import enqueue as add
+    mission=None
+    if body.get('autonomous',False) is not False:
+        if body['autonomous'] is not True:raise ValueError('Invalid mission selection')
+        mission={'models':body.get('models') or [],'orchestrator_model':body.get('orchestrator_model') or '',
+            'role_models':body.get('role_models') or {},'hourly_limit':body.get('hourly_limit') or 0}
+        options['interval']=body.get('interval',5)
+    extra={} if mission is None else {'mission':mission}
     identity=add(objective,checks=checks,model=model,controller='worker',project=Path(project).expanduser(),
         permissions=permissions,profile=body.get('profile','security'),scope=scope,
         supervise=body.get('supervise',False),allowed_paths=allowed,review_interval=body.get('review_interval',15),
-        elevation=body.get('elevation','none'),engine=engine,start_worker=False,execution_settings=body.get('execution_settings'),foreground_desktop=foreground,depends_on=depends_on or None,review_required=body.get('review_required',False),schedule_at=body.get('schedule_at'),**options)
+        elevation=body.get('elevation','none'),engine=engine,start_worker=False,execution_settings=body.get('execution_settings'),foreground_desktop=foreground,depends_on=depends_on or None,review_required=body.get('review_required',False),schedule_at=body.get('schedule_at'),**extra,**options)
     from codelaboon.work import start
     try:start()
     except (OSError,RuntimeError,ValueError) as error:

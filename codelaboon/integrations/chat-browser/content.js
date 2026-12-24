@@ -47,6 +47,15 @@
     },
     "www.kimi.com": KIMI,
     "kimi.com": KIMI,
+    "chatgpt.com": {
+      label: "ChatGPT",
+      composer: ["#prompt-textarea", '[contenteditable="true"][role="textbox"]'],
+      send: ['button[data-testid="send-button"]:not(:disabled)'],
+      response: ['[data-message-author-role="assistant"]'],
+      stop: ['button[data-testid="stop-button"]'],
+      freshSelectors: ['[data-testid="create-new-chat-button"]'],
+      freshPath: /^\/c\//,
+    },
     "chat.deepseek.com": {
       label: "DeepSeek",
       composer: [
