@@ -40,6 +40,7 @@ from providers.browser_cdp import (
 
 REPLY_TIMEOUT = 225.0
 REPLY_STABLE_SECONDS = 1.5
+ADDED_STABLE_SECONDS = 4.0  # Unrecognised markup gives weaker "finished" signals.
 AUTOMATION_PATH = (
     Path(__file__).resolve().parent.parent
     / "codelaboon"
@@ -514,6 +515,20 @@ def _storage_script(site: str, storage: dict[str, dict[str, str]]) -> str:
     )
 
 
+def _save_outline(session: CDPSession, site: str) -> str:
+    """Keep the page's structure (no text) so its selectors can be fixed."""
+    try:
+        outline = session.evaluate("globalThis.__codelaboon.outline()")
+        if not isinstance(outline, str) or not outline:
+            return ""
+        path = _browser_root() / f"{site}-page-outline.txt"
+        path.write_text(outline, encoding="utf-8")
+        _private_file(path)
+    except Exception:
+        return ""
+    return f" The page structure, without its text, was saved to {path}."
+
+
 def _run_chat(
     browser: HeadlessBrowser,
     prompt: str,
@@ -662,6 +677,10 @@ def _run_chat(
                     # drop when the remainder is empty/tiny UI chrome.
                     if len(tail) < 120:
                         latest = None
+            needed = REPLY_STABLE_SECONDS
+            added = snap.get("added")
+            if latest is None and isinstance(added, str) and added.strip() and " ".join(added.split()) != " ".join(prompt_text.split()):
+                latest, needed = added, ADDED_STABLE_SECONDS
             now = time.monotonic()
             if latest is None:
                 candidate = None
@@ -670,13 +689,13 @@ def _run_chat(
                 candidate = latest
                 stable_since = now
             elif (not snap.get("stopping") and stable_since is not None
-                  and now - stable_since >= REPLY_STABLE_SECONDS):
+                  and now - stable_since >= needed):
                 url = snap.get("url")
                 last.url = url.split("#")[0] if isinstance(url, str) else None
                 return latest.strip()
             time.sleep(0.3)
         raise BrowserChatError(
-            f"{label} did not return a reply within {int(timeout)} seconds ({backend})."
+            f"{label} did not return a reply within {int(timeout)} seconds ({backend}).{_save_outline(session, site)}"
         )
     except BrowserChatError:
         raise

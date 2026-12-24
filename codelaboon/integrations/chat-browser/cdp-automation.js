@@ -460,6 +460,86 @@
       return { ok: false, models: [], error: error.message || String(error) };
     }
   }
+  // Fallback for pages whose markup matches no selector: what appeared after sending.
+  let seen = null;
+  let sentPrompt = "";
+  const squash = text => String(text || "").replace(/\s+/g, " ").trim();
+  const CHROME = 'nav,aside,header,footer,button,form,textarea,input,script,style,svg,[role="button"],' +
+    '[role="navigation"],[role="alert"],[role="status"],[role="banner"],[role="complementary"],[role="dialog"]';
+  const PLACEHOLDER = /^(thinking|pensando|typing|digitando|generating|gerando|searching|working)[.\u2026 ]*$/i;
+  function remember(prompt) {
+    seen = new WeakSet([...document.querySelectorAll("body *")].filter(el => squash(el.textContent)));
+    sentPrompt = squash(prompt);
+  }
+  function textWithoutChrome(node) {
+    const clone = node.cloneNode(true);
+    clone.querySelectorAll(CHROME).forEach(child => child.remove());
+    return markdown(clone).replace(/\n{3,}/g, "\n\n").replace(THOUGHT_LABEL, "").trim();
+  }
+  // Date stamps and screen-reader labels that chat pages put between messages.
+  const STAMP = /^(\d{1,2}:\d{2}|\d{1,2} (de )?\p{L}{3,}\.?,? (às )?\d{1,2}:\d{2})$/u;
+  const SPEAKER = /^(Mensagem do Assistant|Assistant message|Message from (the )?assistant):\s*/i;
+  const tidy = text => text.split("\n").filter(line => !STAMP.test(line.trim()))
+    .map(line => line.replace(SPEAKER, "")).join("\n").trim();
+  // The newest new element showing the prompt: the message just sent.
+  function ownMessage(probe, composer) {
+    const holds = el => squash(el.textContent).includes(probe) && !(composer && (el.contains(composer) || composer.contains(el)));
+    const found = [...document.querySelectorAll("body *")].filter(el =>
+      !seen.has(el) && holds(el) && ![...el.children].some(holds));
+    return found[found.length - 1] || null;
+  }
+  async function settle() {
+    // A long chat keeps loading history after the chat box appears.
+    let last = -1;
+    let same = 0;
+    for (let tries = 0; tries < 40 && same < 6; tries++) {
+      const length = document.body.textContent.length;
+      same = length === last ? same + 1 : 0;
+      last = length;
+      await sleep(250);
+    }
+  }
+  function added() {
+    if (!seen) return "";
+    const probe = sentPrompt.slice(0, 80);
+    const composer = findComposer();
+    const own = ownMessage(probe, composer);
+    const after = el => !own || (!own.contains(el) && !!(own.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING));
+    const parts = [];
+    const walk = parent => {
+      for (const child of parent.children) {
+        const text = squash(child.textContent);
+        if (!text || child.matches(CHROME)) continue;
+        if (seen.has(child) || text.includes(probe) || (composer && child.contains(composer))) {
+          walk(child);
+          continue;
+        }
+        const reply = after(child) && visible(child) ? tidy(textWithoutChrome(child)) : "";
+        // Paragraphs of a long prompt are not the reply.
+        if (!reply || PLACEHOLDER.test(reply) || (sentPrompt.length > 200 && sentPrompt.includes(squash(reply)))) continue;
+        parts.push(reply);
+      }
+    };
+    walk(document.body);
+    // Without the sent message to anchor on, only the last block is safe to take.
+    return own ? parts.join("\n") : parts[parts.length - 1] || "";
+  }
+  // Tags and attributes only, never text: enough to write selectors for a site.
+  function outline() {
+    const rows = [];
+    const walk = (el, depth) => {
+      if (rows.length > 1500 || /^(SCRIPT|STYLE|SVG)$/i.test(el.tagName)) return;
+      const attributes = ["role", "data-testid", "data-role", "data-message-author-role"]
+        .map(name => el.getAttribute(name) ? ` ${name}=${el.getAttribute(name).slice(0, 40)}` : "").join("");
+      const classes = typeof el.className === "string" ? el.className.split(/\s+/).filter(Boolean).slice(0, 3).join(".") : "";
+      const own = [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join("").length;
+      rows.push("  ".repeat(Math.min(depth, 30)) + el.tagName.toLowerCase() + (classes ? "." + classes : "") +
+        attributes + (own ? ` [${own} chars]` : "") + (seen && !seen.has(el) && squash(el.textContent) ? " NEW" : ""));
+      for (const child of el.children) walk(child, depth + 1);
+    };
+    walk(document.body, 0);
+    return rows.join("\n");
+  }
   function snapshot() {
     try {
       const current = site();
@@ -479,6 +559,7 @@
         loginPage: loginPage(url),
         stopping: isStopping(),
         responses,
+        added: added(),
       };
     } catch (error) {
       return { ok: false, error: error.message || String(error) };
@@ -498,7 +579,9 @@
         () => findComposer(),
         10000, `${current.label} chat did not open. Sign in through your browser and retry.`
       );
+      await settle();
       const before = responseNodes().map(nodeText).filter(Boolean);
+      remember(prompt);
       setText(composer, prompt);
       await sleep(300);
       let button = null;
@@ -517,5 +600,5 @@
       return { ok: false, error: error.message || String(error) };
     }
   }
-  globalThis.__codelaboon = { snapshot, send, config, models };
+  globalThis.__codelaboon = { snapshot, send, config, models, outline };
 })();

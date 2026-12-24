@@ -853,6 +853,8 @@ class CodelaboonCLI:
                     if args.browser_action == "setup":
                         setup_site(site_name)
                     else:
+                        print("Sending a test message and waiting for the reply (up to 4 minutes)...",
+                              file=sys.stderr, flush=True)
                         print(test_site(site_name))
             except (OSError, ValueError, subprocess.CalledProcessError) as error:
                 parser.exit(1, f"{site_name} browser: {error}\n")
