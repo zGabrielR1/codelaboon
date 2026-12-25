@@ -7,7 +7,6 @@ import argparse
 import json
 import os
 from pathlib import Path
-import shlex
 import sys
 import time
 import uuid
@@ -141,8 +140,9 @@ def main(arguments=None):
         parser.error('Give the task or --task-file')
     try:
         task = options.task_file.read_text(encoding='utf-8') if options.task_file else options.task
+        from codelaboon.command_line import split_command
         code = collaborate(task, [member(item, options.model) for item in options.member], options.rounds,
-                           options.timeout, [shlex.split(item, posix=os.name != 'nt') for item in options.check])
+                           options.timeout, [split_command(item) for item in options.check])
     except ValueError as error:
         parser.error(str(error))
     raise SystemExit(code)

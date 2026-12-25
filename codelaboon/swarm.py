@@ -204,7 +204,8 @@ def _main(arguments=None):
     if bool(args.task) == bool(args.task_file):
         parser.error('Provide one task or --task-file')
     task = args.task_file.read_text(encoding='utf-8') if args.task_file else args.task
-    checks = [shlex.split(item) for item in args.check]
+    from codelaboon.command_line import split_command
+    checks = [split_command(item) for item in args.check]
     mission = None
     if args.autonomous:
         args.continuous, args.controller = True, 'worker'

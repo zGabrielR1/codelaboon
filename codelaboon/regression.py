@@ -3,7 +3,6 @@ import argparse
 import json
 import os
 from pathlib import Path
-import shlex
 import shutil
 import sys
 import subprocess
@@ -86,8 +85,9 @@ def main(argv=None):
             if args.desktop == "foreground":
                 raise ValueError("GUI flows run on an isolated display.")
             args.desktop = "isolated"
-        reproduce = shlex.split(args.reproduce) if args.reproduce else []
-        checks = [shlex.split(value) for value in args.check]
+        from codelaboon.command_line import split_command
+        reproduce = split_command(args.reproduce) if args.reproduce else []
+        checks = [split_command(value) for value in args.check]
         if (not reproduce and not gui) or not all(checks) or args.attempts < 1:
             raise ValueError("Provide nonempty commands and a positive attempt limit")
         if not gui and args.desktop != "none" and any("/" not in model for model in [args.model, *args.fallback_model]):

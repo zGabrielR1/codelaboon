@@ -4,6 +4,10 @@
 - Add `codelaboon <site>-browser login` to sign in once in Codelaboon's own browser profile.
 - Recognise `/sign_in` as a login page.
 
+## 1.0.0rc114
+
+- Windows: `--check` commands keep the backslashes in paths, and `team` no longer passes quotes through.
+
 ## 1.0.0rc113
 
 - `codelaboon swarm --member` queues a team of engines, also for non-stop missions.

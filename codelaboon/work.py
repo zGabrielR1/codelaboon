@@ -3,7 +3,6 @@ import argparse
 import json
 import os
 from pathlib import Path
-import shlex
 import sys
 import time
 import uuid
@@ -270,7 +269,8 @@ def menu(path=None):
                 project = input('Project directory: ').strip()
                 instruction = input('Instruction: ').strip()
                 check = input('Acceptance command (for example: python -m unittest discover -s tests): ')
-                add(project, instruction, [shlex.split(check)], path)
+                from codelaboon.command_line import split_command
+                add(project, instruction, [split_command(check)], path)
             elif action == 'logs':
                 logs(path)
         except (OSError, ValueError, EOFError) as error:
@@ -350,7 +350,8 @@ def main(argv=None):
     elif args.action == 'add':
         if not args.project or not args.instruction:
             parser.error('add requires --project and an instruction')
-        checks = json.loads(args.checks_json) if args.checks_json else [shlex.split(c) for c in args.check]
+        from codelaboon.command_line import split_command
+        checks = json.loads(args.checks_json) if args.checks_json else [split_command(c) for c in args.check]
         if not checks:
             parser.error('provide --check or --checks-json')
         add(args.project, args.instruction, checks, args.config,permissions=args.permissions,profile=args.profile,supervise=args.supervise,scope=args.scope,review_interval=args.review_interval,allowed_paths=args.allow_path,elevation=args.elevation,depends_on=args.depends_on or None,review_required=args.review,schedule_at=args.schedule_at)
