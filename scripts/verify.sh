@@ -32,7 +32,6 @@ required_files=(
     "codelaboon/update.py"
     "codelaboon/chatgpt_auth.py"
     "codelaboon/claude_auth.py"
-    "codelaboon/gemini_auth.py"
     "codelaboon/news.py"
     "codelaboon/x_auth.py"
     "codelaboon/reddit_auth.py"

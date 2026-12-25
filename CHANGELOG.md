@@ -4,6 +4,10 @@
 - Add `codelaboon <site>-browser login` to sign in once in Codelaboon's own browser profile.
 - Recognise `/sign_in` as a login page.
 
+## 1.0.0rc104
+
+- Release builds work again: the verification script still required a file RC101 removed.
+
 ## 1.0.0rc103
 
 - News: Bing sources return articles about the search again, linked to their publisher.
