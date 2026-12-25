@@ -81,13 +81,15 @@ def execute(task, workers=4, timeout=1800, checks=(), model='free', engine='jcod
 
 
 def enqueue(task, workers=4, timeout=1800, checks=(), model='free', controller='local',
-            interval=60, cycles=0, config=None, project=None, permissions='default', profile='coding', supervise=None, scope='', review_interval=15, allowed_paths=None, elevation='none',engine='jcode',start_worker=True,execution_settings=None,foreground_desktop=False,depends_on=None,review_required=False,schedule_at=None,mission=None):
+            interval=60, cycles=0, config=None, project=None, permissions='default', profile='coding', supervise=None, scope='', review_interval=15, allowed_paths=None, elevation='none',engine='jcode',start_worker=True,execution_settings=None,foreground_desktop=False,depends_on=None,review_required=False,schedule_at=None,mission=None,team=None):
     from codelaboon import work
     from codelaboon.work_queue import validate_swarm
     options = validate_swarm(dict(workers=workers, timeout=timeout, model=model,
                                   controller=controller, interval=interval, cycles=cycles,engine=engine))
     if foreground_desktop:
         options = validate_swarm({**options, 'foreground_desktop': True})
+    if team:
+        options = validate_swarm({**options, 'team': list(team)})
     if mission is not None:
         # A mission is never "done", so a cycle limit does not apply.
         options = validate_swarm({**options, **mission, 'autonomous': True, 'cycles': 0})
@@ -101,6 +103,8 @@ def enqueue(task, workers=4, timeout=1800, checks=(), model='free', controller='
         features = json.loads(info.read_text()).get('features', []) if info.exists() else []
         if mission is not None and 'autonomous-missions' not in features:
             raise ValueError('Restart the background worker after upgrading before queuing a mission; nothing was queued')
+        if team and 'engine-teams' not in features:
+            raise ValueError('Restart the background worker after upgrading before queuing a team; nothing was queued')
         if 'continuous-swarm' not in features:
             raise ValueError('The running worker predates continuous swarms. Use work stop, wait until stopped, '
                              'then work start after upgrading; no task was queued.')

@@ -313,6 +313,15 @@ def enqueue(body):
     engine=body.get('engine','jcode')
     installed=next((row for row in catalog() if row['id']==engine),None)
     if not installed or not installed['installed']:raise ValueError('Install the selected engine before queueing a GUI task')
+    team=body.get('team') or []
+    if not isinstance(team,list) or len(team)>6 or any(not isinstance(item,str) or len(item)>512 for item in team):
+        raise ValueError('Invalid team')
+    if team:
+        from codelaboon.team import member
+        ready={row['id'] for row in catalog() if row['installed']}
+        missing=sorted({member(item)[0] for item in team}-ready)
+        if missing:raise ValueError('Install these engines before queueing the team: '+', '.join(missing))
+        engine=member(team[0])[0]
     permissions=body.get('permissions','default')
     if permissions not in ('default','full') or body.get('profile','security') not in ('coding','security') or body.get('elevation','none') not in ('none','root','administrator'):
         raise ValueError('Invalid task policy')
@@ -324,7 +333,7 @@ def enqueue(body):
     foreground=body.get('foreground_desktop',False)
     if type(foreground) is not bool:raise ValueError('Invalid desktop selection')
     if foreground and '/' not in model:raise ValueError('Desktop tasks require an explicit vision-capable provider/model')
-    options={key:body.get(key,default) for key,default in (('workers',4 if engine=='jcode' else 1),('timeout',1800),('interval',60),('cycles',0))}
+    options={key:body.get(key,default) for key,default in (('workers',4 if engine=='jcode' and not team else 1),('timeout',1800),('interval',60),('cycles',0))}
     if any(type(value) is not int for value in options.values()):raise ValueError('Budgets must be whole numbers')
     allowed=body.get('allowed_paths',[])
     if not isinstance(allowed,list) or len(allowed)>100 or any(not isinstance(item,str) for item in allowed):raise ValueError('Invalid file allowlist')
@@ -340,6 +349,7 @@ def enqueue(body):
             'role_models':body.get('role_models') or {},'hourly_limit':body.get('hourly_limit') or 0}
         options['interval']=body.get('interval',5)
     extra={} if mission is None else {'mission':mission}
+    if team:extra['team']=team;options['workers']=1
     identity=add(objective,checks=checks,model=model,controller='worker',project=Path(project).expanduser(),
         permissions=permissions,profile=body.get('profile','security'),scope=scope,
         supervise=body.get('supervise',False),allowed_paths=allowed,review_interval=body.get('review_interval',15),

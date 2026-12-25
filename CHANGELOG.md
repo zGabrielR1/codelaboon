@@ -4,6 +4,11 @@
 - Add `codelaboon <site>-browser login` to sign in once in Codelaboon's own browser profile.
 - Recognise `/sign_in` as a login page.
 
+## 1.0.0rc107
+
+- Web: queue a task for a team of engines that take turns and check each other's work.
+- Fix an intermittent gateway test.
+
 ## 1.0.0rc106
 
 - Scout: an API whose catalogue starts with speech or embedding models is no longer taken to need a key.

@@ -246,11 +246,27 @@ def validate_swarm(options):
     if engine=='devin' and (not options['model'].startswith('devin/') or not options['model'].split('/',1)[1]):raise ValueError('Use devin/account-default or devin/MODEL for a native account task')
     if engine!='jcode' and options['workers']!=1:
         raise ValueError('Portable engine coordinators require --workers 1; Jcode supports the native worker pool')
+    team = options.get('team', [])
+    if team:
+        from codelaboon.team import member
+        if not isinstance(team, list) or not all(isinstance(item, str) for item in team) or not 2 <= len(team) <= 6:
+            raise ValueError('A team needs two to six members, each ENGINE or ENGINE=PROVIDER/MODEL')
+        for item in team:
+            member(item)
+        if options.get('autonomous') or foreground or options['workers'] != 1:
+            raise ValueError('A team runs with --workers 1, outside non-stop missions and desktop control')
     return options
 
 
 def swarm_harness(task):
     options = validate_swarm(task['swarm'])
+    if options.get('team'):
+        members = [part for item in options['team'] for part in ('--member', item)]
+        return {'id': 'swarm-' + task['id'], 'location': 'cloud', 'stages': ['build'], 'model': options['model'],
+                'capabilities': ['portable-coordinator'], 'timeout_seconds': options['timeout'] + 15,
+                'cooldown_seconds': max(30, options['interval']),
+                'argv': ['{python}', '{source}/codelaboon/team.py', '--task-file', '{prompt_file}',
+                         '--timeout', str(options['timeout']), '--model', options['model'], *members]}
     return {'id': 'swarm-' + task['id'], 'location': 'local' if options.get('foreground_desktop') else 'cloud', 'stages': ['build'],
             'model': options['model'], 'capabilities': ['native-swarm'] if options.get('engine','jcode')=='jcode' else ['portable-coordinator'],
             'timeout_seconds': options['timeout'] + 15, 'cooldown_seconds': max(30, options['interval']),

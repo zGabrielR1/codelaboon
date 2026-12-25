@@ -20,7 +20,7 @@ DONE = 'TEAM: DONE'
 REPORT_CHARS = 4000
 
 
-def member(text):
+def member(text, default_model='free'):
     """``ENGINE`` or ``ENGINE=PROVIDER/MODEL`` as ``(engine, model)``."""
     from codelaboon.engine_tasks import ENGINES
     engine, _, model = text.partition('=')
@@ -28,7 +28,7 @@ def member(text):
     if engine not in ENGINES:
         raise ValueError(f"Unknown engine {engine!r}; choose from {', '.join(ENGINES)}")
     # Antigravity and Devin use their own accounts unless a model is named.
-    default = {'antigravity': 'default', 'devin': 'devin/account-default'}.get(engine, 'free')
+    default = {'antigravity': 'default', 'devin': 'devin/account-default'}.get(engine, default_model)
     return engine, model.strip() or default
 
 
@@ -117,6 +117,9 @@ def collaborate(task, members, rounds=1, timeout=3600, checks=()):
     (home / 'report.json').write_text(json.dumps({
         'task': task, 'project': str(Path.cwd()), 'turns': reports, 'signed_off': done,
         'checks_passed': passed if checks else None}, indent=2) + '\n', encoding='utf-8')
+    if reports:
+        from codelaboon.task_conversation import save_reply
+        save_reply(reports[-1]['report'])
     print(f"Team finished: {'signed off' if done else 'no sign-off'}; "
           f"checks {('passed' if passed else 'failed') if checks else 'not requested'}. Report: {home / 'report.json'}")
     return 0 if succeeded else 1
@@ -124,7 +127,9 @@ def collaborate(task, members, rounds=1, timeout=3600, checks=()):
 
 def main(arguments=None):
     parser = argparse.ArgumentParser(prog='codelaboon team', description=__doc__.split('\n')[0])
-    parser.add_argument('task')
+    parser.add_argument('task', nargs='?')
+    parser.add_argument('--task-file', type=Path, help='Read the task from a file instead')
+    parser.add_argument('--model', default='free', help='Model for members that name none (default: free)')
     parser.add_argument('--member', action='append', required=True, metavar='ENGINE[=PROVIDER/MODEL]',
                         help='Repeat, in turn order, for example --member claude=free --member antigravity')
     parser.add_argument('--rounds', type=int, default=1, help='Times round the team (default: 1)')
@@ -132,8 +137,11 @@ def main(arguments=None):
     parser.add_argument('--check', action='append', default=[], metavar='COMMAND',
                         help='Command that must pass before the task counts as done')
     options = parser.parse_args(arguments)
+    if bool(options.task) == bool(options.task_file):
+        parser.error('Give the task or --task-file')
     try:
-        code = collaborate(options.task, [member(item) for item in options.member], options.rounds,
+        task = options.task_file.read_text(encoding='utf-8') if options.task_file else options.task
+        code = collaborate(task, [member(item, options.model) for item in options.member], options.rounds,
                            options.timeout, [shlex.split(item, posix=os.name != 'nt') for item in options.check])
     except ValueError as error:
         parser.error(str(error))

@@ -71,6 +71,8 @@ class GatewayTests(unittest.TestCase):
         response = MagicMock(status_code=200)
         response.headers = {"Content-Type": "text/event-stream"}
         response.iter_content.return_value = iter([wire[:20], wire[20:]])
+        closed = threading.Event()
+        response.close.side_effect = closed.set
         with serve({"kilo": Provider()}) as (gateway, url), patch("codelaboon.native_gateway.requests.post", return_value=response) as post:
             # Use a Session so mocking the upstream requests.post does not mock the client.
             client = requests.Session()
@@ -85,6 +87,8 @@ class GatewayTests(unittest.TestCase):
             self.assertEqual(sent["json"], dict(body, model="tool-model"))
             self.assertEqual(sent["headers"]["authorization"], "Bearer provider-secret")
             self.assertNotEqual(gateway.token, "provider-secret")
+            # The server closes upstream just after the client has the last byte.
+            self.assertTrue(closed.wait(5))
             response.close.assert_called_once()
 
     @patch.dict(os.environ, CODELABOON_METRICS='0')  # metrics wrap the response
