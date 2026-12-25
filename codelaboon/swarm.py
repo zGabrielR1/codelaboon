@@ -189,6 +189,15 @@ def _main(arguments=None):
             parser.error('--member belongs to --continuous or --autonomous; to run a team now use codelaboon team')
         from codelaboon.team import member
         args.engine = member(args.member[0])[0]
+        from codelaboon.engine_tasks import catalog
+        rows = {row['id']: row for row in catalog()}
+        for name in sorted({member(item)[0] for item in args.member}):
+            row = rows.get(name) or {}
+            # A warning, not a refusal: some engines are prepared on first launch.
+            if not row.get('installed'):
+                print(f'Warning: {name} does not look installed; its turns may fail. '
+                      f"Prepare it with: {row.get('prepare_command') or 'codelaboon tui --engine ' + name + ' --setup'}",
+                      file=sys.stderr)
     if args.workers is None:args.workers=4 if args.engine=='jcode' else 1
     if (args.watch or args.task_id) and not args.status:parser.error('--watch/--task belong to --status')
     if args.status or args.pause or args.resume or args.stop:

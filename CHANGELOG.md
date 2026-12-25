@@ -4,6 +4,10 @@
 - Add `codelaboon <site>-browser login` to sign in once in Codelaboon's own browser profile.
 - Recognise `/sign_in` as a login page.
 
+## 1.0.0rc116
+
+- Queuing a team from the command line warns about an engine that is not installed.
+
 ## 1.0.0rc115
 
 - A non-stop mission no longer blames a brief rate limit for checks that failed.
