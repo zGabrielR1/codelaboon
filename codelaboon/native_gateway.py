@@ -516,7 +516,14 @@ class Gateway:
             if getattr(provider, "browser_chat", False) is True:
                 if api != "chat":
                     raise ValueError("Browser chat requires Chat Completions, Messages, or Responses.")
-                return provider.engine_response(model, body)
+                try:
+                    return provider.engine_response(model, body)
+                except ValueError as error:
+                    if getattr(error, "usage_limit", False):
+                        # The site gives no reset time; try again in an hour.
+                        from codelaboon import limits
+                        limits.spent(f"{name}/{model}", 3600)
+                    raise
             if body.get('model') == 'free' and name in ('openrouter_free', 'mistral_labs'):
                 accepts = getattr(provider, 'accepts', None)
                 if not accepts or not accepts({'id': model}):

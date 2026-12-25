@@ -515,6 +515,20 @@ def _storage_script(site: str, storage: dict[str, dict[str, str]]) -> str:
     )
 
 
+class BrowserLimitError(BrowserChatError):
+    """The website says the account's usage limit is reached."""
+
+    usage_limit = True
+
+
+# How sites open such a notice. Only a short reply that starts this way counts.
+_LIMIT_NOTICES = ("you've reached your", "you’ve reached your", "you have reached your", "you've hit your",
+                  "you’ve hit your", "you've hit the", "you’ve hit the", "rate limit reached", "rate limit exceeded",
+                  "too many requests", "usage limit reached", "message limit reached",
+                  "você atingiu", "você alcançou")
+_LIMIT_WORDS = ("limit", "limite", "too many requests")
+
+
 def _challenge_error(label: str) -> BrowserChatError:
     return BrowserChatError(
         f"{label} is showing a human verification check. Codelaboon does not bypass it. "
@@ -525,6 +539,9 @@ def _challenge_error(label: str) -> BrowserChatError:
 def _reject_site_error(site: str, label: str, reply: str) -> None:
     """Raise when the whole reply is the site's own failure message, not an answer."""
     from providers.browser_sites import SITES
+    lowered = reply.lower()
+    if len(reply) < 300 and lowered.startswith(_LIMIT_NOTICES) and any(word in lowered for word in _LIMIT_WORDS):
+        raise BrowserLimitError(f'{label} rate limit reached: "{reply}"')
     marks = (SITES.get(site) or {}).get("error_replies") or ()
     if len(reply) < 160 and reply.startswith(tuple(marks) or ("\0",)):
         raise BrowserChatError(
