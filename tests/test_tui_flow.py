@@ -1,6 +1,10 @@
 ﻿import tempfile
 import unittest
 from unittest.mock import patch
+try:
+    import rich, textual  # noqa: F401 - optional interface dependencies
+except ImportError as error:
+    raise unittest.SkipTest(f'{error.name} is not installed')
 from codelaboon.tui import CodelaboonTuiApp, ChatGPTLogin, Picker
 from textual.widgets import Input, ListView
 

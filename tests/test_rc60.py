@@ -99,7 +99,7 @@ class OpenCodeV2Sessions(unittest.TestCase):
         identity, value = transfer.encode(codex_doc(), 'opencode', '/project', 'codelaboon/free',
                                           opencode_format='v2')
         self.assertTrue(identity.startswith('ses_'))
-        self.assertEqual(value['info']['location'], {'directory': '/project'})
+        self.assertEqual(value['info']['location'], {'directory': str(Path('/project').resolve())})
         self.assertEqual(value['messages'][0]['type'], 'user')
         self.assertEqual(value['messages'][1]['content'], [{'type': 'text', 'text': 'Implemented Z9'}])
         back = transfer.decode('opencode', value, 'x')
@@ -165,9 +165,9 @@ class BinaryResolution(unittest.TestCase):
         self.assertEqual(native_tui._opencode_binary_args((1, 2, 27), ['import', '/tmp/s.json'], project),
                          ['import', '/tmp/s.json'])
         self.assertEqual(native_tui._opencode_binary_args((2, 4, 5), ['--session', 'ses_x', '--model', 'codelaboon/free'], project),
-                         ['--standalone', '/work', '--session', 'ses_x'])
+                         ['--standalone', str(project), '--session', 'ses_x'])
         self.assertEqual(native_tui._opencode_binary_args((1, 2, 27), ['--session', 'ses_x', '--model', 'codelaboon/free'], project),
-                         ['/work', '--session', 'ses_x', '--model', 'codelaboon/free'])
+                         [str(project), '--session', 'ses_x', '--model', 'codelaboon/free'])
 
 
 class AntigravityEngine(unittest.TestCase):

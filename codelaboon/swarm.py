@@ -149,6 +149,8 @@ def _main(arguments=None):
     parser.add_argument('--autonomous', action='store_true', help='Non-stop mission: an orchestrator keeps assigning work (implies --continuous)')
     parser.add_argument('--models', default='', help='Comma-separated PROVIDER/MODEL list a mission may use, best first')
     parser.add_argument('--orchestrator-model', default='', help='Model that starts as orchestrator')
+    parser.add_argument('--role-model', action='append', default=[], metavar='ROLE=PROVIDER/MODEL',
+                        help='Model for one worker role (planner, coder, builder, reviewer, tester); repeatable')
     parser.add_argument('--hourly-limit', type=int, default=0, help='Switch models before this many calls per hour (0 = only on errors)')
     parser.add_argument('--continuous', action='store_true', help='Queue recurring verified cycles in the background supervisor')
     parser.add_argument('--foreground-desktop', action='store_true', help='Allow this continuous coding task to control the local desktop')
@@ -197,8 +199,13 @@ def _main(arguments=None):
         args.continuous, args.controller = True, 'worker'
         mission = {'models': [item.strip() for item in args.models.split(',') if item.strip()],
                    'orchestrator_model': args.orchestrator_model, 'hourly_limit': args.hourly_limit}
-    elif args.models or args.orchestrator_model or args.hourly_limit:
-        parser.error('--models/--orchestrator-model/--hourly-limit belong to --autonomous')
+        if args.role_model:
+            pairs = [item.partition('=') for item in args.role_model]
+            if not all(role.strip() and model.strip() for role, _, model in pairs):
+                parser.error('--role-model takes ROLE=PROVIDER/MODEL')
+            mission['role_models'] = {role.strip(): model.strip() for role, _, model in pairs}
+    elif args.models or args.orchestrator_model or args.hourly_limit or args.role_model:
+        parser.error('--models/--orchestrator-model/--role-model/--hourly-limit belong to --autonomous')
     if args.continuous:
         enqueue(task, args.workers, args.timeout, checks, args.model, args.controller,
                 args.interval, args.cycles, args.config, args.project,args.permissions,args.profile,args.supervise,args.scope,args.review_interval,args.allow_path,args.elevation,args.engine,execution_settings=json.loads(args.execution_settings_file.read_text(encoding='utf-8')) if args.execution_settings_file else None, foreground_desktop=args.foreground_desktop,depends_on=args.depends_on or None,review_required=args.review,schedule_at=args.schedule_at,mission=mission)

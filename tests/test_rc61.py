@@ -20,7 +20,8 @@ class EngineStateBase(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
         env = patch.dict(os.environ, CODELABOON_CONFIG_DIR=str(self.root / 'config'),
-                         CODELABOON_DATA_DIR=str(self.root / 'data'), HOME=str(self.root / 'home'))
+                         CODELABOON_DATA_DIR=str(self.root / 'data'), HOME=str(self.root / 'home'),
+                         USERPROFILE=str(self.root / 'home'))
         env.start(); self.addCleanup(env.stop)
         (self.root / 'home').mkdir(parents=True, exist_ok=True)
 

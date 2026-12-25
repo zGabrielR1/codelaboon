@@ -22,6 +22,15 @@ jobs:
           restore-keys: public-model-health-
       - name: Check public free routes and defer unconfigured accounts
         run: python -m codelaboon models check free --timeout 12 --require-working --jsonl > free-model-health.jsonl
+      - name: Summarize why no route worked
+        if: failure()
+        run: |
+          python - <<'PY'
+          import collections, json
+          rows = [json.loads(line) for line in open('free-model-health.jsonl', encoding='utf-8') if line.startswith('{')]
+          counts = collections.Counter(f"{row.get('provider')} {row.get('status')}" for row in rows if row.get('status') != 'skipped')
+          print('::error title=Free route results::' + '; '.join(f'{name}: {count}' for name, count in sorted(counts.items())))
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -12,7 +12,7 @@ export NO_PROXY="$no_proxy"
 
 log="$TMPDIR_CONFIG.log"
 status=0
-CODELABOON_METRICS=0 CODELABOON_MODEL_CHECKS=0 CODELABOON_CONFIG_DIR="$TMPDIR_CONFIG" python3 -m unittest discover -s tests -v > "$log" 2>&1 || status=$?
+CODELABOON_METRICS=0 CODELABOON_MODEL_CHECKS=0 CODELABOON_UPDATE_CHECK=0 CODELABOON_CONFIG_DIR="$TMPDIR_CONFIG" python3 -m unittest discover -s tests -v > "$log" 2>&1 || status=$?
 cat "$log"
 
 # On GitHub, repeat the failures as an annotation: readable without the job log.

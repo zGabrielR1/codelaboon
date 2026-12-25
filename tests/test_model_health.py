@@ -165,6 +165,7 @@ class HealthTests(unittest.TestCase):
         with patch('providers.compatible.requests.get',side_effect=requests.Timeout):
             self.assertFalse(provider.accepts({'id':'glm-4.7-flash'}))
 
+    @patch.dict(os.environ, CODELABOON_METRICS='0')  # metrics wrap the response
     def test_one_missing_model_does_not_disable_working_model_on_same_provider(self):
         from unittest.mock import MagicMock
         self.provider.models=['retired','current']

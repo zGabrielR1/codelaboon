@@ -95,3 +95,14 @@ a.task-row:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .task-open .task-conversation{display:contents}
 .task-open .task-conversation>#conversation-feed{flex:1 0 160px;min-height:160px}
 .task-open #message-form{position:sticky;bottom:0;background:var(--bg)}
+
+/* One scrolling column: a compact composer leaves the room to the conversation. */
+.task-open .ops-freshness{display:none}
+.task-open .ops-main{padding-top:14px}
+.task-open .task-detail{padding:14px 18px 0}
+.task-open #task-extra,.task-open .task-information{max-height:none;overflow:visible}
+.task-open #message-form{background:var(--panel);padding:8px 0 10px}
+.task-open #message-form label{font-size:12px;color:var(--muted)}
+.task-open #task-message{min-height:44px;height:44px;margin:4px 0 6px}
+.task-open #message-hint{font-size:11.5px;line-height:15px;margin:4px 0 0}
+@media(min-width:701px){.task-open #back-tasks{display:none}.task-open .chat-navigation{justify-content:flex-end}}

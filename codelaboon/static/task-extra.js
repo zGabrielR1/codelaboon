@@ -17,9 +17,20 @@ window.TaskExtra = (() => {
     $('#task-interval').value = toggle.checked ? 5 : 300;
   });
 
+  function roleModels() {
+    const roles = {};
+    for (const line of $('#mission-roles').value.split('\n').map(item => item.trim()).filter(Boolean)) {
+      const [role, ...rest] = line.split('=');
+      if (!role.trim() || !rest.join('=').trim()) throw Error('Write each worker type as ROLE=PROVIDER/MODEL.');
+      roles[role.trim().toLowerCase()] = rest.join('=').trim();
+    }
+    return roles;
+  }
+
   function formValues() {
     if (!toggle?.checked) return { autonomous: false };
     return {
+      role_models: roleModels(),
       autonomous: true,
       cycles: 0,
       models: $('#mission-models').value.split(/[\n,]/).map(line => line.trim()).filter(Boolean),

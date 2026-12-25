@@ -3,6 +3,10 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+try:
+    import rich, textual  # noqa: F401 - optional interface dependencies
+except ImportError as error:
+    raise unittest.SkipTest(f'{error.name} is not installed')
 from textual.widgets import Input, Static
 from codelaboon.tui import CodelaboonTuiApp, ProviderKey
 

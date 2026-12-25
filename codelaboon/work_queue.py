@@ -231,6 +231,10 @@ def validate_swarm(options):
     role_models = options.get('role_models', {})
     if not isinstance(role_models, dict) or not all(isinstance(value, str) for value in role_models.values()):
         raise ValueError('role_models must map roles to models')
+    from codelaboon.autonomy import ROLES
+    unknown = sorted(set(role_models) - set(ROLES))
+    if unknown:
+        raise ValueError(f"Unknown worker role {', '.join(map(str, unknown))}; choose from {', '.join(ROLES)}")
     from codelaboon.engine_tasks import ENGINES
     engine=options.get('engine','jcode')
     foreground = options.get('foreground_desktop', False)

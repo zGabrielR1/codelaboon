@@ -170,9 +170,12 @@ def candidates(task):
 def pick(root, task, mission, role):
     models = mission.get('models') or candidates(task)
     usable = available(root, task, models)
-    wanted = (mission.get('role_models') or {}).get(role) or ((task.get('swarm') or {}).get('role_models') or {}).get(role)
-    if wanted and not ready_at(root, wanted, (task.get('swarm') or {}).get('hourly_limit') or 0):
-        return wanted
+    limit = (task.get('swarm') or {}).get('hourly_limit') or 0
+    # The person's choice for a role wins; the orchestrator's applies when it is unset or cooling down.
+    for choices in ((task.get('swarm') or {}).get('role_models'), mission.get('role_models')):
+        wanted = (choices or {}).get(role)
+        if wanted and not ready_at(root, wanted, limit):
+            return wanted
     return usable[0] if usable else None
 
 

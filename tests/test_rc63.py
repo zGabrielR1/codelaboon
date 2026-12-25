@@ -66,12 +66,19 @@ class LaunchNotice(UpdateCheckBase):
     def test_notice_and_background_spawn_when_available(self):
         update_module._write_cache('v9.9.9', when=int(time.time()))
         err = io.StringIO()
-        with patch.object(update_module.subprocess, 'Popen') as popen, patch('sys.stderr', err):
+        with patch.object(update_module, '_source_checkout', return_value=False), \
+                patch.object(update_module.subprocess, 'Popen') as popen, patch('sys.stderr', err):
             update_module.launch_update_notice()
         self.assertIn('v9.9.9', err.getvalue())
         self.assertIn('background', err.getvalue())
         popen.assert_called_once()
         self.assertIn('--background', popen.call_args.args[0])
+
+    def test_a_source_checkout_never_updates_the_installed_package(self):
+        with patch.object(update_module, '_source_checkout', return_value=True), \
+                patch.object(update_module.subprocess, 'Popen') as popen:
+            self.assertFalse(update_module._spawn_background())
+        popen.assert_not_called()
 
     def test_no_auto_update_still_notifies_without_spawn(self):
         update_module._write_cache('v9.9.9', when=int(time.time()))

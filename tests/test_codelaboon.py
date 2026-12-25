@@ -10,7 +10,7 @@ from unittest import mock
 
 import requests
 _ORIGINAL_CONFIG_DIR = os.environ.get("CODELABOON_CONFIG_DIR")
-_TMPDIR = tempfile.TemporaryDirectory()
+_TMPDIR = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
 os.environ["CODELABOON_CONFIG_DIR"] = _TMPDIR.name
 
 from config.providers import get_providers_config, save_provider_config  # noqa: E402

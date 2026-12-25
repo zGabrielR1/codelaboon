@@ -302,8 +302,13 @@ def _update_running():
     return True
 
 
+def _source_checkout():
+    """Code run from a git checkout must not replace the installed package."""
+    return (Path(__file__).resolve().parents[1] / '.git').exists()
+
+
 def _spawn_background():
-    if _update_running():
+    if _source_checkout() or _update_running():
         return False
     from codelaboon.paths import config_dir
     log_dir = config_dir() / 'logs'

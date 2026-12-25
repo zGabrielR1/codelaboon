@@ -4,6 +4,13 @@
 - Add `codelaboon <site>-browser login` to sign in once in Codelaboon's own browser profile.
 - Recognise `/sign_in` as a login page.
 
+## 1.0.0rc97
+
+- Running from a source checkout no longer starts a background self-update.
+- Non-stop missions: a model per worker type from the task form and `swarm --role-model`.
+- Tests pass on Windows.
+- A per-role model you set wins over the orchestrator's; roomier running-task view.
+
 ## 1.0.0rc96
 
 - New `gemini-browser` provider for Gemini's website.

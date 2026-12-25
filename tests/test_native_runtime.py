@@ -87,6 +87,7 @@ class GatewayTests(unittest.TestCase):
             self.assertNotEqual(gateway.token, "provider-secret")
             response.close.assert_called_once()
 
+    @patch.dict(os.environ, CODELABOON_METRICS='0')  # metrics wrap the response
     def test_free_failover_moves_to_another_provider_before_replaying_a_turn(self):
         one, two = Provider(), Provider()
         one.models = ["deepseek-v4.1-flash-free"]
