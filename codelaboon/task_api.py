@@ -311,9 +311,8 @@ def enqueue(body):
     if not Path(project).expanduser().is_dir():raise ValueError('Select an existing project directory')
     from codelaboon.engine_tasks import catalog
     engine=body.get('engine','jcode')
-    installed=next((row for row in catalog() if row['id']==engine),None)
-    if not installed or not installed['installed']:raise ValueError('Install the selected engine before queueing a GUI task')
     team=body.get('team') or []
+    # A team names its own engines, so it is settled before the single engine is checked.
     if not isinstance(team,list) or len(team)>6 or any(not isinstance(item,str) or len(item)>512 for item in team):
         raise ValueError('Invalid team')
     if team:
@@ -322,6 +321,8 @@ def enqueue(body):
         missing=sorted({member(item)[0] for item in team}-ready)
         if missing:raise ValueError('Install these engines before queueing the team: '+', '.join(missing))
         engine=member(team[0])[0]
+    installed=next((row for row in catalog() if row['id']==engine),None)
+    if not installed or not installed['installed']:raise ValueError('Install the selected engine before queueing a GUI task')
     permissions=body.get('permissions','default')
     if permissions not in ('default','full') or body.get('profile','security') not in ('coding','security') or body.get('elevation','none') not in ('none','root','administrator'):
         raise ValueError('Invalid task policy')

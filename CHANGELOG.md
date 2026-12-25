@@ -4,6 +4,13 @@
 - Add `codelaboon <site>-browser login` to sign in once in Codelaboon's own browser profile.
 - Recognise `/sign_in` as a login page.
 
+## 1.0.0rc109
+
+- Scout: never fetches from or probes this machine or its network, and names providers after their domain.
+- Free (Auto) skips models whose limits are nearly spent.
+- An installed OpenCode or OMP counts as installed, and a team no longer needs the single engine selected above it.
+- The daily health check fails only for a broken route, not a rate limit.
+
 ## 1.0.0rc108
 
 - CI: GitHub actions updated off the deprecated Node 20, and a failing Kilo interface test now shows its output.

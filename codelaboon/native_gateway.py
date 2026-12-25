@@ -450,7 +450,11 @@ class Gateway:
             entries = [entry for entry in entries if entry.provider != "freeai"]
             verified=[entry for entry in entries if model_health.verified(entry.provider,self.providers[entry.provider],entry.model,coding=True)]
             unknown=[entry for entry in entries if entry not in verified]
-            return (tier(preferred)+tier(verified)+tier(unknown))[:12]
+            from codelaboon import limits
+            ordered=tier(preferred)+tier(verified)+tier(unknown)
+            # Leave nearly spent models aside, unless nothing else is left.
+            fresh=[route for route in ordered if not limits.until(f'{route[0]}/{route[1]}')]
+            return (fresh or ordered)[:12]
         name, separator, identifier = model.partition("/")
         if not separator or name not in self.providers or not is_compatible(name, self.providers[name]):
             raise ValueError("Unknown codelaboon model")

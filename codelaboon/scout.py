@@ -10,9 +10,10 @@ import hashlib
 import ipaddress
 import json
 import os
+import socket
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode, urljoin, urlsplit
 
 import requests
 
@@ -48,10 +49,43 @@ def public_base_url(value):
     return f"https://{host}{f':{port}' if port else ''}{parts.path.rstrip('/')}"
 
 
+def resolves_publicly(url):
+    """Whether a name points only at public addresses, not this machine or its network."""
+    try:
+        found = socket.getaddrinfo(urlsplit(url).hostname, 443, type=socket.SOCK_STREAM)
+        return bool(found) and all(ipaddress.ip_address(row[4][0].split('%')[0]).is_global for row in found)
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def fetch_page(url, redirects=5):
+    """Read a page a stranger linked, checking every hop."""
+    for _ in range(redirects + 1):
+        parts = urlsplit(url)
+        if not public_base_url(parts._replace(query='', fragment='').geturl()) or not resolves_publicly(url):
+            return ''
+        with requests.get(url, timeout=15, allow_redirects=False, stream=True,
+                          headers={'User-Agent': 'codelaboon-news/1.0'}) as response:
+            if response.is_redirect:
+                url = urljoin(url, response.headers.get('Location', ''))
+                continue
+            if response.status_code != 200:
+                return ''
+            body = b''
+            for chunk in response.iter_content(65536):
+                body += chunk
+                if len(body) >= 2_000_000:
+                    break
+            return body.decode('utf-8', 'replace')
+    return ''
+
+
 def _proposal(base_url, title, source, trust, signup_url=''):
     host = urlsplit(base_url).hostname
-    labels = [label for label in host.split('.') if label not in ('api', 'www')]
-    return {'id': hashlib.sha256(base_url.encode()).hexdigest()[:8], 'name': (labels[0] if labels else host).title(),
+    labels = host.split('.')
+    # The registered name: modelscope in api-inference.modelscope.cn.
+    index = -3 if len(labels) > 2 and labels[-2] in ('co', 'com', 'net', 'org') else -2
+    return {'id': hashlib.sha256(base_url.encode()).hexdigest()[:8], 'name': labels[index].title(),
             'host': host, 'base_url': base_url, 'title': title[:160], 'source': source,
             'trust': trust, 'signup_url': signup_url}
 
@@ -91,7 +125,7 @@ def read_pages(items, limit=24):
 
     def read(item):
         try:
-            found = news._BASE_URL_RE.findall(news._get(item['url']))
+            found = news._BASE_URL_RE.findall(fetch_page(item['url']))
         except Exception:
             return item, []
         return item, list(dict.fromkeys(url.rstrip('/') for url in found))[:80]
@@ -125,6 +159,8 @@ def search(query):
 
 def probe(base_url):
     """``(status, model ids)`` without a key: ``open``, ``needs_key`` or ``unreachable``."""
+    if not resolves_publicly(base_url):
+        return 'unreachable', []
     try:
         response = requests.get(base_url + '/models', timeout=10, allow_redirects=False)
         if response.status_code in (401, 403):

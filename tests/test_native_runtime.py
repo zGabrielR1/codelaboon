@@ -91,7 +91,8 @@ class GatewayTests(unittest.TestCase):
             self.assertTrue(closed.wait(5))
             response.close.assert_called_once()
 
-    @patch.dict(os.environ, CODELABOON_METRICS='0')  # metrics wrap the response
+    # Metrics wrap the response, and the machine's health cache must not choose the routes.
+    @patch.dict(os.environ, CODELABOON_METRICS='0', CODELABOON_MODEL_CHECKS='0')
     def test_free_failover_moves_to_another_provider_before_replaying_a_turn(self):
         one, two = Provider(), Provider()
         one.models = ["deepseek-v4.1-flash-free"]

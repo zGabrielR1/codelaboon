@@ -21,15 +21,23 @@ jobs:
           key: public-model-health-${{ github.run_id }}
           restore-keys: public-model-health-
       - name: Check public free routes and defer unconfigured accounts
-        run: python -m codelaboon models check free --timeout 12 --require-working --jsonl > free-model-health.jsonl
-      - name: Summarize why no route worked
-        if: failure()
+        run: python -m codelaboon models check free --timeout 12 --jsonl > free-model-health.jsonl
+      - name: Fail only when a route is broken
         run: |
           python - <<'PY'
-          import collections, json
+          import collections, json, sys
           rows = [json.loads(line) for line in open('free-model-health.jsonl', encoding='utf-8') if line.startswith('{')]
-          counts = collections.Counter(f"{row.get('provider')} {row.get('status')}" for row in rows if row.get('status') != 'skipped')
-          print('::error title=Free route results::' + '; '.join(f'{name}: {count}' for name, count in sorted(counts.items())))
+          rows = [row for row in rows if row.get('status') != 'skipped']
+          summary = '; '.join(f'{name}: {count}' for name, count in sorted(collections.Counter(
+              f"{row.get('provider')} {row.get('status')}" for row in rows).items())) or 'nothing was checked'
+          if any(row.get('status') == 'working' for row in rows):
+              print(summary)
+          # GitHub's shared runners are often rate limited; that says nothing about the route.
+          elif rows and {row.get('status') for row in rows} <= {'rate_limited', 'deferred', 'auth_required'}:
+              print('::warning title=No free route could be tried::' + summary)
+          else:
+              print('::error title=Free route results::' + summary)
+              sys.exit(1)
           PY
       - uses: actions/upload-artifact@v7
         if: always()

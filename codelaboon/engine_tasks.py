@@ -19,8 +19,10 @@ def catalog():
             try:executable();installed=True
             except ValueError:installed=False
         elif engine in ('opencode','omp'):
-            state=inspect(engine)
-            installed=state['state'] not in ('not_installed','unavailable')
+            from codelaboon.external_engines import existing_binary
+            # The launcher reuses your own install before preparing the bundled copy.
+            installed=(inspect(engine)['state'] not in ('not_installed','unavailable')
+                       or bool(existing_binary(engine)) or managed_executable(engine) is not None)
         elif engine=='antigravity':
             from codelaboon.external_engines import existing_binary
             installed=bool(existing_binary(engine)) or managed_executable(engine) is not None

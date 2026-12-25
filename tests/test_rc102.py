@@ -14,6 +14,9 @@ class ScoutTests(unittest.TestCase):
         patcher = patch.object(scout, "stored_endpoints", return_value=[])
         self.stored = patcher.start()
         self.addCleanup(patcher.stop)
+        names = patch.object(scout, "resolves_publicly", return_value=True)
+        names.start()
+        self.addCleanup(names.stop)
 
     def offers(self, *items):
         return scout.proposals([dict(ITEM, **item) for item in items], known=())
@@ -26,7 +29,7 @@ class ScoutTests(unittest.TestCase):
 
     def test_addresses_are_read_from_the_linked_pages(self):
         items = [{"url": "https://blog.example.net/free", "trust": "search"}]
-        with patch.object(scout.news, "_get", return_value="base_url = https://api.found.ai/v1 done"):
+        with patch.object(scout, "fetch_page", return_value="base_url = https://api.found.ai/v1 done"):
             rows = scout.proposals(scout.read_pages(items), known=())
         self.assertEqual([row["base_url"] for row in rows], ["https://api.found.ai/v1"])
 
