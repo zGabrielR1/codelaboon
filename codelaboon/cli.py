@@ -1154,7 +1154,10 @@ def main() -> None:
         return
     if sys.argv[1:2] == ['work']:
         from codelaboon.work import main as work_main
-        work_main(sys.argv[2:])
+        try:
+            work_main(sys.argv[2:])
+        except ValueError as error:
+            raise SystemExit(f'codelaboon work: {error}')
         return
     if sys.argv[1:2] == ['ourfree']:
         from codelaboon.ourfree_service import main as ourfree_main

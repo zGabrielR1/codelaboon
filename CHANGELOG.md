@@ -4,6 +4,10 @@
 - Add `codelaboon <site>-browser login` to sign in once in Codelaboon's own browser profile.
 - Recognise `/sign_in` as a login page.
 
+## 1.0.0rc118
+
+- `codelaboon work` reports a setup problem as a message instead of a traceback.
+
 ## 1.0.0rc117
 
 - On phone-width screens, the chat model and folder controls wrap instead of scrolling off screen.
