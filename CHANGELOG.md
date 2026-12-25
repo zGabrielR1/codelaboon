@@ -4,6 +4,12 @@
 - Add `codelaboon <site>-browser login` to sign in once in Codelaboon's own browser profile.
 - Recognise `/sign_in` as a login page.
 
+## 1.0.0rc98
+
+- Chat websites: verification puzzles, blocked pages and sign-in boxes are reported at once instead of waiting or returning their text.
+- A page that navigates after the first message no longer fails the request.
+- A reply that quotes your message is no longer lost on sites read without their own selectors.
+
 ## 1.0.0rc97
 
 - Running from a source checkout no longer starts a background self-update.

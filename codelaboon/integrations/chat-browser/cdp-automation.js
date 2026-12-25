@@ -297,8 +297,8 @@
     const specific = current && current.response ? collectResponseNodes(current.response) : [];
     if (specific.length) return specific;
     // A guessed node holding the sent message is the whole conversation, not the reply.
-    const probe = sentPrompt.slice(0, 80);
-    return collectResponseNodes(GENERIC_RESPONSE).filter(node => !probe || !squash(node.textContent).includes(probe));
+    const own = seen ? ownMessage(sentPrompt.slice(0, 80), findComposer()) : null;
+    return collectResponseNodes(GENERIC_RESPONSE).filter(node => !own || !node.contains(own));
   }
   function isStopping() {
     const current = site();
@@ -446,9 +446,14 @@
     try { return [...document.querySelectorAll(selector)].some(visible); } catch (error) { return false; }
   });
   function challenged() {
-    return /just a moment|attention required|verify you are human/i.test(document.title || "") ||
-      anyVisible(['iframe[src*="challenges.cloudflare.com"]', "#challenge-form"]);
+    return /just a moment|um momento|un momento|attention required|verify you are human/i.test(document.title || "") ||
+      anyVisible(['iframe[src*="challenges.cloudflare.com"]', "#challenge-form", "#aliyunCaptcha-window-popup"]);
   }
+  // A page that turns this browser away instead of serving the chat.
+  const refused = () => /request could not be satisfied|access denied|you have been blocked/i.test(document.title || "");
+  // A sign-in box opened over the chat, as guests get when they send.
+  const signInPrompt = () => [...document.querySelectorAll('[role="dialog"], [aria-modal="true"], [class*="modal" i]')]
+    .some(el => visible(el) && /\blog ?in\b|\bsign ?in\b|\u767b\u5f55/i.test(el.innerText || ""));
   const menuItems = () => [...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="option"]')]
     .filter(visible);
   const itemName = item => ((item.innerText || item.textContent || "").trim().split("\n")[0] || "").trim();
@@ -507,12 +512,13 @@
   const SPEAKER = /^(Mensagem do Assistant|Assistant message|Message from (the )?assistant):\s*/i;
   const tidy = text => text.split("\n").filter(line => !STAMP.test(line.trim()))
     .map(line => line.replace(SPEAKER, "")).join("\n").trim();
-  // The newest new element showing the prompt: the message just sent.
+  // The first new element showing the prompt is the message just sent; a reply
+  // that quotes it comes later. The main region keeps sidebar titles out.
   function ownMessage(probe, composer) {
     const holds = el => squash(el.textContent).includes(probe) && !(composer && (el.contains(composer) || composer.contains(el)));
-    const found = [...document.querySelectorAll("body *")].filter(el =>
-      !seen.has(el) && holds(el) && ![...el.children].some(holds));
-    return found[found.length - 1] || null;
+    const root = document.querySelector("main") || document.body;
+    return [...root.querySelectorAll("*")].find(el =>
+      !seen.has(el) && holds(el) && ![...el.children].some(holds)) || null;
   }
   async function settle() {
     // A long chat keeps loading history after the chat box appears.
@@ -536,7 +542,7 @@
       for (const child of parent.children) {
         const text = squash(child.textContent);
         if (!text || child.matches(CHROME)) continue;
-        if (seen.has(child) || text.includes(probe) || (composer && child.contains(composer))) {
+        if (seen.has(child) || (own && child.contains(own)) || (composer && child.contains(composer))) {
           walk(child);
           continue;
         }
@@ -582,6 +588,7 @@
         signedIn: !!composer && !loginPage(url) && !anyVisible(current.signedOut),
         signedOut: anyVisible(current.signedOut),
         challenge: challenged(),
+        refused: refused(),
         loginPage: loginPage(url),
         stopping: isStopping(),
         responses,
@@ -618,6 +625,7 @@
       let typed = false;
       let taken = false;
       for (let attempt = 0; attempt < 4 && !taken; attempt++) {
+        if (attempt && (signInPrompt() || challenged())) break;
         let composer = holding();
         if (!composer) {
           const box = findComposer();
@@ -653,6 +661,8 @@
         }
       }
       if (!taken) {
+        if (challenged()) return { ok: true, before };
+        if (signInPrompt()) return { ok: false, error: `${current.label} chat is not signed in.` };
         return { ok: false, error: typed
           ? `${current.label} did not send the message typed into its chat box.`
           : `${current.label}'s chat box did not keep the message; nothing was sent.` };

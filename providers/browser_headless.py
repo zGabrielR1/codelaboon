@@ -515,6 +515,19 @@ def _storage_script(site: str, storage: dict[str, dict[str, str]]) -> str:
     )
 
 
+def _challenge_error(label: str) -> BrowserChatError:
+    return BrowserChatError(
+        f"{label} is showing a human verification check. Codelaboon does not bypass it. "
+        "Set CODELABOON_BROWSER_HEADLESS=0, retry, and complete the check in the window."
+    )
+
+
+def _page_replaced(error: Exception) -> bool:
+    """The page navigated while being read, as chats do after the first message."""
+    text = str(error).lower()
+    return any(mark in text for mark in ("navigated", "context was destroyed", "cannot find context", "unload"))
+
+
 def _save_outline(session: CDPSession, site: str) -> str:
     """Keep the page's structure (no text) so its selectors can be fixed."""
     try:
@@ -601,9 +614,11 @@ def _run_chat(
                 login_detected = True
                 break
             if snapshot.get("challenge") and headless_enabled():
+                raise _challenge_error(label)
+            if snapshot.get("refused"):
                 raise BrowserChatError(
-                    f"{label} is showing a human verification check. Codelaboon does not bypass it. "
-                    "Set CODELABOON_BROWSER_HEADLESS=0, retry, and complete the check in the window."
+                    f"{label} refused this browser with a blocked page. Codelaboon does not work around it. "
+                    "Set CODELABOON_BROWSER_HEADLESS=0 and retry in a visible window."
                 )
             time.sleep(0.25)
         else:
@@ -626,7 +641,13 @@ def _run_chat(
         # From here on the site may have received the prompt: never retry it.
         prompt_sent = True
         options = {name: value for name, value in (("keep", bool(resume_url)), ("model", model)) if value}
-        sent = _send_prompt(session, prompt, options) if options else _send_prompt(session, prompt)
+        try:
+            sent = _send_prompt(session, prompt, options) if options else _send_prompt(session, prompt)
+        except (CDPBridgeError, CDPError) as error:
+            # A new chat has no earlier replies to mistake for this one, so keep reading.
+            if resume_url or not _page_replaced(error):
+                raise
+            sent = {"ok": True, "before": []}
         if not sent.get("ok"):
             error = sent.get("error") if isinstance(sent.get("error"), str) else "The chat page rejected the prompt."
             if "not signed in" in error.lower():
@@ -637,13 +658,27 @@ def _run_chat(
         candidate: str | None = None
         stable_since: float | None = None
         prompt_text = prompt.strip()
+        replaced = 0
         while time.monotonic() < reply_deadline:
             try:
                 snap = _snapshot(session)
-            except CDPBridgeError as error:
-                raise BrowserChatError(f"{label} page became unavailable: {error}") from error
+            except (CDPBridgeError, CDPError) as error:
+                replaced += 1
+                if replaced > 5 or not _page_replaced(error):
+                    raise BrowserChatError(f"{label} page became unavailable: {error}") from error
+                time.sleep(0.5)
+                try:
+                    _inject_automation(session)
+                except (CDPBridgeError, CDPError):
+                    pass  # Still loading; the next attempt tries again.
+                continue
             if snap.get("loginPage"):
                 raise _login_error(site, label)
+            if snap.get("challenge"):
+                if headless_enabled():
+                    raise _challenge_error(label)
+                time.sleep(0.5)  # The person is answering it; its text is not a reply.
+                continue
             responses = [item for item in (snap.get("responses") or []) if isinstance(item, str)]
             latest = _latest_response(responses, baseline)
             # Ignore the user's own prompt echoed back as a "response" node
