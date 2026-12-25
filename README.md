@@ -169,11 +169,19 @@ python3 -m codelaboon models list free
 python3 -m codelaboon chat free free "Explain this repository"
 ```
 
+## Engines working together
+
+```bash
+codelaboon team "Add a --json flag and test it" --member claude=free --member antigravity --rounds 2
+```
+
+The engines take turns in the current folder, one at a time, each reading the
+others' reports. It stops early when a later engine verifies the work and signs
+off; `--check "python -m pytest"` makes that depend on your command passing.
+
 ## Free account lane first
 
-The priority lane is genuinely free access. `codelaboon login gemini` signs in
-with a normal Google account and onboards Google's free Code Assist tier with no
-billing account and no API key; `codelaboon login freebuff` signs in to
+The priority lane is genuinely free access. `codelaboon login freebuff` signs in to
 Freebuff's ad-funded free tier, also with no subscription and no API key;
 `codelaboon login qoder` signs in to a Qoder account, which includes a free
 plan; `ourfree`, `kilo` and `pollinations` are keyless free pools. Free tiers
@@ -200,7 +208,7 @@ guarantee inference quota. API usage has its own billing.
 References: [sign-in](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)
 and [models and inference](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference).
 
-## Claude and Gemini account sign-in
+## Claude sign-in, and Google accounts
 
 `codelaboon login claude` (or **Claude → Sign in** in **Connections**)
 uses Anthropic's public Claude Code OAuth flow with PKCE. Pro, Max, Ultra, Team
@@ -210,27 +218,14 @@ currently include Claude Code or API inference with the free plan; when the
 account has no allowance the provider reports Anthropic's own plan error. An
 explicit `ANTHROPIC_API_KEY` or configured key takes precedence.
 
-`codelaboon login gemini` (or **Google Gemini → Sign in** in **Connections**) signs in with a normal
-Google account, then onboards the account to Google's free Code Assist tier. It
-needs no billing account and no API key. This is the project's free-as-in-beer
-account lane. Google's terms for the free tier apply: prompts may be processed,
-logged or retained by the provider according to that tier's data policy. Use it
-for throwaway work, not secrets. An explicit `GEMINI_API_KEY` /
-`GOOGLE_API_KEY` uses the paid AI Studio API instead.
+A Google account is used only by Google's own Antigravity CLI: run
+`codelaboon antigravity` (or `codelaboon login gemini`, which opens it) and sign
+in there. Codelaboon never holds or replays that token. The `gemini` provider
+takes a Google AI Studio API key (`GEMINI_API_KEY` / `GOOGLE_API_KEY`).
+If you signed in with an earlier release, you can delete `gemini-session.json`
+and `gemini-oauth.json` from the config directory.
 
-Account sign-in needs no OAuth client setup: it uses Google's built-in
-public Gemini CLI OAuth client with PKCE, so just run
-`codelaboon login gemini` (or `codelaboon configure gemini`). Only the
-public scopes (`cloud-platform`, `userinfo.email`, `userinfo.profile`)
-are requested — for any client — because Google rejects first-party
-scopes such as `aicode` with `Error 400: invalid_scope`. If you prefer
-your own **Desktop app** OAuth client, import its JSON with
-`codelaboon configure gemini` or set `CODELABOON_GEMINI_CLIENT_ID` (and
-`CODELABOON_GEMINI_CLIENT_SECRET` for a confidential client); it is stored
-privately in `gemini-oauth.json` and takes precedence. Delete that file
-(and unset the variables) to return to the built-in client.
-
-Credentials live in `claude-session.json`, `gemini-session.json`,
+Credentials live in `claude-session.json`,
 `freebuff-session.json` and `qoder-session.json` inside the config directory
 with owner-only permissions and refresh automatically. Do not share these
 files. Sign-in tokens are only ever sent to the provider's official endpoint;
@@ -455,7 +450,7 @@ codelaboon omp                         # OMP; dependencies install automatically
 codelaboon kilo                        # optional official Kilo CLI and provider gateway
 codelaboon claude                      # Claude Code UI on free (Auto); no Claude subscription
 codelaboon crush                       # official Crush UI on free (Auto); automatic setup
-codelaboon antigravity                 # Antigravity CLI (agy) on the Gemini gateway lane
+codelaboon antigravity                 # Antigravity CLI (agy), with its own Google sign-in
 codelaboon hermes                      # Hermes Agent itself, in an isolated Codelaboon profile
 codelaboon jcode                       # native Rust UI; free backend, persistent project sessions
 codelaboon tui --theme codelaboon-kilo   # explicit native Kilo-derived palette
@@ -500,7 +495,7 @@ disables welcome/installer animation; native animation settings control task eff
 OpenCode keys: `Ctrl+P` commands; `Ctrl+X`, then `M` models, `T` themes, `B` sidebar,
 `L` sessions, `C` compact. `Up` in an empty composer recalls the last sent prompt;
 `Down` moves forward. `/connect` opens native provider setup. Python account login
-remains available as `codelaboon login chatgpt|claude|gemini|freebuff|qoder`.
+remains available as `codelaboon login chatgpt|claude|freebuff|qoder`.
 Python-configured ChatGPT, Claude, Gemini and Freebuff models are also exposed to the
 native runtimes with their respective wire protocols. Qoder Cloud Agents remains
 a separate remote agent/chat interface; it is not advertised as a local tool model.
@@ -513,8 +508,8 @@ provider limits, background setup, security/local profiles and verification.
 - **ChatGPT / OpenAI** (`chatgpt`) — OpenAI-compatible chat completions or a
   ChatGPT account plan
 - **Claude** (`claude`) — Anthropic Messages API or a claude.ai account plan
-- **Gemini** (`gemini`) — Google AI Studio API key or a Google account on the
-  free Code Assist tier
+- **Gemini** (`gemini`) — Google AI Studio API key (Google accounts: use
+  `codelaboon antigravity`)
 - **Freebuff** (`freebuff`) — a Freebuff account on the ad-funded free tier
   (device-code login; no subscription, no API key)
 - **Hermes** (`hermes`) — Nous Portal models via Hermes sign-in (device-code

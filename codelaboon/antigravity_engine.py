@@ -1,11 +1,11 @@
-"""Launch Antigravity CLI (agy) on Codelaboon's Gemini-protocol gateway lane.
+"""Launch Antigravity CLI (agy).
 
-agy only speaks the Gemini native protocol to a custom endpoint, so the
-Codelaboon overlay is a settings override file (never the user's own
-settings.json) plus GOOGLE_GEMINI_BASE_URL/GEMINI_API_KEY from the loopback
-gateway, and one custom model per gateway model served over the google
-channel. Conversations stay in agy's own store under ~/.gemini, so native
-resume (--conversation/--continue) keeps working inside and outside Codelaboon.
+By default agy runs as Google ships it: its own settings, its own Google
+sign-in and its own models, with Codelaboon nowhere in between.
+
+Naming a Codelaboon model (PROVIDER/MODEL) switches to the gateway lane
+instead: a settings override file (never the user's settings.json) plus
+GOOGLE_GEMINI_BASE_URL and GEMINI_API_KEY pointing at the loopback gateway.
 """
 import json
 import os
@@ -19,6 +19,28 @@ from codelaboon.paths import home
 PLAIN_SUBCOMMANDS = ('update', 'models', 'agents', 'agent', 'usage', 'changelog',
                      'install', 'mcp', 'plugin', 'plugins', 'acp', 'remote-control',
                      'mic-serve', 'conversations', 'help')
+
+
+def wants_gateway(arguments):
+    """Whether a Codelaboon model was asked for, by argument or by a task."""
+    arguments = list(arguments)
+    if arguments and arguments[0] in PLAIN_SUBCOMMANDS:
+        return False
+    for index, argument in enumerate(arguments):
+        flag, joined, value = argument.partition('=')
+        if flag in ('--model', '-m'):
+            value = value if joined else (arguments[index + 1] if index + 1 < len(arguments) else '')
+            return '/' in value
+    return '/' in (os.environ.get('CODELABOON_TASK_CHAT_MODEL') or os.environ.get('CODELABOON_TASK_MODEL') or '')
+
+
+def launch_own(binary, arguments):
+    env = dict(os.environ)
+    if env.get('GOOGLE_GEMINI_BASE_URL', '').startswith('http://127.0.0.1'):
+        # Left over from a gateway session around this one.
+        env.pop('GOOGLE_GEMINI_BASE_URL')
+        env.pop('GEMINI_API_KEY', None)
+    return subprocess.call([binary, *arguments], cwd=Path.cwd().resolve(), env=env)
 
 
 def settings(rows, default):
@@ -37,7 +59,7 @@ def default_model(rows, local_only):
     if not google:
         raise RuntimeError(
             'Antigravity can only use Gemini-protocol models through the Codelaboon gateway. '
-            'Sign in with "codelaboon login gemini" or configure a Gemini connection first')
+            'Configure a Gemini API key, or leave out --model to use your own Google sign-in')
     wanted = (os.environ.get('CODELABOON_TASK_CHAT_MODEL') or os.environ.get('CODELABOON_TASK_MODEL') or '')
     wanted = wanted.removeprefix('codelaboon/')
     for row in google:

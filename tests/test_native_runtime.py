@@ -137,27 +137,6 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(post.call_args.kwargs["json"], dict(body, model="current"))
         self.assertTrue(post.call_args.args[0].endswith("/messages"))
 
-    def test_gemini_account_wraps_requests_and_unwraps_sse_without_losing_function_calls(self):
-        provider = Provider()
-        provider._credential = lambda: ("google-token", "oauth")
-        provider._headers = lambda token, mode: {"Authorization": "Bearer " + token}
-        body = {"contents": [{"role": "user", "parts": [{"functionResponse": {
-            "name": "read", "response": {"result": "source"}}}]}]}
-        result = {"candidates": [{"content": {"parts": [{"functionCall": {"name": "read", "args": {"path": "a"}}}]}}]}
-        response = MagicMock(status_code=200)
-        response.headers = {"Content-Type": "text/event-stream"}
-        response.iter_lines.return_value = iter(["data: " + json.dumps({"response": result}), ""])
-        with serve({"gemini": provider}) as (gateway, url), \
-                patch("codelaboon.gemini_auth.project_id", return_value="project"), \
-                patch("codelaboon.native_gateway.requests.post", return_value=response) as post:
-            client = requests.Session()
-            client.trust_env = False
-            answer = client.post(url + "/models/gemini/current:streamGenerateContent?alt=sse",
-                                 headers={"x-goog-api-key": gateway.token}, json=body)
-            self.assertEqual(answer.status_code, 200)
-            self.assertEqual(json.loads(answer.text[6:].strip()), result)
-        self.assertEqual(post.call_args.kwargs["json"], {"model": "current", "project": "project", "request": body})
-
     def test_freebuff_keeps_tools_and_uses_free_admission_metadata(self):
         provider = Provider()
         provider._credential = lambda: ("freebuff-token", "account")

@@ -22,7 +22,7 @@ import requests
 
 from codelaboon import free_auto
 from codelaboon.paths import config_dir
-from codelaboon.streaming import iter_text_lines, stream_bytes
+from codelaboon.streaming import stream_bytes
 
 COMPATIBLE = {"ourfree", "kilo", "pollinations", "openrouter", "nvidia", "luna", "chatgpt",
               "local", "openrouter_free", "freeai", "mistral_labs", "groq", "cerebras", "wusrouter", "howtofix", "copilot", "claude", "claude_browser", "chatgpt_browser", "muse", "gemini_browser", "kimi", "deepseek", "glm", "gemini", "freebuff", "zai_free", "vercel", "vercel_free"}
@@ -524,7 +524,6 @@ class Gateway:
                        "accept-encoding": "identity"}
             credential = provider.credential() if hasattr(provider, "credential") else provider.api_key.strip()
             subscription = False
-            google_oauth = False
             if name == "chatgpt":
                 credential, subscription = provider._credential()
             if credential:
@@ -546,14 +545,7 @@ class Gateway:
                 payload.pop("model", None)
                 streaming = payload.pop("stream", False)
                 operation = "streamGenerateContent?alt=sse" if streaming else "generateContent"
-                if mode == "oauth":
-                    from providers.gemini.gemini_provider import CLOUDCODE_BASE_URL, API_VERSION
-                    from codelaboon.gemini_auth import project_id
-                    url = f"{CLOUDCODE_BASE_URL}/{API_VERSION}:{operation}"
-                    payload = {"model": model, "project": project_id(), "request": payload}
-                    google_oauth = True
-                else:
-                    url = f"{provider.base_url.rstrip('/')}/models/{model}:{operation}"
+                url = f"{provider.base_url.rstrip('/')}/models/{model}:{operation}"
             elif api == "responses":
                 if name not in ("chatgpt","vercel","vercel_free"):
                     raise ValueError("Responses is only configured for ChatGPT")
@@ -639,7 +631,6 @@ class Gateway:
                 if self.health_checks:routing_metrics.observe(name,provider,model,category,'failed',time.monotonic()-started)
                 response.close()
                 continue
-            response.codelaboon_google_oauth = google_oauth
             if body.get("model") == "free":
                 response.codelaboon_route = f"{name}/{model}"
             if self.health_checks and api=='chat' and routing_metrics.enabled():
@@ -765,9 +756,6 @@ def handler(gateway):
             except requests.RequestException:
                 return self.document(502, {"error": {"message": "Provider connection failed"}})
             try:
-                google_oauth = response.codelaboon_google_oauth is True and response.status_code < 400
-                if google_oauth and not body.get("stream"):
-                    return self.document(response.status_code, response.json().get("response", {}))
                 self.send_response(response.status_code)
                 content_type = response.headers.get("Content-Type", "application/json")
                 requested_stream = bool(body.get("stream"))
@@ -792,10 +780,7 @@ def handler(gateway):
                     self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
                 except OSError:
                     pass
-                if google_oauth:
-                    chunks = (("data: " + json.dumps(json.loads(line[5:].strip()).get("response", {})) + "\n\n").encode()
-                              for line in iter_text_lines(response) if line.startswith("data:"))
-                elif requested_stream and api == "chat":
+                if requested_stream and api == "chat":
                     chunks = normalize_chat_stream(stream_bytes(response), body.get("model", ""))
                 else:
                     # stream_bytes reads whatever is available right now;

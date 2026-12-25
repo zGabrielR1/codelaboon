@@ -510,9 +510,13 @@ class CodelaboonCLI:
                 print(f"âœ— Failed to configure {provider_name}")
             return
 
-        if provider_name in ("claude", "gemini", "freebuff", "qoder"):
+        if provider_name == "gemini":
+            print("Codelaboon takes a Google AI Studio API key for Gemini. "
+                  "For your Google account, use: codelaboon antigravity")
+
+        if provider_name in ("claude", "freebuff", "qoder"):
             # Subscription and free-tier accounts sign in instead of pasting
-            # a key; an explicit key still works for all four providers.
+            # a key; an explicit key still works for all three providers.
             api_key = input(
                 f"Enter an API key for {provider_name}, or leave blank to "
                 "sign in with an account: "
@@ -551,40 +555,6 @@ class CodelaboonCLI:
                         self.load_providers()
                     return
 
-                from codelaboon import gemini_auth
-
-                try:
-                    gemini_auth.client()
-                except ValueError:
-                    print(
-                        "Gemini account sign-in uses a built-in OAuth client by default.\n"
-                        "To use your own Desktop OAuth client instead, import its JSON file or enter the values."
-                    )
-                    path = input(
-                        "Path to the OAuth client JSON "
-                        "(enter to type the values): "
-                    ).strip()
-                    try:
-                        if path:
-                            gemini_auth.import_oauth_client(path)
-                        else:
-                            client_id = input("OAuth client ID: ").strip()
-                            client_secret = input(
-                                "OAuth client secret: "
-                            ).strip()
-                            gemini_auth.save_oauth_client(
-                                client_id, client_secret
-                            )
-                    except (OSError, ValueError) as error:
-                        print(f"Could not save the OAuth client: {error}")
-                        return
-                try:
-                    gemini_auth.login()
-                except (ValueError, OSError) as error:
-                    print(f"Sign-in failed: {error}")
-                else:
-                    self.load_providers()
-                return
         else:
             import getpass
             api_key = getpass.getpass(f"Enter API key for {provider_name}: ").strip()
@@ -679,6 +649,7 @@ class CodelaboonCLI:
         subparsers.add_parser("ide", help="Connect official engine editor integrations to Codelaboon")
         subparsers.add_parser("proxy", help="Run a stable loopback gateway for desktop apps and editors")
         subparsers.add_parser("storage", help="Audit or relocate development/cache bulk outside the project")
+        subparsers.add_parser("team", help="Have several coding engines take turns on one task")
         subparsers.add_parser("swarm", help="Run a bounded lightweight Rust swarm on the free backend")
         subparsers.add_parser("codex", help="Open native Codex on the Codelaboon backend")
         subparsers.add_parser("jcode", help="Open the native Jcode UI (Rust, automatic setup, free backend)")
@@ -994,12 +965,15 @@ class CodelaboonCLI:
                 except (ValueError,OSError,subprocess.CalledProcessError) as error:
                     print("Sign-in failed: "+str(error));raise SystemExit(1)
                 return
+            if args.provider == "gemini":
+                # Google sign-in stays inside Google's own tool.
+                print("Opening Antigravity, which signs in to Google itself.")
+                from codelaboon.external_engines import launch
+                raise SystemExit(launch("antigravity"))
             if args.provider == "copilot":
                 from codelaboon.copilot_auth import login
             elif args.provider == "claude":
                 from codelaboon.claude_auth import login
-            elif args.provider == "gemini":
-                from codelaboon.gemini_auth import login
             elif args.provider == "freebuff":
                 from codelaboon.freebuff_auth import login
             elif args.provider == "hermes":
@@ -1168,6 +1142,10 @@ def main() -> None:
     if sys.argv[1:2] == ['storage']:
         from codelaboon.storage import main as storage_main
         storage_main(sys.argv[2:])
+        return
+    if sys.argv[1:2] == ['team']:
+        from codelaboon.team import main as team_main
+        team_main(sys.argv[2:])
         return
     if sys.argv[1:2] == ['swarm']:
         from codelaboon.swarm import main as swarm_main

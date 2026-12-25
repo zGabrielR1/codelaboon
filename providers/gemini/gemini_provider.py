@@ -1,17 +1,7 @@
-"""Google Gemini provider for codelaboon.
+"""Google Gemini provider for codelaboon: a Google AI Studio API key only.
 
-Two credential lanes share this provider:
-
-- A Google AI Studio API key (``GEMINI_API_KEY`` / ``GOOGLE_API_KEY`` or the
-  config file) uses the public ``generativelanguage.googleapis.com`` API.
-- A Google account signed in with ``codelaboon login gemini`` uses the
-  Antigravity OAuth token against the free Cloud Code Assist tier. This lane
-  needs no billing account and no API key; Google onboards the account to the
-  free tier automatically.
-
-The free tier is the free-as-in-beer lane. Google's terms for that tier apply:
-prompts may be processed, logged or retained by the provider according to the
-tier's data policy. Use it for throwaway work, not secrets.
+Google account sign-in belongs to Google's own Antigravity CLI
+(``codelaboon antigravity``). Codelaboon never holds or replays that token.
 """
 
 import os
@@ -53,45 +43,24 @@ class GeminiProvider(BaseProvider):
         self.model_names: Dict[str, str] = {}
 
     def validate_api_key(self) -> bool:
-        if (
-            self.api_key.strip()
-            or os.environ.get("GEMINI_API_KEY", "").strip()
-            or os.environ.get("GOOGLE_API_KEY", "").strip()
-        ):
-            return True
-        from codelaboon.gemini_auth import read_session
+        return bool(self._key())
 
-        return bool(read_session())
+    def _key(self) -> str:
+        return (self.api_key.strip()
+                or os.environ.get("GEMINI_API_KEY", "").strip()
+                or os.environ.get("GOOGLE_API_KEY", "").strip())
 
     def _credential(self) -> tuple[str, str]:
-        """Return ``(token, mode)`` where mode is ``api_key`` or ``oauth``."""
-        key = (
-            self.api_key.strip()
-            or os.environ.get("GEMINI_API_KEY", "").strip()
-            or os.environ.get("GOOGLE_API_KEY", "").strip()
-        )
-        if key:
-            return key, "api_key"
-        if self.base_url != DEFAULT_BASE_URL:
-            raise ValueError(
-                "Gemini sign-in tokens can only be sent to Google."
-            )
-        from codelaboon.gemini_auth import access_token
-
-        return access_token(), "oauth"
+        """Return ``(key, "api_key")``."""
+        key = self._key()
+        if not key:
+            raise ValueError("Gemini needs a Google AI Studio API key. To use a Google "
+                             "account, run codelaboon antigravity.")
+        return key, "api_key"
 
     @staticmethod
-    def _headers(token: str, mode: str) -> Dict[str, str]:
-        headers = {"content-type": "application/json"}
-        if mode == "api_key":
-            headers["x-goog-api-key"] = token
-        else:
-            from codelaboon.gemini_auth import user_agent
-
-            headers["Authorization"] = f"Bearer {token}"
-            headers["user-agent"] = user_agent()
-            headers["x-goog-api-client"] = "gl-node/22.21.1"
-        return headers
+    def _headers(token: str, mode: str = "api_key") -> Dict[str, str]:
+        return {"content-type": "application/json", "x-goog-api-key": token}
 
     @staticmethod
     def _catalogue_rows(rows: Any) -> tuple[List[str], Dict[str, str]]:
@@ -135,57 +104,29 @@ class GeminiProvider(BaseProvider):
         if not self.validate_api_key():
             return []
         token, mode = self._credential()
-        if not token:
-            return []
-
-        if mode == "api_key":
-            try:
-                response = requests.get(
-                    f"{self.base_url}/models",
-                    headers=self._headers(token, mode),
-                    params={"pageSize": 1000},
-                    timeout=20,
-                )
-                if response.status_code == 200:
-                    data = response.json()
-                    rows = data.get("models") if isinstance(data, dict) else None
-                    models, names = self._catalogue_rows(rows)
-                    if models:
-                        self.model_names = names
-                        return models
-                raise ValueError(
-                    "Gemini model discovery failed. Check the API key and retry."
-                )
-            except requests.RequestException as error:
-                raise ValueError(
-                    "Cannot reach Gemini model discovery. "
-                    "Check your connection and retry."
-                ) from error
-
-        from codelaboon.gemini_auth import project_id
 
         try:
-            project = project_id()
-        except (requests.RequestException, ValueError):
-            project = ""
-        if project:
-            try:
-                response = requests.post(
-                    f"{CLOUDCODE_BASE_URL}/{API_VERSION}:fetchAvailableModels",
-                    headers=self._headers(token, mode),
-                    json={"project": project},
-                    timeout=20,
-                )
-                if response.status_code == 200:
-                    data = response.json()
-                    rows = data.get("models") if isinstance(data, dict) else None
-                    models, names = self._catalogue_rows(rows)
-                    if models:
-                        self.model_names = names
-                        return models
-            except (requests.RequestException, ValueError):
-                pass  # Fall back to the pinned roster.
-        return self._fallback_models()
+            response = requests.get(
+                f"{self.base_url}/models",
+                headers=self._headers(token, mode),
+                params={"pageSize": 1000},
+                timeout=20,
+            )
+            if response.status_code == 200:
+                data = response.json()
+                rows = data.get("models") if isinstance(data, dict) else None
+                models, names = self._catalogue_rows(rows)
+                if models:
+                    self.model_names = names
+                    return models
+            raise ValueError(
+                "Gemini model discovery failed. Check the API key and retry."
+            )
+        except requests.RequestException as error:
+            raise ValueError(
+                "Cannot reach Gemini model discovery. "
+                "Check your connection and retry."
+            ) from error
 
     @staticmethod
     def _split_messages(
@@ -217,8 +158,6 @@ class GeminiProvider(BaseProvider):
         if not self.validate_api_key():
             raise ValueError("Invalid or missing Gemini credential")
         token, mode = self._credential()
-        if not token:
-            raise ValueError("Gemini is not signed in")
 
         model = model.strip()
         if model.startswith("models/"):
@@ -242,20 +181,7 @@ class GeminiProvider(BaseProvider):
         if generation:
             request["generationConfig"] = generation
 
-        if mode == "api_key":
-            url = f"{self.base_url}/models/{model}:generateContent"
-            body = request
-        else:
-            from codelaboon.gemini_auth import project_id
-
-            project = project_id()
-            if not project:
-                raise ValueError(
-                    "Gemini free-tier project is missing. "
-                    "Run codelaboon login gemini again."
-                )
-            url = f"{CLOUDCODE_BASE_URL}/{API_VERSION}:generateContent"
-            body = {"model": model, "project": project, "request": request}
+        url, body = f"{self.base_url}/models/{model}:generateContent", request
 
         try:
             response = requests.post(
@@ -272,9 +198,7 @@ class GeminiProvider(BaseProvider):
         if response.status_code != 200:
             if response.status_code in (401, 403):
                 raise ValueError(
-                    "Gemini rejected this account. The free tier is limited "
-                    "by region and by Google's current terms; an API key is "
-                    f"the alternative. (HTTP {response.status_code})"
+                    f"Gemini rejected this API key. (HTTP {response.status_code})"
                 )
             if response.status_code == 429:
                 raise ValueError(

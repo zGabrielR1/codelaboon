@@ -175,14 +175,13 @@ before a tagged release and retains the terminal evidence as workflow artifacts.
 The gateway preserves chat tool calls/results, Responses input items,
 Anthropic content blocks, Gemini function calls, and SSE. Python credentials
 stay out of generated model files; native clients receive a per-launch loopback
-token. ChatGPT account tokens remain restricted to OpenAI; Claude/Gemini account
-tokens retain the providers' endpoint restrictions. Gemini Code Assist requests
-use the existing account/project onboarding and unwrap its response envelope.
+token. ChatGPT account tokens remain restricted to OpenAI; Claude account tokens
+retain the provider's endpoint restrictions.
 
 Native free Auto rotates among compatible Our Free Model, Kilo, Pollinations,
 Freebuff and authenticated OpenRouter free routes before streaming a response.
 It never replays a partially emitted tool turn. Gemini is individually selectable
-through its native Google protocol; Python free Auto can also use its account lane.
+through its native Google protocol, with an API key.
 Gemini API keys and Qoder Cloud PATs are excluded from free Auto because their
 presence does not establish free inference. Groq/Cerebras are explicit account
 options; account plans and quotas determine cost. WusRouter and paid OpenRouter
@@ -412,15 +411,13 @@ durable task workers, and headless runs.
 `codelaboon antigravity` launches Google's Antigravity CLI (`agy`), reusing an
 existing installation (`agy`/`antigravity` on PATH, `~/.local/bin/agy`, or
 `$CODELABOON_ANTIGRAVITY_BIN`) or a checksum-verified managed download from
-Google's release manifest (SHA-512). agy only speaks the Gemini native
-protocol to a custom endpoint, so the Codelaboon overlay for this engine is a
-settings override file at `~/.gemini/antigravity-cli/codelaboon-settings.json`
-(the user's own `settings.json` is never rewritten) containing
-`modelProvider: gemini` and one custom model per gateway model served over
-the Google channel, plus `GOOGLE_GEMINI_BASE_URL` (gateway root) and
-`GEMINI_API_KEY` (the per-launch gateway token) in the environment. It needs
-a Gemini-lane model: sign in with `codelaboon login gemini` or configure a
-Gemini connection. Installation/account subcommands (`update`, `models`,
+Google's release manifest (SHA-512). By default it runs as Google ships it, with
+its own settings, Google sign-in and models. Naming a Codelaboon model
+(`--model PROVIDER/MODEL`) switches to the gateway lane: a settings override file
+at `~/.gemini/antigravity-cli/codelaboon-settings.json` (your `settings.json` is
+never rewritten) plus `GOOGLE_GEMINI_BASE_URL` and a per-launch `GEMINI_API_KEY`.
+That lane needs a Gemini-protocol model, so a Gemini API key.
+Installation/account subcommands (`update`, `models`,
 `conversations`, …) run plain, without the overlay. Conversations stay in
 agy's own store, so `codelaboon antigravity --conversation <id>` resumes
 natively; because that store is an opaque protobuf trajectory format,

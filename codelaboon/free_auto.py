@@ -1,7 +1,7 @@
 """The ``free (Auto)`` model lane.
 
 codelaboon exposes several free providers (``ourfree``, ``kilo``,
-``pollinations`` and, when the user signs in, ``gemini``, ``freebuff`` and
+``pollinations`` and, when the user signs in, ``freebuff`` and
 ``qoder``). Listing every one of
 their models in the picker is exhausting, so the TUI defaults to a single
 synthetic model named ``free (Auto)``.

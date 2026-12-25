@@ -428,6 +428,10 @@ def launch(engine, arguments=(), profile="coding", local_only=False):
         return subprocess.call([binary, *arguments])
     if engine == "claude" and arguments[:1] in (["auth"], ("auth",)):
         return subprocess.call([binary, *arguments])
+    if engine == "antigravity" and not local_only:
+        from codelaboon import antigravity_engine
+        if not antigravity_engine.wants_gateway(arguments):
+            return antigravity_engine.launch_own(binary, arguments)
     from codelaboon.cli import CodelaboonCLI
     from codelaboon.native_gateway import serve
     from codelaboon.native_tui import opencode_config
