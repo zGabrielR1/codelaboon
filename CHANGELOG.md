@@ -4,6 +4,10 @@
 - Add `codelaboon <site>-browser login` to sign in once in Codelaboon's own browser profile.
 - Recognise `/sign_in` as a login page.
 
+## 1.0.0rc106
+
+- Scout: an API whose catalogue starts with speech or embedding models is no longer taken to need a key.
+
 ## 1.0.0rc105
 
 - Web: find free API addresses on the News page and connect the ones you approve.

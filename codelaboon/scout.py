@@ -136,14 +136,22 @@ def probe(base_url):
     return ('open', models) if models else ('unreachable', [])
 
 
-def answering(base_url, models, tries=5):
-    """The models that reply to a one-word message with no key. A readable list proves nothing."""
+def answering(base_url, models, tries=15):
+    """The models that reply to a one-word message with no key. A readable list proves nothing.
+
+    Catalogues mix in speech and embedding models, so a model that cannot chat is
+    skipped; two refusals for want of a key end the search.
+    """
+    refused = 0
     for model in models[:tries]:
         try:
             response = requests.post(base_url + '/chat/completions', timeout=30, allow_redirects=False, json={
                 'model': model, 'messages': [{'role': 'user', 'content': 'hi'}], 'max_tokens': 1})
             if response.status_code == 200 and response.json()['choices']:
                 return [model] + [name for name in models if name != model]
+            refused += response.status_code in (401, 403)
+            if refused == 2 or response.status_code == 429:
+                break
         except (requests.RequestException, ValueError, KeyError, TypeError):
             pass
     return []
