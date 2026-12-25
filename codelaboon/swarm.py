@@ -146,6 +146,8 @@ def _main(arguments=None):
     parser.add_argument('--workers', type=int, help='Native swarm limit; portable engines use one coordinator')
     from codelaboon.engine_tasks import ENGINES
     parser.add_argument('--engine',choices=ENGINES,default='jcode')
+    parser.add_argument('--member', action='append', default=[], metavar='ENGINE[=PROVIDER/MODEL]',
+                        help='Work the queued task with a team of engines that take turns; repeat in turn order')
     parser.add_argument('--timeout', type=int, default=1800)
     parser.add_argument('--model', default='free')
     parser.add_argument('--execution-settings-file',type=Path,help='JSON worker/planner model and prompt settings, captured before queue publication (--continuous)')
@@ -182,6 +184,11 @@ def _main(arguments=None):
     actions.add_argument('--resume', metavar='ID')
     actions.add_argument('--stop', metavar='ID')
     args = parser.parse_args(arguments)
+    if args.member:
+        if not (args.continuous or args.autonomous):
+            parser.error('--member belongs to --continuous or --autonomous; to run a team now use codelaboon team')
+        from codelaboon.team import member
+        args.engine = member(args.member[0])[0]
     if args.workers is None:args.workers=4 if args.engine=='jcode' else 1
     if (args.watch or args.task_id) and not args.status:parser.error('--watch/--task belong to --status')
     if args.status or args.pause or args.resume or args.stop:
@@ -212,7 +219,7 @@ def _main(arguments=None):
         parser.error('--models/--orchestrator-model/--role-model/--hourly-limit belong to --autonomous')
     if args.continuous:
         enqueue(task, args.workers, args.timeout, checks, args.model, args.controller,
-                args.interval, args.cycles, args.config, args.project,args.permissions,args.profile,args.supervise,args.scope,args.review_interval,args.allow_path,args.elevation,args.engine,execution_settings=json.loads(args.execution_settings_file.read_text(encoding='utf-8')) if args.execution_settings_file else None, foreground_desktop=args.foreground_desktop,depends_on=args.depends_on or None,review_required=args.review,schedule_at=args.schedule_at,mission=mission)
+                args.interval, args.cycles, args.config, args.project,args.permissions,args.profile,args.supervise,args.scope,args.review_interval,args.allow_path,args.elevation,args.engine,execution_settings=json.loads(args.execution_settings_file.read_text(encoding='utf-8')) if args.execution_settings_file else None, foreground_desktop=args.foreground_desktop,depends_on=args.depends_on or None,review_required=args.review,schedule_at=args.schedule_at,mission=mission,team=args.member or None)
         return
     if args.foreground_desktop or args.elevation!='none' or args.permissions!='default' or args.profile!='coding' or args.scope or args.supervise is not None or args.allow_path:
         parser.error('Execution policy options belong to --continuous tasks')

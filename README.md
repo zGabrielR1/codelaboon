@@ -191,6 +191,17 @@ The engines take turns in the current folder, one at a time, each reading the
 others' reports. It stops early when a later engine verifies the work and signs
 off; `--check "python -m pytest"` makes that depend on your command passing.
 
+To have a team work a queued task, or a non-stop mission, in the background:
+
+```bash
+codelaboon swarm "Keep improving the tests" --autonomous --member claude --member opencode \
+  --models deepseek/web-default,free --check "python -m pytest"
+```
+
+A member without its own model follows the orchestrator's choice, including its
+switch to another model when one reaches a limit. In the web interface, fill
+**Team of engines** in a new task.
+
 ## Free account lane first
 
 The priority lane is genuinely free access. `codelaboon login freebuff` signs in to
