@@ -4,6 +4,10 @@
 - Add `codelaboon <site>-browser login` to sign in once in Codelaboon's own browser profile.
 - Recognise `/sign_in` as a login page.
 
+## 1.0.0rc105
+
+- Web: find free API addresses on the News page and connect the ones you approve.
+
 ## 1.0.0rc104
 
 - Release builds work again: the verification script still required a file RC101 removed.

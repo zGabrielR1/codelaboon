@@ -10,7 +10,10 @@ from codelaboon import operator_agent, vault
 MAX_BODY = vault.MAX_BYTES + 65536
 GET = ("/api/web-providers", "/api/operator", "/api/operator/screen", "/api/desktop-apps")
 POST = ("/api/web-providers", "/api/web-providers/remove", "/api/vault/export", "/api/vault/import",
-        "/api/operator", "/api/operator/decide", "/api/operator/stop", "/api/desktop-apps")
+        "/api/operator", "/api/operator/decide", "/api/operator/stop", "/api/desktop-apps",
+        "/api/scout", "/api/scout/connect")
+# Connect takes an id from the last search, never an address from the browser.
+_offers = {}
 
 
 def get(path, query):
@@ -80,6 +83,31 @@ def post(path, body, reload_providers):
             "Configured " + target + ".",
             "The gateway runs in the background until you restore.",
             "Quit and reopen the app if it was already open." if opened else "Open the app yourself."))}
+    if path == "/api/scout":
+        from codelaboon import scout
+
+        rows = scout.find(str(body.get("query") or "")[:200])
+        _offers.update((row["id"], row) for row in rows)
+        return 200, {"offers": rows[:40], "total": len(rows)}
+    if path == "/api/scout/connect":
+        from codelaboon import scout
+
+        row = _offers.get(str(body.get("id") or ""))
+        if row is None:
+            return 404, {"error": "Search again, then connect."}
+        status, models = scout.probe(row["base_url"])
+        if status == "unreachable":
+            return 400, {"error": row["host"] + " did not answer with a model list. Nothing was added."}
+        endpoint = scout.add_open(row, models) if status == "open" else None
+        if endpoint:
+            reload_providers()
+            return 200, {"message": "Added " + endpoint["id"] + ". Missions without a model list can use it."}
+        model = str(body.get("model") or "").strip()
+        if "/" not in model:
+            return 200, {"message": row["host"] + " needs a key. Enter a vision model to have the desktop "
+                                    "operator sign up, or add it in Connections."}
+        operator_agent.start(scout.key_goal(row), model, approval="sensitive")
+        return 200, {"message": "The desktop operator is signing up. Approve its steps on the Desktop page."}
     if path == "/api/operator":
         return 200, operator_agent.start(
             str(body.get("goal") or ""), str(body.get("model") or ""),

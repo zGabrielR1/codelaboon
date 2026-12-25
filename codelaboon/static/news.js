@@ -71,5 +71,26 @@ document.querySelectorAll('.news-filters button').forEach(button=>{button.onclic
 $('#news-search').oninput=render;$('#news-sort').onchange=render;
 addEventListener('pagehide',()=>{if(items.length)localStorage.setItem('news-seen',JSON.stringify(items.map(row=>row.url)))});
 $('#refresh-news').onclick=async(event)=>{const button=event.currentTarget;button.disabled=true;try{await request('/api/news/refresh',{method:'POST',body:'{}'});await load()}catch(e){error(e.message)}finally{button.disabled=false}};
+$('#scout-form').onsubmit=async event=>{
+  event.preventDefault();const button=event.target.querySelector('button'),note=$('#scout-status'),list=$('#scout-list');
+  button.disabled=true;note.textContent='Searching… this can take a minute.';list.replaceChildren();
+  try{const found=await request('/api/scout',{method:'POST',body:JSON.stringify({query:$('#scout-query').value})});
+    note.textContent=found.total?found.total+' addresses'+(found.total>found.offers.length?', showing '+found.offers.length:''):'No new API address found.';
+    for(const offer of found.offers){
+      const card=el('article','news-card'),line=el('div','news-actions'),connect=el('button','','Connect');connect.type='button';
+      line.append(el('code','',offer.base_url),connect);
+      card.append(line,el('p','news-meta',[offer.trust,offer.mentions>1?offer.mentions+' sources':'',offer.title].filter(Boolean).join(' — ')));
+      connect.onclick=async()=>{
+        if(!confirm('Connect '+offer.host+'?\n\nFound at: '+offer.source+'\n\nPrompts and code from tasks that use it are sent to this address.'))return;
+        connect.disabled=true;connect.textContent='Checking…';
+        try{const result=await request('/api/scout/connect',{method:'POST',body:JSON.stringify({id:offer.id,model:$('#scout-model').value})});note.textContent=result.message;card.append(el('p','news-meta',result.message))}
+        catch(e){card.append(el('p','news-meta',e.message))}
+        connect.disabled=false;connect.textContent='Connect';
+      };
+      list.append(card);
+    }
+  }catch(e){note.textContent=e.message}
+  button.disabled=false;
+};
 try{token=(await request('/api/session')).token;await load()}catch(e){error(e.message)}
 })();

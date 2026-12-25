@@ -157,6 +157,23 @@ def key_goal(proposal):
             "Never add a payment method, start a paid plan or a trial that bills later, or buy anything.")
 
 
+def add_open(proposal, models):
+    """Add an address that chats without a key; ``None`` when it does not."""
+    usable = answering(proposal['base_url'], models)
+    if not usable:
+        return None
+    # No key, so it has nothing to bill.
+    return add_endpoint({'name': proposal['name'], 'base_url': proposal['base_url'], 'api_key': '',
+                         'keyless': True, 'free': True, 'models': usable[:100]})
+
+
+def find(query=''):
+    """Proposals from the news and the web."""
+    items = news.collect().get('items', [])
+    queries = [query] if query else SEARCHES
+    return proposals(read_pages([item for text in queries for item in search(text)] + items))
+
+
 def connect(proposal, vision_model='', confirm=input, operate=None):
     status, models = probe(proposal['base_url'])
     if status == 'unreachable':
@@ -167,11 +184,8 @@ def connect(proposal, vision_model='', confirm=input, operate=None):
           f"Prompts and code from tasks that use it are sent to {proposal['host']}.")
     if confirm('Connect it? [y/N] ').strip().lower() != 'y':
         return 1
-    usable = answering(proposal['base_url'], models) if status == 'open' else []
-    if usable:
-        # No key, so it has nothing to bill.
-        endpoint = add_endpoint({'name': proposal['name'], 'base_url': proposal['base_url'], 'api_key': '',
-                                 'keyless': True, 'free': True, 'models': usable[:100]})
+    endpoint = add_open(proposal, models) if status == 'open' else None
+    if endpoint:
         print(f"Added {endpoint['id']}. Missions without a model list can now use it.")
         return 0
     if '/' not in vision_model:
@@ -204,9 +218,7 @@ def main(arguments=None):
     parser.add_argument('--model', default=os.environ.get('CODELABOON_DESKTOP_VISION_MODEL', ''),
                         help='Vision model that signs up for a key, as PROVIDER/MODEL')
     options = parser.parse_args(arguments)
-    items = news.collect().get('items', [])
-    queries = [options.search] if options.search else SEARCHES
-    rows = proposals(read_pages([item for query in queries for item in search(query)] + items))
+    rows = find(options.search or '')
     if options.action == 'list':
         if not rows:
             print('No new API address found. Try --search, or read the offers with codelaboon news.')
