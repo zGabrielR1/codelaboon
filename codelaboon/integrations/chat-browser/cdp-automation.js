@@ -50,6 +50,8 @@
       send: ['button[aria-label="Send message"]:not(:disabled)', 'button[aria-label="Enviar mensagem"]:not(:disabled)',
         "button.send-button:not(:disabled)"],
       response: ["model-response message-content", "model-response"],
+      // The language label and buttons above each code block.
+      excludeResponse: [".code-block-decoration"],
       stop: ['button[aria-label*="stop" i]', 'button[aria-label*="parar" i]', 'button[aria-label*="interromper" i]'],
       // Signed-out visitors get a chat box too.
       signedOut: ['a[href*="accounts.google.com/ServiceLogin"]'],
@@ -248,6 +250,12 @@
     try { fenced = !!node.querySelector("pre"); } catch (error) { fenced = false; }
     if (fenced) {
       const clone = node.cloneNode(true);
+      // Unlike innerText, walking the markup also reads hidden elements; drop them.
+      const copies = [...clone.querySelectorAll("*")];
+      [...node.querySelectorAll("*")].forEach((element, index) => {
+        const style = getComputedStyle(element);
+        if (style.display === "none" || style.visibility === "hidden") copies[index].remove();
+      });
       for (const selector of exclude) {
         try { clone.querySelectorAll(selector).forEach(child => child.remove()); } catch (error) {}
       }
@@ -297,7 +305,7 @@
     const specific = current && current.response ? collectResponseNodes(current.response) : [];
     if (specific.length) return specific;
     // A guessed node holding the sent message is the whole conversation, not the reply.
-    const own = seen ? ownMessage(sentPrompt.slice(0, 80), findComposer()) : null;
+    const own = seen ? ownMessage(bare(sentPrompt).slice(0, 60), findComposer()) : null;
     return collectResponseNodes(GENERIC_RESPONSE).filter(node => !own || !node.contains(own));
   }
   function isStopping() {
@@ -494,13 +502,18 @@
   // Fallback for pages whose markup matches no selector: what appeared after sending.
   let seen = null;
   let sentPrompt = "";
+  let sentAt = 0;
   const squash = text => String(text || "").replace(/\s+/g, " ").trim();
+  // Letters and digits only: pages re-render line breaks and punctuation in
+  // the sent message, so those cannot be relied on to recognise it.
+  const bare = text => String(text || "").replace(/[^\p{L}\p{N}]+/gu, "");
   const CHROME = 'nav,aside,header,footer,button,form,textarea,input,script,style,svg,[role="button"],' +
     '[role="navigation"],[role="alert"],[role="status"],[role="banner"],[role="complementary"],[role="dialog"]';
   const PLACEHOLDER = /^(thinking|pensando|typing|digitando|generating|gerando|searching|working)[.\u2026 ]*$/i;
   function remember(prompt) {
     seen = new WeakSet([...document.querySelectorAll("body *")].filter(el => squash(el.textContent)));
     sentPrompt = squash(prompt);
+    sentAt = Date.now();
   }
   function textWithoutChrome(node) {
     const clone = node.cloneNode(true);
@@ -515,7 +528,7 @@
   // The first new element showing the prompt is the message just sent; a reply
   // that quotes it comes later. The main region keeps sidebar titles out.
   function ownMessage(probe, composer) {
-    const holds = el => squash(el.textContent).includes(probe) && !(composer && (el.contains(composer) || composer.contains(el)));
+    const holds = el => bare(el.textContent).includes(probe) && !(composer && (el.contains(composer) || composer.contains(el)));
     const root = document.querySelector("main") || document.body;
     return [...root.querySelectorAll("*")].find(el =>
       !seen.has(el) && holds(el) && ![...el.children].some(holds)) || null;
@@ -532,8 +545,11 @@
     }
   }
   function added() {
-    if (!seen) return "";
-    const probe = sentPrompt.slice(0, 80);
+    // Sites with verified reply selectors use this guess only when they have matched nothing for a
+    // long while, and never for text that could be part of the sent message.
+    const strict = !!(site() || {}).strictSend;
+    if (!seen || (strict && Date.now() - sentAt < 45000)) return "";
+    const probe = bare(sentPrompt).slice(0, 60);
     const composer = findComposer();
     const own = ownMessage(probe, composer);
     const after = el => !own || (!own.contains(el) && !!(own.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING));
@@ -548,7 +564,11 @@
         }
         const reply = after(child) && visible(child) ? tidy(textWithoutChrome(child)) : "";
         // Paragraphs of a long prompt are not the reply.
-        if (!reply || PLACEHOLDER.test(reply) || (sentPrompt.length > 200 && sentPrompt.includes(squash(reply)))) continue;
+        const letters = bare(reply);
+        if (!reply || PLACEHOLDER.test(reply) ||
+            (sentPrompt.length > 200 && letters.length > 40 && bare(sentPrompt).includes(letters)) ||
+            (strict && letters.length > 40 && bare(sentPrompt).includes(letters.slice(0, 60))) ||
+            (!own && probe && letters.includes(probe))) continue;
         parts.push(reply);
       }
     };
@@ -617,7 +637,6 @@
       remember(prompt);
       // Pages that are still loading can replace the chat box and drop the text,
       // so type until the page shows that it really took the message.
-      const bare = text => String(text || "").replace(/[^\p{L}\p{N}]+/gu, "");
       const probe = bare(prompt).slice(0, 60);
       const holds = box => !!box && bare(box.tagName === "TEXTAREA" ? box.value : box.textContent).includes(probe);
       const holding = () => holds(findComposer()) ? findComposer() : null;
@@ -635,6 +654,13 @@
           if (!composer) continue;
         }
         typed = true;
+        // Some chat boxes keep only the first part of a long message without saying so.
+        const kept = bare(composer.tagName === "TEXTAREA" ? composer.value : composer.textContent).length;
+        if (kept < bare(prompt).length * 0.9) {
+          const room = composer.tagName === "TEXTAREA" ? composer.value.length : composer.innerText.length;
+          return { ok: false, error: `${current.label} accepts only about ${room} characters in one message, ` +
+            `and this one has ${prompt.length}. Nothing was sent.` };
+        }
         let button = null;
         try {
           // Give a labelled button time to appear before guessing by position.

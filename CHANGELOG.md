@@ -4,6 +4,13 @@
 - Add `codelaboon <site>-browser login` to sign in once in Codelaboon's own browser profile.
 - Recognise `/sign_in` as a login page.
 
+## 1.0.0rc99
+
+- Browser chat: tool requests are shortened to fit the site's message limit (Gemini: 32,000 characters), and a cut-off message is reported instead of sent.
+- Browser chat: a closing reminder and a plain-text call block make models use tools more often.
+- Gemini replies no longer include your own message, hidden text or code-block labels.
+- Engines closing their connection no longer print a traceback; the Claude Code banner names the chosen model.
+
 ## 1.0.0rc98
 
 - Chat websites: verification puzzles, blocked pages and sign-in boxes are reported at once instead of waiting or returning their text.

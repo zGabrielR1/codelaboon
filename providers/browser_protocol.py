@@ -77,14 +77,49 @@ def function_tools(tools):
     return result
 
 
-def tool_instructions(tools, *, required=None):
-    rows = []
-    for function in tools:
-        rows.append(json.dumps({
-            "name": function["name"],
-            "description": str(function.get("description") or "")[:600],
-            "parameters": function.get("parameters") or {},
-        }, ensure_ascii=False, separators=(",", ":")))
+def reminder(*, required=False, continuing=False):
+    """Closing lines for a message that offers tools; chat sites otherwise refuse to use them."""
+    if continuing:
+        return "\n\n(For another action, reply with a codelaboon_call text block. When the task is complete, answer normally.)"
+    text = ("\n\n---\nTo act, reply with only a code block holding the tool call:\n"
+            "```text\n{\"" + CALL_KEY + "\": {\"name\": \"TOOL_NAME\", \"arguments\": {}}}\n```\n"
+            "You do have the tools listed for this chat: a program reads your reply, runs the call and sends you "
+            "the result. Do not say you lack access or ask the person to run anything.")
+    return text if required else text + " When the task is complete, answer normally."
+
+
+OMITTED = "\n\n[Middle of this message omitted to fit the chat. Re-read files if you need details.]\n\n"
+
+
+def shorten(text, limit, *, keep=0):
+    """Cut the middle of ``text`` to ``limit``, never cutting the first ``keep`` characters."""
+    if len(text) <= limit:
+        return text
+    room = max(limit - len(OMITTED), 0)
+    head = min(max(keep, room // 3), room)
+    # The end holds the current task or result, so it gets the larger share.
+    return text[:head] + OMITTED + (text[-(room - head):] if room > head else "")
+
+
+def _tool_row(function, detail):
+    parameters = function.get("parameters") or {}
+    description = str(function.get("description") or "")[:600 if detail == 2 else 120]
+    if detail < 2:
+        required = set(parameters.get("required") or [])
+        parameters = {name: str((spec or {}).get("type") or "any") + ("" if name in required else "?")
+                      for name, spec in (parameters.get("properties") or {}).items()}
+    row = {"name": function["name"], "description": description, "parameters": parameters}
+    if not detail:
+        del row["description"]
+    return json.dumps(row, ensure_ascii=False, separators=(",", ":"))
+
+
+def tool_instructions(tools, *, required=None, budget=None):
+    """Describe the tools, in less detail when the full schemas exceed ``budget``."""
+    for detail in (2, 1, 0):
+        rows = [_tool_row(function, detail) for function in tools]
+        if budget is None or sum(map(len, rows)) <= budget:
+            break
     rule = (f"You must call the tool {required} now." if required and required != "required"
             else "You must call a tool now." if required else
             "When the task is complete, reply normally without any tool call.")
@@ -92,7 +127,7 @@ def tool_instructions(tools, *, required=None):
         "You are running as an agent. You cannot touch files, commands or the network yourself; "
         "the program reading your reply runs tools for you.\n"
         "To call a tool, write one code block containing only this JSON (one block per call):\n"
-        "```json\n{\"" + CALL_KEY + "\": {\"name\": \"TOOL_NAME\", \"arguments\": {}}}\n```\n"
+        "```text\n{\"" + CALL_KEY + "\": {\"name\": \"TOOL_NAME\", \"arguments\": {}}}\n```\n"
         "Stop after your tool calls and wait for the results. Never invent a result. " + rule +
         "\nAvailable tools:\n" + "\n".join(rows)
     )
@@ -145,10 +180,10 @@ def parse_tool_calls(text, allowed):
     for start, end in reversed(spans):
         before, after = text[:start].rstrip(), text[end:].lstrip()
         # Drop the code fence (and a rendered "json" label) around a removed call.
-        for opening in ("```json", "```", "\njson", "\nJSON"):
+        for opening in ("```json", "```text", "```", "\njson", "\nJSON", "\nPlaintext"):
             if before.endswith(opening):
                 before = before[: -len(opening)].rstrip()
-        if before.strip().lower() == "json":
+        if before.strip().lower() in ("json", "plaintext", "text"):
             before = ""
         if after.startswith("```"):
             after = after[3:].lstrip()

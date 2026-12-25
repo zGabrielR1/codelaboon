@@ -13,6 +13,7 @@ import queue
 import secrets
 import socket
 import tempfile
+import sys
 import threading
 import time
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -817,6 +818,13 @@ def handler(gateway):
     return Handler
 
 
+class GatewayServer(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        # An engine closing its idle connection on exit is not an error to print over its output.
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
+
+
 @contextmanager
 def serve(providers,task_class=None,*,port=0,token=None,model_alias=None,reload_providers=None):
     gateway = Gateway(providers,task_class=task_class)
@@ -828,7 +836,7 @@ def serve(providers,task_class=None,*,port=0,token=None,model_alias=None,reload_
             raise ValueError('Gateway token must contain at least 32 non-whitespace ASCII characters')
         gateway.token=token
     gateway.model_alias=model_alias
-    server = ThreadingHTTPServer(("127.0.0.1", port), handler(gateway))
+    server = GatewayServer(("127.0.0.1", port), handler(gateway))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:

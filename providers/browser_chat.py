@@ -218,7 +218,8 @@ class BaseBrowserChatProvider(BaseProvider):
         if functions:
             required = tool_choice if tool_choice == "required" else (
                 (tool_choice.get("function") or {}).get("name") if isinstance(tool_choice, dict) else None)
-            guide = browser_protocol.tool_instructions(functions, required=required)
+            guide = browser_protocol.tool_instructions(
+                functions, required=required, budget=self._message_limit() // 2)
         session = session or os.environ.get("CODELABOON_BROWSER_SESSION", "")
 
         stored, seen = browser_sessions.resume(self.site_id, session, model, rows, names)
@@ -230,10 +231,14 @@ class BaseBrowserChatProvider(BaseProvider):
                 prompt, url, used = self._compact(url, rows, seen, guide, background), None, 0
         else:
             prompt, used = self._opening(rows, guide), 0
+        closing = browser_protocol.reminder(
+            required=tool_choice == "required", continuing=bool(url)) if functions else ""
+        prompt = browser_protocol.shorten(prompt, self._message_limit() - len(closing))
         if not prompt.strip():
             raise ValueError(f"{self.site_label} browser chat requires a nonempty prompt.")
 
         options = {name: value for name, value in (("resume_url", url), ("model", picked)) if value}
+        prompt += closing
         browser_headless.last.url = None
         try:
             reply = self._bridge(prompt, background=background, **options)
@@ -241,7 +246,8 @@ class BaseBrowserChatProvider(BaseProvider):
             if not url or "saved chat could not be reopened" not in str(error):
                 raise
             # The chat was deleted on the website: rebuild it from the full history.
-            prompt, used = self._opening(rows, guide), 0
+            prompt, used = browser_protocol.shorten(
+                self._opening(rows, guide), self._message_limit() - 700) + browser_protocol.reminder(), 0
             options.pop("resume_url")
             reply = self._bridge(prompt, background=background, **options)
         text, calls = browser_protocol.parse_tool_calls(reply, set(names)) if names else (reply, [])
@@ -254,17 +260,19 @@ class BaseBrowserChatProvider(BaseProvider):
             chat_url, used + len(prompt) + len(reply), self.site_id)
         return text, calls
 
+    def _message_limit(self):
+        """Longest single message the site's chat box takes."""
+        from providers.browser_sites import SITES
+        site = SITES.get(self.site_id) or {}
+        return min(MAX_MESSAGE_CHARS, self._context_limit(), site.get("message_chars") or MAX_MESSAGE_CHARS)
+
     def _opening(self, rows, guide):
         """First message of a new chat: tool guide plus the transcript, shortened if huge."""
         if guide:
             rows = [{"role": "system", "content": guide}] + rows
-        text = browser_protocol.render(rows)
-        limit = min(MAX_MESSAGE_CHARS, self._context_limit())
-        if len(text) <= limit:
-            return text
-        keep = limit // 2
-        return (text[:keep] + "\n\n[Earlier conversation omitted to fit this chat. "
-                "Re-read files if you need details.]\n\n" + text[-keep:])
+        # The tool guide leads the message and must survive the shortening.
+        return browser_protocol.shorten(
+            browser_protocol.render(rows), self._message_limit(), keep=len(guide) + 16 if guide else 0)
 
     def _compact(self, url, rows, seen, guide, background):
         """Ask the full chat for a handoff, then open a new one with it."""

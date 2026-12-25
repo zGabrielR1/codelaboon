@@ -71,7 +71,10 @@ class BrowserConversationTests(Isolated):
         second = self.provider.engine_response("web-default", {
             "model": "chatgpt_browser/web-default", "messages": messages, "tools": TOOLS}).json()
         self.assertEqual(second["choices"][0]["message"]["content"], "done")
-        self.assertEqual(self.sent[1], ("[read result]\nfile body", "https://chatgpt.com/c/1"))
+        prompt, url = self.sent[1]
+        self.assertTrue(prompt.startswith("[read result]\nfile body\n\n("), prompt)
+        self.assertNotIn("sys", prompt)
+        self.assertEqual(url, "https://chatgpt.com/c/1")
 
     def test_streamed_tool_calls_carry_an_index(self):
         self.replies = ['{"codelaboon_call": {"name": "read", "arguments": {}}}']

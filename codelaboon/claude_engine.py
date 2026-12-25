@@ -70,7 +70,8 @@ def launch(binary, arguments, profile, local_only, rows, url, token):
     if profile == 'security':
         command.extend(['--append-system-prompt', (Path(__file__).parent / 'prompts/security.md').read_text()])
     import sys
-    print('Claude Code · Codelaboon ' + default + ' · no Claude subscription required', file=sys.stderr, flush=True)
+    shown = next((value for flag, value in zip(arguments, list(arguments)[1:]) if flag == '--model'), default)
+    print('Claude Code · Codelaboon ' + shown + ' · no Claude subscription required', file=sys.stderr, flush=True)
     try:
         process=subprocess.Popen(command,env=env,start_new_session=os.name!='nt')
         try:

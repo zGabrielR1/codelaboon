@@ -23,6 +23,8 @@ SITES = {
         # Not all of google.com: cookie import and export must stay off mail and drive.
         "domains": ("gemini.google.com",), "origins": ("https://gemini.google.com",),
         "context_chars": 300_000,
+        # The chat box silently drops anything past 32,000 characters.
+        "message_chars": 30_000,
         "extension": False,
     },
     "deepseek": {
