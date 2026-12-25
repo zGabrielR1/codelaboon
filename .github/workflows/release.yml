@@ -23,10 +23,10 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.13"
 
@@ -107,7 +107,7 @@ jobs:
           test "$(find . -maxdepth 1 -type f | wc -l)" -eq 6
 
       - name: Upload workflow artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: codelaboon-${{ github.ref_name }}
           path: dist/*
@@ -115,7 +115,7 @@ jobs:
 
       - name: Publish GitHub release
         if: github.ref_name != 'v1.0.0-rc.42'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: dist/*
           body_path: ${{ steps.release_metadata.outputs.notes }}

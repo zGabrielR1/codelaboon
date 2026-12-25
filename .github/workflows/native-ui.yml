@@ -19,8 +19,8 @@ jobs:
         engine: [opencode, omp]
         width: [80, 160]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
       - uses: oven-sh/setup-bun@v2
@@ -54,7 +54,7 @@ jobs:
         run: python scripts/smoke_session_transfer.py omp
       - name: Preserve terminal evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: native-${{ matrix.engine }}-${{ matrix.width }}
           path: .runtime/ui-qa/
@@ -64,8 +64,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
       - name: Install wrapper and terminal dependencies
@@ -83,9 +83,18 @@ jobs:
           python -m codelaboon jcode --version
           python -m codelaboon codex --version
       - name: Verify Kilo interface and tools with local inference
+        id: kilo
+        shell: bash
         run: |
-          python scripts/smoke_ui.py --engine kilo --width 160
-          python scripts/smoke_native.py --engine kilo
+          set -o pipefail
+          { python scripts/smoke_ui.py --engine kilo --width 160
+            python scripts/smoke_native.py --engine kilo; } 2>&1 | tee "$RUNNER_TEMP/kilo.log"
+      - name: Show why the Kilo test failed
+        if: failure() && steps.kilo.conclusion == 'failure'
+        shell: bash
+        run: |
+          # An annotation is readable without signing in for the job log.
+          tail -n 40 "$RUNNER_TEMP/kilo.log" | python -c "import sys;print('::error title=Kilo test output::'+sys.stdin.read().replace('%','%25').replace(chr(10),'%0A'))"
       - name: Verify lightweight Rust worker
         run: |
           python scripts/smoke_jcode.py
@@ -112,7 +121,7 @@ jobs:
           python scripts/smoke_claude_ui.py
       - name: Preserve terminal evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: optional-native
           path: .runtime/ui-qa/
@@ -122,8 +131,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
       - uses: oven-sh/setup-bun@v2
@@ -141,7 +150,7 @@ jobs:
           GDK_BACKEND=x11 xvfb-run -a /usr/bin/python3 scripts/smoke_vte.py --engine crush
       - name: Preserve terminal evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: opencode-vte
           path: .runtime/ui-qa/

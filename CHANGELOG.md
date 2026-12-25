@@ -4,6 +4,10 @@
 - Add `codelaboon <site>-browser login` to sign in once in Codelaboon's own browser profile.
 - Recognise `/sign_in` as a login page.
 
+## 1.0.0rc108
+
+- CI: GitHub actions updated off the deprecated Node 20, and a failing Kilo interface test now shows its output.
+
 ## 1.0.0rc107
 
 - Web: queue a task for a team of engines that take turns and check each other's work.
