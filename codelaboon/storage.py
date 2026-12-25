@@ -130,7 +130,7 @@ def compact(project, apply=False):
 
 
 def main(arguments=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog='codelaboon storage', description=__doc__)
     parser.add_argument('action', choices=['audit', 'compact'])
     parser.add_argument('--project', type=Path, default=Path.cwd())
     parser.add_argument('--apply', action='store_true')

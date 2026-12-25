@@ -44,7 +44,7 @@ def evaluate(config,output=None):
 
 
 def main(arguments=None):
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--config');parser.add_argument('--output');args=parser.parse_args(arguments)
+    parser=argparse.ArgumentParser(prog='codelaboon controller-eval', description=__doc__);parser.add_argument('--config');parser.add_argument('--output');args=parser.parse_args(arguments)
     try:
         value=json.loads(Path(args.config).read_text()) if args.config else {}
         from codelaboon.local_runtime import session

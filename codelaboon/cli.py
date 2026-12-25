@@ -480,6 +480,11 @@ class CodelaboonCLI:
             if interactive_configure(provider_name):
                 self.load_providers()
             return
+        from config.providers import get_providers_config
+
+        if provider_name not in self.providers and provider_name not in get_providers_config():
+            self._require_provider(provider_name)
+            raise SystemExit(1)
         print(f"\nConfiguring {provider_name}:")
         print("-" * 40)
 
@@ -1067,6 +1072,16 @@ def run_tui(engine="opencode", arguments=(), profile="coding", local_only=False,
 
 def main() -> None:
     """Main entry point."""
+    try:
+        _dispatch()
+    except EOFError:
+        raise SystemExit("\ncodelaboon: input ended before the question was answered.")
+    except KeyboardInterrupt:
+        print(file=sys.stderr)
+        raise SystemExit(130)
+
+
+def _dispatch() -> None:
     if os.environ.get('CODELABOON_HEADLESS_TASK')=='1':
         import signal
         def interrupted(signum,frame):raise KeyboardInterrupt

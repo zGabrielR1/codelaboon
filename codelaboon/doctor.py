@@ -37,7 +37,7 @@ def snapshot(config=None):
 
 
 def main(arguments=None):
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--config');parser.add_argument('--json',action='store_true');args=parser.parse_args(arguments)
+    parser=argparse.ArgumentParser(prog='codelaboon doctor', description=__doc__);parser.add_argument('--config');parser.add_argument('--json',action='store_true');args=parser.parse_args(arguments)
     state=snapshot(args.config)
     if args.json:
         print(json.dumps(state,indent=2));return

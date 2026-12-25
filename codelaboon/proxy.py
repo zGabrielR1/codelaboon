@@ -32,7 +32,7 @@ def credential(path):
 
 
 def main(arguments=None):
-    parser=argparse.ArgumentParser(description=__doc__)
+    parser=argparse.ArgumentParser(prog='codelaboon proxy', description=__doc__)
     parser.add_argument('--port',type=int,default=8766,help='Loopback port (default: 8766)')
     parser.add_argument('--token-file',type=Path,default=config_dir()/'proxy.token')
     parser.add_argument('--model',default='free',help='Destination for Claude built-in model names (default: free)')

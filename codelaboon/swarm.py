@@ -140,7 +140,7 @@ def control(action, task_id, config=None, message=''):
 
 
 def _main(arguments=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog='codelaboon swarm', description=__doc__)
     parser.add_argument('task', nargs='?')
     parser.add_argument('--task-file', type=Path, help=argparse.SUPPRESS)
     parser.add_argument('--workers', type=int, help='Native swarm limit; portable engines use one coordinator')

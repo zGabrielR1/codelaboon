@@ -224,7 +224,7 @@ def preset():
 
 def main(arguments=None):
     import argparse
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('action',choices=['status','configure']);parser.add_argument('--preset',choices=['fast','balanced','deep']);parser.add_argument('--json',action='store_true');args=parser.parse_args(arguments)
+    parser=argparse.ArgumentParser(prog='codelaboon routing', description=__doc__);parser.add_argument('action',choices=['status','configure']);parser.add_argument('--preset',choices=['fast','balanced','deep']);parser.add_argument('--json',action='store_true');args=parser.parse_args(arguments)
     if args.action=='configure':
         if not args.preset:parser.error('configure requires --preset')
         from codelaboon.watch import save

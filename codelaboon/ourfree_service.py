@@ -40,7 +40,7 @@ def connect(data):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog='codelaboon ourfree', description=__doc__)
     parser.add_argument("action", choices=["setup", "start", "connect"])
     parser.add_argument("--source", type=Path)
     parser.add_argument("--data-dir", type=Path, default=config_dir() / "ourfree")

@@ -1,8 +1,8 @@
-## Unreleased
+## 1.0.0rc120
 
-- Remove Obscura. Browser chat now uses an installed Chrome, Edge, Chromium, or Brave (see docs/obscura.md).
-- Add `codelaboon <site>-browser login` to sign in once in Codelaboon's own browser profile.
-- Recognise `/sign_in` as a login page.
+- `codelaboon configure` rejects an unknown provider instead of asking for its key.
+- A prompt that gets no input, or is cancelled with Ctrl-C, ends without a traceback.
+- Usage and error messages name the subcommand they belong to.
 
 ## 1.0.0rc119
 
@@ -141,6 +141,10 @@
 See [RELEASE-RC92.md](RELEASE-RC92.md): website providers you add yourself, encrypted export and import, a vision desktop operator with approvals, desktop app connection settings.
 
 ## 1.0.0rc91
+
+- Remove Obscura. Browser chat now uses an installed Chrome, Edge, Chromium, or Brave (see docs/obscura.md).
+- Add `codelaboon <site>-browser login` to sign in once in Codelaboon's own browser profile.
+- Recognise `/sign_in` as a login page.
 
 See [RELEASE-RC91.md](RELEASE-RC91.md): ChatGPT browser provider, tool calling and retained chats for browser models, non-stop missions with model failover, rebuilt web interface.
 

@@ -288,7 +288,7 @@ def logs(path=None):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog='codelaboon work', description=__doc__)
     parser.add_argument('action', nargs='?', default='menu',
                         choices=['menu', 'init', 'enable', 'disable', 'start', 'stop', 'pause', 'resume', 'status', 'logs', 'add',
                                  'block', 'unblock', 'approve', 'request-changes', 'schedule'])

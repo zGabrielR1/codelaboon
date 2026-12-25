@@ -560,7 +560,7 @@ def main(arguments=None):
               "  codelaboon sessions import codex <native-id>\n"
               "  codelaboon sessions export <universal-id> --engine opencode\n"
               "  codelaboon sessions convert codex <native-id> opencode --model provider/model")
-    parser=argparse.ArgumentParser(description=__doc__,epilog=examples);sub=parser.add_subparsers(dest='action',required=True)
+    parser=argparse.ArgumentParser(prog='codelaboon sessions', description=__doc__,epilog=examples);sub=parser.add_subparsers(dest='action',required=True)
     listing=sub.add_parser('list');listing.add_argument('--json',action='store_true');sub.add_parser('sync')
     res=sub.add_parser('resume',help='Resume a universal session, optionally importing a native ID first with --from')
     res.add_argument('id');res.add_argument('--engine',choices=ENGINES,default='opencode');res.add_argument('--from',dest='source_engine',choices=ENGINES,help='Source engine when the ID is a native session to import first')

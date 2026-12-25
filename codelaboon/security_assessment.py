@@ -210,7 +210,7 @@ def import_nmap(scope,approved,path):
 
 
 def main(arguments=None):
-    parser=argparse.ArgumentParser(description=__doc__);commands=parser.add_subparsers(dest='action',required=True)
+    parser=argparse.ArgumentParser(prog='codelaboon security', description=__doc__);commands=parser.add_subparsers(dest='action',required=True)
     commands.add_parser('capabilities')
     local_cmd=commands.add_parser('audit-local');local_cmd.add_argument('--project',required=True);local_cmd.add_argument('--file',action='append',required=True);local_cmd.add_argument('--output',required=True)
     local_cmd.add_argument('--fail-on', choices=('info', 'medium', 'high'),

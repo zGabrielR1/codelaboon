@@ -187,7 +187,7 @@ def elevated_worker(path,identity):
 def main(arguments=None):
     args=sys.argv[1:] if arguments is None else arguments
     if args[:1]==['_worker']:raise SystemExit(elevated_worker(args[1],args[2]))
-    parser=argparse.ArgumentParser(description=__doc__);commands=parser.add_subparsers(dest='action',required=True)
+    parser=argparse.ArgumentParser(prog='codelaboon privilege', description=__doc__);commands=parser.add_subparsers(dest='action',required=True)
     commands.add_parser('list').add_argument('--json',action='store_true')
     create_cmd=commands.add_parser('create');create_cmd.add_argument('--argv-json',required=True);create_cmd.add_argument('--scope',required=True);create_cmd.add_argument('--cwd');create_cmd.add_argument('--ttl',type=int,default=300);create_cmd.add_argument('--timeout',type=int,default=1800)
     task=commands.add_parser('worker-case');task.add_argument('task_id');task.add_argument('--config');task.add_argument('--ttl',type=int,default=300);task.add_argument('--timeout',type=int,default=1800)

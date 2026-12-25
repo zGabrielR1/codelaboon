@@ -453,7 +453,7 @@ def show_status(engines=ALL_ENGINES, overview=False):
 
 
 def main(arguments=None, overview=False):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog='codelaboon status' if overview else 'codelaboon runtime', description=__doc__)
     if overview:
         parser.add_argument('--json', action='store_true')
         args = parser.parse_args(arguments)

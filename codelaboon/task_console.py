@@ -52,7 +52,7 @@ def launcher(engine, arguments):
 
 
 def main(argv=None):
-    parser=argparse.ArgumentParser(description='Open continuous tasks as live conversations; no inference is started by viewing them.')
+    parser=argparse.ArgumentParser(prog='codelaboon tasks', description='Open continuous tasks as live conversations; no inference is started by viewing them.')
     parser.add_argument('task',nargs='?',help='Task ID to open directly')
     parser.add_argument('--open','--browser',dest='browser',action='store_true',help='Open browser task conversations')
     parser.add_argument('--port',type=int,default=0,help='Browser port (default: an available loopback port)')

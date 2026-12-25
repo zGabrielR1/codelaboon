@@ -56,7 +56,7 @@ def run_task(model,prompt,runtime):
 
 
 def main(arguments=None):
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('account',choices=['windsurf','devin']);parser.add_argument('action',choices=['login','status','models','open','setup'],default='status',nargs='?');args,extra=parser.parse_known_args(arguments)
+    parser=argparse.ArgumentParser(prog='codelaboon accounts', description=__doc__);parser.add_argument('account',choices=['windsurf','devin']);parser.add_argument('action',choices=['login','status','models','open','setup'],default='status',nargs='?');args,extra=parser.parse_known_args(arguments)
     if extra and args.action!='open':parser.error('Native flags are accepted only with open')
     try:
         if args.action=='setup':

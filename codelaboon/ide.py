@@ -122,7 +122,7 @@ def main(arguments=None):
     args=list(sys.argv[1:] if arguments is None else arguments)
     if args[:1]==['--claude-wrapper']:
         return claude_wrapper(args[1:])
-    parser=argparse.ArgumentParser(description=__doc__)
+    parser=argparse.ArgumentParser(prog='codelaboon ide', description=__doc__)
     parser.add_argument('action',choices=['install','wrapper-path','skills'])
     parser.add_argument('--code')
     parser.add_argument('--engine',choices=['claude','codex'],default='claude')
