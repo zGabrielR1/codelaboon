@@ -46,7 +46,7 @@ class LongPromptEchoGuardTests(unittest.TestCase):
 
 class VersionTests(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(__version__, "1.0.0rc99")
+        self.assertEqual(__version__, "1.0.0rc100")
 
 
 if __name__ == "__main__":

@@ -396,6 +396,29 @@ def executable(engine):
     return str(setup(engine))
 
 
+def requested_model(arguments):
+    """The ``PROVIDER/MODEL`` named by --model or -m, without any gateway prefix."""
+    arguments = list(arguments)
+    for index, argument in enumerate(arguments):
+        flag, joined, value = argument.partition("=")
+        if flag in ("--model", "-m"):
+            value = value if joined else (arguments[index + 1] if index + 1 < len(arguments) else "")
+            return value.removeprefix("codelaboon/")
+    return ""
+
+
+def with_requested(rows, providers, model):
+    """Keep the chosen model listed when the quick startup catalogue has not reached it yet."""
+    name, _, rest = model.partition("/")
+    provider = providers.get(name)
+    if not rest or provider is None or any(row["id"] == model for row in rows):
+        return rows
+    if not provider.validate_api_key():
+        raise RuntimeError(f"{name} is not set up, so {model} cannot be used.")
+    label = getattr(provider, "model_names", {}).get(rest, rest)
+    return [*rows, {"id": model, "name": label, "api": "chat"}]
+
+
 def launch(engine, arguments=(), profile="coding", local_only=False):
     from codelaboon.execution_policy import profile as task_profile
     profile=task_profile(profile)
@@ -417,7 +440,7 @@ def launch(engine, arguments=(), profile="coding", local_only=False):
                      if is_compatible(name, provider)}
     from codelaboon.connections import loader
     with serve(providers,reload_providers=loader(cli,set(providers)),task_class='security' if profile=='security' else None) as (gateway, url):
-        rows = gateway.models(startup=True)
+        rows = with_requested(gateway.models(startup=True), providers, requested_model(arguments))
         if not rows:
             raise RuntimeError("No model is listed for this session")
         if engine == "codex":

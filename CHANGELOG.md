@@ -4,6 +4,12 @@
 - Add `codelaboon <site>-browser login` to sign in once in Codelaboon's own browser profile.
 - Recognise `/sign_in` as a login page.
 
+## 1.0.0rc100
+
+- The model named with --model is used even when the startup model list has not reached it.
+- Claude Code no longer compacts after every step (its context was set to 32,768 tokens).
+- Gemini's own error message is reported as an error, not returned as the reply.
+
 ## 1.0.0rc99
 
 - Browser chat: tool requests are shortened to fit the site's message limit (Gemini: 32,000 characters), and a cut-off message is reported instead of sent.

@@ -36,16 +36,16 @@ class CheckForUpdate(UpdateCheckBase):
 
     def test_stale_cache_fetches_and_rewrites(self):
         update_module._write_cache('v1.0.0-rc.1', when=0)
-        with patch.object(update_module, 'fetch_latest_tag', return_value='v1.0.0-rc.99'):
+        with patch.object(update_module, 'fetch_latest_tag', return_value='v1.0.0-rc.100'):
             info = update_module.check_for_update()
-        self.assertEqual(info['latest_tag'], 'v1.0.0-rc.99')
-        self.assertEqual(update_module._read_cache()['latest_tag'], 'v1.0.0-rc.99')
+        self.assertEqual(info['latest_tag'], 'v1.0.0-rc.100')
+        self.assertEqual(update_module._read_cache()['latest_tag'], 'v1.0.0-rc.100')
 
     def test_fetch_failure_falls_back_to_cache(self):
-        update_module._write_cache('v1.0.0-rc.99', when=0)
+        update_module._write_cache('v1.0.0-rc.100', when=0)
         with patch.object(update_module, 'fetch_latest_tag', side_effect=RuntimeError('offline')):
             info = update_module.check_for_update(force=True)
-        self.assertEqual(info['latest_tag'], 'v1.0.0-rc.99')
+        self.assertEqual(info['latest_tag'], 'v1.0.0-rc.100')
 
     def test_disabled_check_never_fetches(self):
         with patch.dict(os.environ, CODELABOON_UPDATE_CHECK='0'):
@@ -58,7 +58,7 @@ class CheckForUpdate(UpdateCheckBase):
         from codelaboon.release_update import version as key
         self.assertLess(key('v1.0.0-rc.9'), key('v1.0.0-rc.10'))
         self.assertLess(key('1.0.0rc62'), key('1.0.0'))
-        self.assertTrue(update_module._available('v1.0.0-rc.99', '1.0.0rc62'))
+        self.assertTrue(update_module._available('v1.0.0-rc.100', '1.0.0rc62'))
         self.assertFalse(update_module._available('v1.0.0-rc.62', '1.0.0rc62'))
 
 

@@ -25,6 +25,9 @@ SITES = {
         "context_chars": 300_000,
         # The chat box silently drops anything past 32,000 characters.
         "message_chars": 30_000,
+        # Gemini shows these as a reply when its own request failed.
+        "error_replies": ("I seem to be encountering an error.", "Parece que encontrei um erro.",
+                          "Something went wrong.", "Algo deu errado."),
         "extension": False,
     },
     "deepseek": {

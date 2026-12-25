@@ -30,9 +30,24 @@ def prepare_profile(directory):
     return directory
 
 
+def context_tokens(model):
+    """What Claude Code may fill before it compacts. Its own prompt is already about 24,000 tokens."""
+    chosen = os.environ.get('CODELABOON_CLAUDE_CONTEXT_TOKENS', '')
+    if chosen.isdigit():
+        return int(chosen)
+    name = model.partition('/')[0]
+    from providers.browser_sites import SITES
+    for site in SITES.values():
+        if site.get('provider') == name:
+            return max(64_000, site['context_chars'] // 4)
+    return 128_000
+
+
 def launch(binary, arguments, profile, local_only, rows, url, token):
     directory=prepare_profile(config_dir()/'claude-code')
     default = os.environ.get('CODELABOON_TASK_CHAT_MODEL') or (rows[0]['id'] if local_only else 'free')
+    from codelaboon.external_engines import requested_model
+    shown = requested_model(arguments) or default
     env = dict(os.environ)
     for key in ('ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_CUSTOM_HEADERS',
                 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY',
@@ -46,7 +61,7 @@ def launch(binary, arguments, profile, local_only, rows, url, token):
                CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL='1',
                CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY='1', CLAUDE_CODE_DISABLE_1M_CONTEXT='1',
                ENABLE_TOOL_SEARCH='false', MAX_THINKING_TOKENS='0',
-               CLAUDE_CODE_MAX_CONTEXT_TOKENS='32768')
+               CLAUDE_CODE_MAX_CONTEXT_TOKENS=str(context_tokens(shown)))
     settings = {'enforceAvailableModels': True, 'availableModels': [row['id'] for row in rows],
                 'modelPicker': {'replaceBuiltInOptions': True, 'options': [
                     {'model': row['id'], 'label': row['name'], 'description': row.get('description', row['id'])} for row in rows]}}
@@ -70,7 +85,6 @@ def launch(binary, arguments, profile, local_only, rows, url, token):
     if profile == 'security':
         command.extend(['--append-system-prompt', (Path(__file__).parent / 'prompts/security.md').read_text()])
     import sys
-    shown = next((value for flag, value in zip(arguments, list(arguments)[1:]) if flag == '--model'), default)
     print('Claude Code · Codelaboon ' + shown + ' · no Claude subscription required', file=sys.stderr, flush=True)
     try:
         process=subprocess.Popen(command,env=env,start_new_session=os.name!='nt')

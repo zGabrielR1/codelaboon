@@ -522,6 +522,16 @@ def _challenge_error(label: str) -> BrowserChatError:
     )
 
 
+def _reject_site_error(site: str, label: str, reply: str) -> None:
+    """Raise when the whole reply is the site's own failure message, not an answer."""
+    from providers.browser_sites import SITES
+    marks = (SITES.get(site) or {}).get("error_replies") or ()
+    if len(reply) < 160 and reply.startswith(tuple(marks) or ("\0",)):
+        raise BrowserChatError(
+            f'{label} answered with its own error instead of a reply: "{reply}" '
+            "Retry in a moment. If it keeps happening, run the login command again.")
+
+
 def _page_replaced(error: Exception) -> bool:
     """The page navigated while being read, as chats do after the first message."""
     text = str(error).lower()
@@ -727,6 +737,7 @@ def _run_chat(
                   and now - stable_since >= needed):
                 url = snap.get("url")
                 last.url = url.split("#")[0] if isinstance(url, str) else None
+                _reject_site_error(site, label, latest.strip())
                 return latest.strip()
             time.sleep(0.3)
         raise BrowserChatError(
