@@ -166,6 +166,8 @@ def main(arguments=None):
     parser.add_argument("--overwrite", action="store_true", help="Replace differing files (import); old ones are backed up")
     args = parser.parse_args(arguments)
     try:
+        if args.action == "import" and not args.file.is_file():
+            raise ValueError(f"No such file: {args.file}")
         passphrase = os.environ.get("CODELABOON_VAULT_PASSPHRASE") or getpass.getpass("Passphrase: ")
         if args.action == "export":
             if not os.environ.get("CODELABOON_VAULT_PASSPHRASE") and getpass.getpass("Repeat it: ") != passphrase:

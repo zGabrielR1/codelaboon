@@ -407,6 +407,13 @@ def requested_model(arguments):
     return ""
 
 
+def reject_unknown(engine, model, known):
+    """Claude Code quietly swaps a model it is not offered for the default one."""
+    name, separator, _ = model.partition("/")
+    if engine == "claude" and separator and name != "task" and name not in known:
+        raise RuntimeError(f"There is no provider named {name}, so {model} cannot be used.")
+
+
 def with_requested(rows, providers, model):
     """Keep the chosen model listed when the quick startup catalogue has not reached it yet."""
     name, _, rest = model.partition("/")
@@ -438,6 +445,7 @@ def launch(engine, arguments=(), profile="coding", local_only=False):
     cli = CodelaboonCLI()
     cli.load_providers()
     providers = {"local": cli.providers["local"]} if local_only else cli.providers
+    reject_unknown(engine, requested_model(arguments), providers)
     if engine in ("claude", "crush", "jcode", "codex", "antigravity") and not local_only:
         from codelaboon.native_gateway import is_compatible
         providers = {name: provider for name, provider in providers.items()

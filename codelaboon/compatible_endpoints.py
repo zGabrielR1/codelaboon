@@ -545,6 +545,7 @@ def main(arguments=None):
             return 0
         if args.action == "add":
             api_key = args.api_key
+            validate_base_url(args.base_url)  # Before asking for a key it could not use.
             if api_key is None and not args.keyless:
                 import getpass
 

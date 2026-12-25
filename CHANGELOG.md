@@ -4,6 +4,11 @@
 - Add `codelaboon <site>-browser login` to sign in once in Codelaboon's own browser profile.
 - Recognise `/sign_in` as a login page.
 
+## 1.0.0rc119
+
+- `codelaboon claude --model` rejects an unknown provider instead of answering with another model.
+- `vault import` and `compatible add` check their input before asking for a secret.
+
 ## 1.0.0rc118
 
 - `codelaboon work` reports a setup problem as a message instead of a traceback.
