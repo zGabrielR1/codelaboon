@@ -4,6 +4,10 @@
 - Add `codelaboon <site>-browser login` to sign in once in Codelaboon's own browser profile.
 - Recognise `/sign_in` as a login page.
 
+## 1.0.0rc115
+
+- A non-stop mission no longer blames a brief rate limit for checks that failed.
+
 ## 1.0.0rc114
 
 - Windows: `--check` commands keep the backslashes in paths, and `team` no longer passes quotes through.

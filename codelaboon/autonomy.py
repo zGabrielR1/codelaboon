@@ -298,7 +298,8 @@ def advance(root, task, report, record, provider_map=None):
     used(root, worker)
     # Engines seldom report a rate limit themselves; the gateway records it.
     from codelaboon import limits
-    limited = not succeeded and bool(limits.until(worker))
+    # Failed checks mean the work ran: the orchestrator must hear about those, limit or not.
+    limited = not succeeded and record.get('failure_kind') != 'verification' and bool(limits.until(worker))
     if limited:
         record = dict(record, failure_kind='provider_unavailable')
         outcome = 'failed: the model reached its rate limit'
