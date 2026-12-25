@@ -253,8 +253,8 @@ def validate_swarm(options):
             raise ValueError('A team needs two to six members, each ENGINE or ENGINE=PROVIDER/MODEL')
         for item in team:
             member(item)
-        if options.get('autonomous') or foreground or options['workers'] != 1:
-            raise ValueError('A team runs with --workers 1, outside non-stop missions and desktop control')
+        if foreground or options['workers'] != 1:
+            raise ValueError('A team runs with --workers 1 and without desktop control')
     return options
 
 

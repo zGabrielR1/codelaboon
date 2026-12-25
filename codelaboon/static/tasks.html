@@ -34,7 +34,7 @@
     </select></label>
     <label>Authorized scope (optional for standard coding tasks)<textarea id="task-scope" maxlength="4096" rows="3" placeholder="Project files, allowed actions and exclusions."></textarea></label>
     <div class="form-row"><label>Engine<select id="task-engine"></select></label><label>Model<input id="task-model" list="task-model-choices" value="free" required maxlength="512"></label></div><p id="engine-note" class="field-note"></p>
-    <label>Team of engines (optional, two or more, in turn order)<input id="task-team" placeholder="claude, opencode=free"></label><p class="field-note">They take turns in the project folder and check each other’s work. This replaces the engine above. A member without a model uses the model above.</p>
+    <label>Team of engines (optional, two or more, in turn order)<input id="task-team" placeholder="claude, opencode=free"></label><p class="field-note">They take turns in the project folder and check each other’s work. This replaces the engine above. A member without a model uses the model above, or in a non-stop mission whichever the orchestrator picks.</p>
     <details><summary>Planning model and system instructions (optional)</summary>
 <label>Planning orchestrator<select id="queue-planner-mode"><option value="worker">Embedded worker coordinator</option><option value="cloud">Separate cloud planning model</option><option value="local">Separate local planning model</option></select></label>
 <label>Planning model<input id="queue-planner-model" list="task-model-choices" value="free" maxlength="512"></label>

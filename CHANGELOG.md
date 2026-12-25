@@ -4,6 +4,10 @@
 - Add `codelaboon <site>-browser login` to sign in once in Codelaboon's own browser profile.
 - Recognise `/sign_in` as a login page.
 
+## 1.0.0rc110
+
+- A non-stop mission can use a team of engines.
+
 ## 1.0.0rc109
 
 - Scout: never fetches from or probes this machine or its network, and names providers after their domain.

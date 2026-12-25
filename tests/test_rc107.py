@@ -14,7 +14,7 @@ class TeamTaskTests(unittest.TestCase):
 
     def test_bad_teams_are_refused(self):
         for extra in ({"team": ["claude"]}, {"team": ["claude", "notepad"]},
-                      {"team": ["claude", "opencode"], "autonomous": True}):
+                      {"team": ["claude", "opencode"], "workers": 2}):
             with self.assertRaises(ValueError):
                 validate_swarm(dict(BASE, **extra))
 
