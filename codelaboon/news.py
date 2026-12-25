@@ -115,7 +115,7 @@ REDDIT_SUBREDDITS = ("LocalLLaMA", "OpenAI", "GeminiAI")
 REDDIT_QUERIES = ("free credits", "free tier API")
 MAX_AGE_SECONDS = 90 * 86400
 DEFAULT_TTL_SECONDS = 6 * 3600
-FORMAT = 2  # Bump when parsing changes so an old cache is crawled again.
+FORMAT = 3  # Bump when parsing changes so an old cache is crawled again.
 MIN_SCORE = 30
 
 # --- scoring ----------------------------------------------------------
@@ -313,6 +313,14 @@ def _web_url(url):
     return url if urlsplit(url or "").scheme in ("http", "https") else ""
 
 
+def _unwrap(url):
+    """The article behind a Bing News redirect, so its own publisher is judged."""
+    parts = urlsplit(url or "")
+    if parts.hostname in ("bing.com", "www.bing.com") and parts.path.lower() == "/news/apiclick.aspx":
+        return dict(parse_qsl(parts.query)).get("url") or url
+    return url
+
+
 def dedup(items):
     seen_urls, seen_titles, out = set(), set(), []
     for item in items:
@@ -434,7 +442,7 @@ def parse_feed(content, source_name, kind):
                 if candidate.startswith("http"):
                     url = candidate
         snippet = _plain(_child_text(elem, {"description", "summary", "content"}))
-        url = _web_url(url)
+        url = _web_url(_unwrap(url))
         date_raw = _child_text(elem, {"pubdate", "published", "updated", "date"})
         if not title or not url:
             continue
@@ -491,8 +499,9 @@ def _google_news_url(query):
 
 
 def _bing_url(query):
-    return "https://www.bing.com/search?" + urlencode(
-        {"format": "rss", "q": query})
+    # The news feed: Bing's web-search feed ignores the query and returns popular sites.
+    return "https://www.bing.com/news/search?" + urlencode(
+        {"format": "rss", "q": query, "mkt": "en-US", "setlang": "en"})
 
 
 def _sources():
