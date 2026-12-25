@@ -105,4 +105,4 @@ a.task-row:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .task-open #message-form label{font-size:12px;color:var(--muted)}
 .task-open #task-message{min-height:44px;height:44px;margin:4px 0 6px}
 .task-open #message-hint{font-size:11.5px;line-height:15px;margin:4px 0 0}
-@media(min-width:701px){.task-open #back-tasks{display:none}.task-open .chat-navigation{justify-content:flex-end}}
+@media(min-width:701px){.task-open .chat-navigation{justify-content:space-between}}
