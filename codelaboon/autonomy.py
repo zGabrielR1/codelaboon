@@ -296,10 +296,16 @@ def advance(root, task, report, record, provider_map=None):
     if record.get('verification') == 'passed':
         outcome += ', independent checks passed'
     used(root, worker)
+    # Engines seldom report a rate limit themselves; the gateway records it.
+    from codelaboon import limits
+    limited = not succeeded and bool(limits.until(worker))
+    if limited:
+        record = dict(record, failure_kind='provider_unavailable')
+        outcome = 'failed: the model reached its rate limit'
     if succeeded:
         reward(root, worker)
     elif record.get('failure_kind') != 'verification':
-        kind = classify(report) if record.get('failure_kind') == 'provider_unavailable' else 'failed'
+        kind = 'rate_limited' if limited else classify(report) if record.get('failure_kind') == 'provider_unavailable' else 'failed'
         penalize(root, worker, 'unavailable' if kind == 'failed' and record.get('failure_kind') == 'provider_unavailable' else kind)
 
     mission['history'] = (mission['history'] + [{

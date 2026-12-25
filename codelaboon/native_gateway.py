@@ -507,6 +507,12 @@ class Gateway:
             if body.get("model")=="free" and self.cooldowns.get(name,0)>time.monotonic():
                 continue
             provider = self.providers[name]
+            if body.get("model") != "free" and os.environ.get("CODELABOON_HEADLESS_TASK") == "1":
+                from codelaboon import limits
+                resting = int(limits.until(f"{name}/{model}") - time.time())
+                if resting > 120:
+                    # Already known to be spent: do not knock on the provider again.
+                    raise ValueError(f"Rate limit reached for {name}/{model}; it resets in {resting} seconds.")
             if getattr(provider, "browser_chat", False) is True:
                 if api != "chat":
                     raise ValueError("Browser chat requires Chat Completions, Messages, or Responses.")
@@ -635,6 +641,15 @@ class Gateway:
                 if self.health_checks:routing_metrics.observe(name,provider,model,category,'failed',time.monotonic()-started)
                 response.close()
                 continue
+            if response.status_code == 429:
+                from codelaboon import limits
+                delay = retry_delay(response)
+                limits.spent(f"{name}/{model}", delay)
+                if delay > 120 and os.environ.get("CODELABOON_HEADLESS_TASK") == "1":
+                    # Engines retry a 429 silently until the cycle runs out of time. A long
+                    # wait is a spent limit: say so now, so the orchestrator can switch.
+                    response.close()
+                    raise ValueError(f"Rate limit reached for {name}/{model}; it resets in {delay} seconds.")
             from codelaboon import limits
             limits.observe(f"{name}/{model}", getattr(response, "headers", None))
             if body.get("model") == "free":

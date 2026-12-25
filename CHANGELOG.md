@@ -4,6 +4,10 @@
 - Add `codelaboon <site>-browser login` to sign in once in Codelaboon's own browser profile.
 - Recognise `/sign_in` as a login page.
 
+## 1.0.0rc111
+
+- A rate limit now makes a non-stop mission switch models, instead of the engine retrying until the cycle times out.
+
 ## 1.0.0rc110
 
 - A non-stop mission can use a team of engines.

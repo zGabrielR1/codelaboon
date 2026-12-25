@@ -67,10 +67,15 @@ def observe(model, headers, now=None):
             threshold = floor if limit is None else min(floor if kind == 'requests' else max(floor, limit * 0.05), limit / 2)
             if remaining <= threshold:
                 wait = max(wait, reset_seconds(values.get(reset_name), moment))
-    if not wait:
-        return
+    if wait:
+        spent(model, wait, moment)
+
+
+def spent(model, seconds, now=None):
+    """Rest ``model`` for ``seconds``: its provider says the limit is reached."""
+    moment = time.time() if now is None else now
     state = {name: until for name, until in _read().items() if isinstance(until, (int, float)) and until > moment}
-    state[model] = moment + wait
+    state[model] = max(state.get(model, 0), moment + max(1, min(MAX_WAIT, seconds)))
     try:
         _path().parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         descriptor, temporary = tempfile.mkstemp(prefix='.limits-', dir=_path().parent)
