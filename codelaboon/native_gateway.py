@@ -631,6 +631,8 @@ class Gateway:
                 if self.health_checks:routing_metrics.observe(name,provider,model,category,'failed',time.monotonic()-started)
                 response.close()
                 continue
+            from codelaboon import limits
+            limits.observe(f"{name}/{model}", getattr(response, "headers", None))
             if body.get("model") == "free":
                 response.codelaboon_route = f"{name}/{model}"
             if self.health_checks and api=='chat' and routing_metrics.enabled():

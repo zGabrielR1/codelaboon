@@ -20,6 +20,7 @@ import time
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from codelaboon import limits
 from codelaboon.work_queue import controls
 
 ROLES = ('planner', 'coder', 'builder', 'reviewer', 'tester')
@@ -134,7 +135,7 @@ def ready_at(root, model, hourly_limit=0, now=None):
     if hourly_limit and len(recent) >= hourly_limit:
         # Leave before the provider's own limit does it for us.
         wait = max(wait, recent[-hourly_limit] + 3600)
-    return wait
+    return max(wait, limits.until(model, moment))
 
 
 def available(root, task, models, now=None):
@@ -182,14 +183,31 @@ def pick(root, task, mission, role):
 def prepare(root, task):
     """Select this cycle's worker model. Returns (task, wait_until)."""
     mission = load(root, task)
-    if not mission.get('models'):
-        mission['models'] = candidates(task)
+    # Without a list of its own, a mission picks up providers connected while it runs.
+    stale = not (task.get('swarm') or {}).get('models') and time.time() - mission.get('models_at', 0) > 3600
+    if not mission.get('models') or stale:
+        mission['models'], mission['models_at'] = candidates(task), time.time()
         save(root, task, mission)
     model = pick(root, task, mission, mission['directive'].get('role', 'coder'))
     if model is None:
         limit = (task.get('swarm') or {}).get('hourly_limit') or 0
+        offers = scouted()
+        if offers:
+            mission['note'] = (f'Every model is resting. {offers} new free API offer(s) are waiting for your '
+                               'approval: run codelaboon scout.')
+            save(root, task, mission)
+            print(mission['note'], file=sys.stderr)
         return task, min(ready_at(root, name, limit) for name in mission['models'])
     return {**task, 'swarm': {**task['swarm'], 'model': model}}, 0
+
+
+def scouted():
+    """How many offers the scout could propose."""
+    try:
+        from codelaboon.scout import proposals
+        return len(proposals())
+    except Exception:
+        return 0
 
 
 def prompt_section(root, task):

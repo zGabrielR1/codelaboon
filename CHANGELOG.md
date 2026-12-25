@@ -4,6 +4,12 @@
 - Add `codelaboon <site>-browser login` to sign in once in Codelaboon's own browser profile.
 - Recognise `/sign_in` as a login page.
 
+## 1.0.0rc102
+
+- `codelaboon scout`: find free API offers in the news, GitHub lists and Hacker News and connect the ones you approve.
+- A model whose replies show its limit is nearly spent is rested until the limit resets.
+- Non-stop missions without a model list pick up newly connected providers.
+
 ## 1.0.0rc101
 
 - `codelaboon team`: several coding engines take turns on one task and check each other's work.

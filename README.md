@@ -169,6 +169,18 @@ python3 -m codelaboon models list free
 python3 -m codelaboon chat free free "Explain this repository"
 ```
 
+## Finding free models
+
+```bash
+codelaboon scout                                  # API addresses from the news, GitHub and Hacker News
+codelaboon scout --search "free qwen api"         # search for something in particular
+codelaboon scout --search "free qwen api" connect ID --model PROVIDER/VISION-MODEL
+```
+
+Nothing is connected until you approve the address, because task prompts and
+code are sent to it. An API that answers a one-word test without a key is added at once; for one that needs a key,
+the desktop operator signs up in your browser and asks before sensitive steps.
+
 ## Engines working together
 
 ```bash
