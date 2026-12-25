@@ -4,6 +4,10 @@
 - Add `codelaboon <site>-browser login` to sign in once in Codelaboon's own browser profile.
 - Recognise `/sign_in` as a login page.
 
+## 1.0.0rc117
+
+- On phone-width screens, the chat model and folder controls wrap instead of scrolling off screen.
+
 ## 1.0.0rc116
 
 - Queuing a team from the command line warns about an engine that is not installed.
