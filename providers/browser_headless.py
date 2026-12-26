@@ -769,6 +769,8 @@ def _run_chat(
                 notice = _limit_notice(snap)
                 if notice:
                     raise BrowserLimitError(f'{label} rate limit reached: "{notice}"')
+                if snap.get("signedOut") is True:
+                    raise _login_error(site, label)  # A sign-up card took the reply's place.
             if latest is None:
                 candidate = None
                 stable_since = None

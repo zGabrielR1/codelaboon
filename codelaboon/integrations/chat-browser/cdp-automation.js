@@ -60,6 +60,22 @@
       freshSelectors: ['[data-test-id="new-chat-button"] a', 'a[aria-label="New chat"]', 'a[aria-label="Nova conversa"]'],
       freshPath: /^\/app\/[0-9a-z]+/,
     },
+    "grok.com": {
+      label: "Grok",
+      composer: ['.tiptap[contenteditable="true"]', '[contenteditable="true"][role="textbox"]'],
+      send: ['button[data-testid="chat-submit"]:not(:disabled)'],
+      // Every message is such a bubble; only the user's own are labelled.
+      response: ['[data-message-bubble]:not([data-testid="user-message"])'],
+      // The first is a hidden heading naming the speaker.
+      excludeResponse: ['[data-no-copy="true"]', '[data-testid="thinking-indicator"]', '[data-testid="response-footer-actions"]',
+        '[data-testid="conversation-response-sources"]', '[data-testid="tool-call-message"]'],
+      stop: ['[data-testid="composer-stop"]'],
+      // Signed-out visitors get a chat box too, but a sign-up card instead of a reply.
+      signedOut: ['a[href^="/sign-in"]', '[data-testid="anon-paywall-sign-up-card"]'],
+      strictSend: true,
+      freshSelectors: ['a[href="/"]'],
+      freshPath: /^\/c\//,
+    },
     "muse.ai": {
       label: "Muse",
       composer: ["textarea:not([readonly])", '[contenteditable="true"][role="textbox"]'],
@@ -246,9 +262,9 @@
   function rawNodeText(node) {
     const current = site();
     const exclude = (current && current.excludeResponse) || [];
-    let fenced = false;
-    try { fenced = !!node.querySelector("pre"); } catch (error) { fenced = false; }
-    if (fenced) {
+    const holds = selector => { try { return !!node.querySelector(selector); } catch (error) { return false; } };
+    // Dropping parts means reading a copy, which has no layout: keep its line breaks by walking the markup.
+    if (holds("pre") || exclude.some(holds)) {
       const clone = node.cloneNode(true);
       // Unlike innerText, walking the markup also reads hidden elements; drop them.
       const copies = [...clone.querySelectorAll("*")];
@@ -261,20 +277,7 @@
       }
       return markdown(clone).replace(/\n{3,}/g, "\n\n").trim();
     }
-    if (!exclude.length || !exclude.some(selector => {
-      try { return !!node.querySelector(selector); } catch (error) { return false; }
-    })) {
-      return ((node.innerText !== undefined ? node.innerText : node.textContent) || "").trim();
-    }
-    const clone = node.cloneNode(true);
-    for (const selector of exclude) {
-      try {
-        clone.querySelectorAll(selector).forEach(child => child.remove());
-      } catch (error) {
-        // Ignore an invalid exclusion selector.
-      }
-    }
-    return (clone.textContent || "").trim();
+    return ((node.innerText !== undefined ? node.innerText : node.textContent) || "").trim();
   }
   function collectResponseNodes(selectors) {
     let nodes;

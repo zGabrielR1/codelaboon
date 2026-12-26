@@ -30,6 +30,14 @@ SITES = {
                           "Something went wrong.", "Algo deu errado."),
         "extension": False,
     },
+    "grok": {
+        "label": "Grok", "provider": "grok_browser",
+        "start_url": "https://grok.com/",
+        # Not x.ai or x.com: those hold the account and the social network.
+        "domains": ("grok.com",), "origins": ("https://grok.com",),
+        "context_chars": 200_000,
+        "extension": False,
+    },
     "deepseek": {
         "label": "DeepSeek", "provider": "deepseek",
         "start_url": "https://chat.deepseek.com/",

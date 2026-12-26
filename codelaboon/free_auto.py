@@ -88,6 +88,7 @@ CATALOG: Tuple[FreeModel, ...] = (
     FreeModel("claude_browser", "web-default", 9.0, 7.8, "Claude · Browser"),
     FreeModel("chatgpt_browser", "web-default", 9.1, 7.6, "ChatGPT · Browser"),
     FreeModel("gemini_browser", "web-default", 9.0, 8.0, "Gemini · Browser"),
+    FreeModel("grok_browser", "web-default", 9.0, 8.0, "Grok · Browser"),
     FreeModel("deepseek", "web-default", 8.9, 8.6, "DeepSeek · Browser"),
     FreeModel("glm", "web-default", 8.4, 8.2, "GLM · Browser"),
     FreeModel("kimi", "web-default", 8.2, 8.4, "Kimi · Browser"),

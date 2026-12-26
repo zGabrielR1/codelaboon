@@ -138,6 +138,7 @@ class CodelaboonCLI:
             "glm": "providers.browser_chat.GLMProvider",
             "muse": "providers.browser_chat.MuseProvider",
             "gemini_browser": "providers.browser_chat.GeminiBrowserProvider",
+            "grok_browser": "providers.browser_chat.GrokBrowserProvider",
             "chatgpt_browser": "providers.browser_chat.ChatGPTBrowserProvider",
             "gemini": "providers.gemini.gemini_provider.GeminiProvider",
             "freebuff": "providers.freebuff.freebuff_provider.FreebuffProvider",
@@ -214,7 +215,7 @@ class CodelaboonCLI:
             "chatgpt", "claude", "gemini", "freebuff", "qoder", "nvidia",
             "openrouter", "luna", "ourfree", "kilo", "pollinations",
             "wusrouter", "howtofix", "copilot", "vercel", "vercel_free",
-            "compatible", "kimi", "deepseek", "glm", "chatgpt_browser", "muse", "gemini_browser",
+            "compatible", "kimi", "deepseek", "glm", "chatgpt_browser", "muse", "gemini_browser", "grok_browser",
             "local", "openrouter_free", "freeai", "mistral_labs", "groq", "cerebras",
         ):
             try:
@@ -650,7 +651,7 @@ class CodelaboonCLI:
         browser_commands.add_parser("setup", help="Prepare Claude.ai browser chat")
         browser_commands.add_parser("test", help="Send one live test prompt through the signed-in browser")
         browser_commands.add_parser("login", help="Sign in to Claude.ai in Codelaboon's own browser profile")
-        for site_name, site_label in (("chatgpt", "ChatGPT"), ("kimi", "Kimi"), ("deepseek", "DeepSeek"), ("glm", "GLM (Z.ai)"), ("muse", "Muse"), ("gemini", "Gemini")):
+        for site_name, site_label in (("chatgpt", "ChatGPT"), ("kimi", "Kimi"), ("deepseek", "DeepSeek"), ("glm", "GLM (Z.ai)"), ("muse", "Muse"), ("gemini", "Gemini"), ("grok", "Grok")):
             site_browser = subparsers.add_parser(f"{site_name}-browser", help=f"Set up or test the {site_label} browser provider")
             site_commands = site_browser.add_subparsers(dest="browser_action", required=True)
             site_commands.add_parser("setup", help=f"Prepare {site_label} browser chat")
@@ -808,7 +809,7 @@ class CodelaboonCLI:
             run_tui()
             return
 
-        if args.command in ("claude-browser", "chatgpt-browser", "kimi-browser", "deepseek-browser", "glm-browser", "muse-browser", "gemini-browser"):
+        if args.command in ("claude-browser", "chatgpt-browser", "kimi-browser", "deepseek-browser", "glm-browser", "muse-browser", "gemini-browser", "grok-browser"):
             site_name = args.command.removesuffix("-browser")
             if args.browser_action == "login":
                 from providers import browser_headless

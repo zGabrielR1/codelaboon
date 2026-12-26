@@ -25,7 +25,7 @@ from codelaboon.paths import config_dir
 from codelaboon.streaming import stream_bytes
 
 COMPATIBLE = {"ourfree", "kilo", "pollinations", "openrouter", "nvidia", "luna", "chatgpt",
-              "local", "openrouter_free", "freeai", "mistral_labs", "groq", "cerebras", "wusrouter", "howtofix", "copilot", "claude", "claude_browser", "chatgpt_browser", "muse", "gemini_browser", "kimi", "deepseek", "glm", "gemini", "freebuff", "zai_free", "vercel", "vercel_free"}
+              "local", "openrouter_free", "freeai", "mistral_labs", "groq", "cerebras", "wusrouter", "howtofix", "copilot", "claude", "claude_browser", "chatgpt_browser", "muse", "gemini_browser", "grok_browser", "kimi", "deepseek", "glm", "gemini", "freebuff", "zai_free", "vercel", "vercel_free"}
 FREE_COMPATIBLE = {"freeai", "mistral_labs", "ourfree", "kilo", "pollinations", "openrouter_free", "freebuff", "zai_free", "vercel_free", "kimi", "deepseek", "glm"}
 
 

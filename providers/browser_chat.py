@@ -354,7 +354,18 @@ class GeminiBrowserProvider(BaseBrowserChatProvider):
     model_descriptions = {MODEL: "Chat using the model available in your signed-in Gemini web session."}
 
 
+class GrokBrowserProvider(BaseBrowserChatProvider):
+    """Grok web chat through a signed-in browser session; the Grok Build engine is separate."""
+
+    site_id = "grok"
+    site_label = "Grok"
+    display_name = "Grok (Browser)"
+    model_names = {MODEL: "Grok \u00b7 Browser default"}
+    model_descriptions = {MODEL: "Chat using the model available in your signed-in Grok web session."}
+
+
 PROVIDER_CLASSES = {
+    "grok": GrokBrowserProvider,
     "gemini": GeminiBrowserProvider,
     "chatgpt": ChatGPTBrowserProvider,
     "deepseek": DeepSeekProvider,
