@@ -302,7 +302,16 @@ def advance(root, task, report, record, provider_map=None):
     outcome = 'succeeded' if succeeded else 'failed: ' + str(detail.get('summary') or record.get('failure_kind') or 'error')
     if record.get('verification') == 'passed':
         outcome += ', independent checks passed'
-    used(root, worker)
+    # A team made only of own accounts never touches the mission's model, so it must not be blamed.
+    team = (task.get('swarm') or {}).get('team')
+    exhausted = accounts_only = False
+    if team:
+        from codelaboon.team import account_key, member, resting_until
+        rows = [member(item, worker) for item in team]
+        accounts_only = all(account_key(*row) for row in rows)
+        exhausted = not succeeded and record.get('failure_kind') != 'verification' and bool(resting_until(rows))
+    if not accounts_only:
+        used(root, worker)
     # Engines seldom report a rate limit themselves; the gateway records it.
     from codelaboon import limits
     # Failed checks mean the work ran: the orchestrator must hear about those, limit or not.
@@ -310,7 +319,12 @@ def advance(root, task, report, record, provider_map=None):
     if limited:
         record = dict(record, failure_kind='provider_unavailable')
         outcome = 'failed: the model reached its rate limit'
-    if succeeded:
+    if exhausted:
+        record = dict(record, failure_kind='provider_unavailable')
+        outcome = 'failed: every team account reached its usage limit'
+    if accounts_only:
+        pass
+    elif succeeded:
         reward(root, worker)
     elif record.get('failure_kind') != 'verification':
         kind = 'rate_limited' if limited else classify(report) if record.get('failure_kind') == 'provider_unavailable' else 'failed'

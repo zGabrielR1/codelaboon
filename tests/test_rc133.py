@@ -8,7 +8,7 @@ from codelaboon import __version__, limits, team
 
 class AccountLimits(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc134')
+        self.assertEqual(__version__, '1.0.0rc135')
 
     def run_team(self, replies, task='do it', members=(('grok', 'default'), ('claude', 'free'))):
         directory = tempfile.TemporaryDirectory()

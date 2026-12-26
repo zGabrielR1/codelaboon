@@ -1,3 +1,7 @@
+## 1.0.0rc135
+
+- A team of own accounts no longer gets the mission's model blamed for its failures.
+
 ## 1.0.0rc134
 
 - A non-stop mission waits, instead of spinning, when every account in its team is used up.
