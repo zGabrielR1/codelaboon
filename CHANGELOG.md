@@ -1,3 +1,7 @@
+## 1.0.0rc130
+
+- A chat website's usage-limit banner is reported as a rate limit instead of ending in a timeout.
+
 ## 1.0.0rc129
 
 - A damaged task queue state file is named in the error instead of a JSON position or traceback.

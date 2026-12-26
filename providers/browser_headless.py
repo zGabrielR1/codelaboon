@@ -529,6 +529,20 @@ _LIMIT_NOTICES = ("you've reached your", "you’ve reached your", "you have reac
 _LIMIT_WORDS = ("limit", "limite", "too many requests")
 
 
+# A limit banner only explains a reply that has not arrived after this long.
+NOTICE_GRACE_SECONDS = 15
+
+
+def _limit_notice(snapshot) -> str:
+    """The page's own "limit reached" banner, or nothing."""
+    for text in (snapshot or {}).get("notices") or ():
+        if isinstance(text, str):
+            lowered = text.lower()
+            if any(mark in lowered for mark in _LIMIT_NOTICES) and any(word in lowered for word in _LIMIT_WORDS):
+                return text
+    return ""
+
+
 def _challenge_error(label: str) -> BrowserChatError:
     return BrowserChatError(
         f"{label} is showing a human verification check. Codelaboon does not bypass it. "
@@ -679,9 +693,16 @@ def _run_chat(
             error = sent.get("error") if isinstance(sent.get("error"), str) else "The chat page rejected the prompt."
             if "not signed in" in error.lower():
                 raise _login_error(site, label)
+            try:  # A used-up account often just disables the send button.
+                notice = _limit_notice(_snapshot(session))
+            except (CDPBridgeError, CDPError):
+                notice = ""
+            if notice:
+                raise BrowserLimitError(f'{label} rate limit reached: "{notice}"')
             raise BrowserChatError(error)
         baseline = [item for item in sent.get("before", []) if isinstance(item, str)]
-        reply_deadline = time.monotonic() + timeout
+        sent_at = time.monotonic()
+        reply_deadline = sent_at + timeout
         candidate: str | None = None
         stable_since: float | None = None
         prompt_text = prompt.strip()
@@ -744,6 +765,10 @@ def _run_chat(
             if latest is None and isinstance(added, str) and added.strip() and " ".join(added.split()) != " ".join(prompt_text.split()):
                 latest, needed = added, ADDED_STABLE_SECONDS
             now = time.monotonic()
+            if latest is None and not snap.get("stopping") and now - sent_at >= NOTICE_GRACE_SECONDS:
+                notice = _limit_notice(snap)
+                if notice:
+                    raise BrowserLimitError(f'{label} rate limit reached: "{notice}"')
             if latest is None:
                 candidate = None
                 stable_since = None

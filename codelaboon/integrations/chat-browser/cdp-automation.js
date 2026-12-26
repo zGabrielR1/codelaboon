@@ -592,6 +592,11 @@
     walk(document.body, 0);
     return rows.join("\n");
   }
+  // Short text a site puts up around the chat (banners, toasts), where some announce a used-up limit.
+  const notices = () => [...document.querySelectorAll(
+    '[role="alert"], [role="status"], [aria-live="assertive"], [class*="toast" i], [class*="banner" i], [class*="limit" i]')]
+    .filter(visible).map(el => (el.innerText || "").replace(/\s+/g, " ").trim())
+    .filter(text => text && text.length < 300).slice(0, 8);
   function snapshot() {
     try {
       const current = site();
@@ -613,6 +618,7 @@
         stopping: isStopping(),
         responses,
         added: added(),
+        notices: notices(),
       };
     } catch (error) {
       return { ok: false, error: error.message || String(error) };
