@@ -63,10 +63,21 @@ function Normalize-Version([string]$Raw) {
     return @{ Tag = "v$v"; WheelVer = $v }
 }
 
+# Highest version, not the first listed: GitHub does not list them newest first.
+function Select-NewestTag($Releases) {
+    $pattern = '^v?(\d+)\.(\d+)\.(\d+)(?:-?rc\.?(\d+))?$'
+    $Releases | Where-Object { -not $_.draft -and $_.tag_name -match $pattern } |
+        Sort-Object -Property {
+            $null = $_.tag_name -match $pattern
+            '{0:D9}.{1:D9}.{2:D9}.{3}.{4:D9}' -f [int]$Matches[1], [int]$Matches[2], [int]$Matches[3], [int](-not $Matches[4]), [int]$Matches[4]
+        } |
+        Select-Object -Last 1 -ExpandProperty tag_name
+}
+
 function Install-Release([string]$Python) {
     if (-not $Version) {
-        $releases = Invoke-RestMethod "https://api.github.com/repos/$Repo/releases?per_page=20"
-        $Version = ($releases | Where-Object { -not $_.draft } | Select-Object -First 1).tag_name
+        $releases = Invoke-RestMethod "https://api.github.com/repos/$Repo/releases?per_page=100"
+        $Version = Select-NewestTag $releases
         if (-not $Version) { throw "Could not resolve the latest codelaboon release; set CODELABOON_VERSION." }
     }
     $norm = Normalize-Version $Version

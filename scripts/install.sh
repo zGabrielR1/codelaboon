@@ -70,12 +70,16 @@ normalize_version() {
 }
 
 latest_version() {
-    # First non-draft release (prereleases included — codelaboon releases are prereleases).
-    curl -fsSL "https://api.github.com/repos/$REPO/releases?per_page=20" | "$PYTHON" -c '
-import json, sys
-for release in json.load(sys.stdin):
-    if not release.get("draft"):
-        print(release["tag_name"]); break
+    # Highest version, not the first listed: GitHub does not list them newest first.
+    # Prereleases are included, because codelaboon releases are prereleases.
+    curl -fsSL "https://api.github.com/repos/$REPO/releases?per_page=100" | "$PYTHON" -c '
+import json, re, sys
+def key(tag):
+    m = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)(?:-?rc\.?(\d+))?", tag)
+    return m and (int(m[1]), int(m[2]), int(m[3]), m[4] is None, int(m[4] or 0))
+tags = [r["tag_name"] for r in json.load(sys.stdin) if not r.get("draft") and key(r["tag_name"])]
+if tags:
+    print(max(tags, key=key))
 '
 }
 

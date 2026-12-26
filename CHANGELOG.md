@@ -1,3 +1,7 @@
+## 1.0.0rc126
+
+- Update checks and both installers choose the highest release version, not the first one GitHub lists.
+
 ## 1.0.0rc125
 
 - `codelaboon swarm --autonomous` rejects `--cycles` instead of ignoring it.

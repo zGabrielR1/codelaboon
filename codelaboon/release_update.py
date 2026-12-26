@@ -34,7 +34,7 @@ def download(url, limit):
 def install_latest():
     from codelaboon import __version__
     from codelaboon.install import install_package
-    releases = json.loads(download('https://api.github.com/repos/'+REPOSITORY+'/releases?per_page=20', 2*1024*1024))
+    releases = json.loads(download('https://api.github.com/repos/'+REPOSITORY+'/releases?per_page=100', 8*1024*1024))
     if not isinstance(releases, list):
         raise ValueError('Invalid GitHub release listing')
     installed = version(__version__)

@@ -143,7 +143,7 @@ def finish_runtime_update(root, prepare, engine, check_runtime=True, engine_upda
     return True
 
 
-RELEASES_URL = 'https://api.github.com/repos/zGabrielR1/codelaboon/releases?per_page=20'
+RELEASES_URL = 'https://api.github.com/repos/zGabrielR1/codelaboon/releases?per_page=100'
 DEFAULT_INTERVAL_SECONDS = 86400
 
 
@@ -207,7 +207,7 @@ def _write_cache(tag, when=None):
 
 
 def fetch_latest_tag():
-    """Newest published release tag (prereleases included), or None."""
+    """Highest published release version (prereleases included), or None."""
     import requests
     from codelaboon.release_update import version as version_key
     with requests.get(RELEASES_URL, timeout=(2, 4)) as response:
@@ -215,7 +215,8 @@ def fetch_latest_tag():
         releases = response.json()
     if not isinstance(releases, list):
         return None
-    for release in releases:
+    tags = []
+    for release in releases:  # GitHub does not list them newest first.
         if not isinstance(release, dict) or release.get('draft'):
             continue
         tag = release.get('tag_name')
@@ -225,8 +226,8 @@ def fetch_latest_tag():
             version_key(tag)
         except ValueError:
             continue
-        return tag
-    return None
+        tags.append(tag)
+    return max(tags, key=version_key, default=None)
 
 
 def _available(latest_tag, current):
