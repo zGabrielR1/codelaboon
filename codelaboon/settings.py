@@ -86,6 +86,12 @@ def save(values):
     root = config_dir()
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     with _LOCK:
+        try:
+            json.loads(_path().read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError) as error:
+            raise ValueError(f"{_path()} cannot be read, so nothing was saved: {error}") from None
         descriptor, temporary = tempfile.mkstemp(prefix=".settings-", dir=root)
         try:
             with os.fdopen(descriptor, "w", encoding="utf-8") as stream:

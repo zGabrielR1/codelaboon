@@ -468,6 +468,11 @@ class CodelaboonCLI:
 
     def configure_provider(self, provider_name: str) -> None:
         """Configure a provider interactively."""
+        from config.providers import config_problem
+
+        problem = config_problem()
+        if problem:  # Before asking for a key that could not be saved.
+            raise SystemExit(f"Error: {problem}")
         if provider_name == "qoder":
             self._qoder_alert()
         from codelaboon.compatible_endpoints import find_endpoint, interactive_configure

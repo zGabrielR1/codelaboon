@@ -1,3 +1,8 @@
+## 1.0.0rc121
+
+- A damaged `providers.toml`, `settings.json` or website list is no longer overwritten on the next save.
+- `work` and `tasks --open` report a bad `work.json` or port instead of a traceback.
+
 ## 1.0.0rc120
 
 - `codelaboon configure` rejects an unknown provider instead of asking for its key.

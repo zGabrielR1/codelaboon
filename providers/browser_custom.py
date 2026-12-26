@@ -42,6 +42,12 @@ def stored():
 
 
 def _save(rows):
+    try:
+        json.loads(path().read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError) as error:
+        raise ValueError(f"{path()} cannot be read, so nothing was saved: {error}") from None
     path().parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     pending = path().with_suffix(".tmp")
     pending.write_text(json.dumps(rows, indent=1), encoding="utf-8")

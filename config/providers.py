@@ -193,6 +193,18 @@ def get_providers_config() -> Dict[str, Dict[str, Any]]:
         return _default_config()
 
 
+def config_problem() -> str:
+    """Why the saved file cannot be rewritten without losing what is in it."""
+    try:
+        with open(PROVIDERS_CONFIG_FILE, "rb") as f:
+            tomllib.load(f)
+    except FileNotFoundError:
+        pass
+    except (ValueError, OSError) as e:
+        return f"{PROVIDERS_CONFIG_FILE} cannot be read, so nothing was saved: {e}"
+    return ""
+
+
 def save_provider_config(provider_name: str, config: Dict[str, Any]) -> bool:
     """
     Save configuration for a specific provider.
@@ -202,6 +214,10 @@ def save_provider_config(provider_name: str, config: Dict[str, Any]) -> bool:
     """
     try:
         with _config_lock:
+            problem = config_problem()
+            if problem:
+                print(f"Error: {problem}")
+                return False
             current_config = get_providers_config()
             current_config[provider_name] = config
             return save_providers_config(current_config)

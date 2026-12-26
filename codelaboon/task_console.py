@@ -73,6 +73,7 @@ def main(argv=None):
     parser.add_argument('--notepad-set',metavar='KEY=VALUE',help='Set one notepad entry')
     parser.add_argument('--notepad-delete',metavar='KEY',help='Delete one notepad entry')
     args=parser.parse_args(argv)
+    if not 0<=args.port<=65535:parser.error('Port must be between 0 and 65535')
     try:
         if args.delete:
             if not args.task:parser.error('Provide a task ID')

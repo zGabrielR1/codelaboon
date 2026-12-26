@@ -21,6 +21,8 @@ def configuration(path=None):
         path = installed
     path = Path(path).resolve()
     config = json.loads(path.read_text(encoding='utf-8'))
+    if not isinstance(config, dict):
+        raise ValueError(f'{path} must contain a JSON object')
     return path, config, (path.parent / config.get('runtime', '.watch')).resolve()
 
 
