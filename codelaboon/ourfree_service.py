@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
+from codelaboon.command_line import port_number
 from codelaboon.paths import config_dir
 
 REPOSITORY = "https://github.com/Ebony-Vinyl/dsh-our-free-model.git"
@@ -44,7 +45,7 @@ def main(argv=None):
     parser.add_argument("action", choices=["setup", "start", "connect"])
     parser.add_argument("--source", type=Path)
     parser.add_argument("--data-dir", type=Path, default=config_dir() / "ourfree")
-    parser.add_argument("--port", type=int, default=18900)
+    parser.add_argument("--port", type=port_number, default=18900)
     args = parser.parse_args(argv)
     source = (args.source or checkout()).resolve()
     if args.action == "setup":

@@ -21,6 +21,7 @@ import urllib.request
 import uuid
 import webbrowser
 
+from codelaboon.command_line import port_number
 from codelaboon.paths import config_dir
 from codelaboon.proxy import credential, desktop_models
 
@@ -423,7 +424,7 @@ def main(arguments=None):
     parser.add_argument("app", nargs="?", choices=tuple(APPS))
     parser.add_argument("--model", default="free", help="free or PROVIDER/MODEL the app uses")
     parser.add_argument("--also", action="append", default=[], help="More models for Claude's picker")
-    parser.add_argument("--port", type=int, default=PORT)
+    parser.add_argument("--port", type=port_number, default=PORT)
     args = parser.parse_args(arguments)
     if args.action == "detect":
         for row in detect(args.model, args.port):

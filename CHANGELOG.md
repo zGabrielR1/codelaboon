@@ -1,3 +1,8 @@
+## 1.0.0rc122
+
+- `web`, `desktop-apps` and `ourfree` reject a port outside 1-65535.
+- `storage` reports a wrong folder as a message instead of a traceback.
+
 ## 1.0.0rc121
 
 - A damaged `providers.toml`, `settings.json` or website list is no longer overwritten on the next save.

@@ -137,7 +137,11 @@ def main(arguments=None):
     args = parser.parse_args(arguments)
     if args.apply and args.action != 'compact':
         parser.error('--apply belongs to compact')
-    print(json.dumps(compact(args.project, args.apply), indent=2))
+    try:
+        result = compact(args.project, args.apply)
+    except (OSError, ValueError) as error:
+        parser.exit(2, f'codelaboon storage: {error}\n')
+    print(json.dumps(result, indent=2))
 
 
 if __name__ == '__main__':

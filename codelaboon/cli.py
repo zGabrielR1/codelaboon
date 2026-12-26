@@ -19,6 +19,8 @@ from typing import Any, Dict, List, Optional
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from codelaboon.command_line import port_number
+
 try:
     from providers.base import BaseProvider
 except ImportError:  # Allow running from a source checkout directly.
@@ -795,7 +797,7 @@ class CodelaboonCLI:
         update_parser.add_argument("--engine", choices=["opencode", "omp", "kilo", "claude", "crush", "jcode", "codex", "antigravity", "hermes"], default="opencode", help='Engine to prepare when --prepare-runtime is selected')
 
         web_parser = subparsers.add_parser("web", help="Open the localhost web workspace")
-        web_parser.add_argument("--port", type=int, default=8765)
+        web_parser.add_argument("--port", type=port_number, default=8765)
         web_parser.add_argument("--no-open", action="store_true")
 
         # Parse arguments
