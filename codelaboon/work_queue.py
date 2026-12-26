@@ -244,6 +244,9 @@ def validate_swarm(options):
         raise ValueError('Foreground desktop requires Jcode, OpenCode, Kilo, Codex, Claude or Crush')
     if engine not in ENGINES:raise ValueError('Unsupported task engine')
     if engine=='devin' and (not options['model'].startswith('devin/') or not options['model'].split('/',1)[1]):raise ValueError('Use devin/account-default or devin/MODEL for a native account task')
+    if options['model'] == 'default' and (engine not in ('grok', 'antigravity') or options.get('team')):
+        raise ValueError('Only Grok Build and Antigravity can use the model "default", their own account; '
+                         'in a team, name them without a model instead')
     if engine!='jcode' and options['workers']!=1:
         raise ValueError('Portable engine coordinators require --workers 1; Jcode supports the native worker pool')
     team = options.get('team', [])

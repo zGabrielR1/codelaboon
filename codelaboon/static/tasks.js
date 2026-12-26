@@ -225,15 +225,16 @@ async function loadModels(){
 }
 function setEngine(){
   const engine=state?.engines.find(row=>row.id===$('#task-engine').value);
-  if(engine?.native_account)$('#task-model').value='devin/account-default';else if($('#task-model').value.startsWith('devin/'))$('#task-model').value='free';
+  const model=$('#task-model');
+  if(engine?.account_model)model.value=engine.account_model;else if(model.value==='default'||model.value.startsWith('devin/'))model.value='free';
   if(engine?.id==='opencode'&&(!$('#task-model').value||$('#task-model').value==='free'))$('#task-model').value='opencode/iceman-free';
   $('#task-workers').max=engine?.worker_limit||1;$('#task-workers').value=engine?.native_swarm?4:1;$('#task-workers').readOnly=!engine?.native_swarm;
-  $('#engine-note').textContent=engine?.native_account?'Uses your signed-in Devin/Windsurf account and its quota/pricing. Choose devin/account-default or devin/MODEL. Independent checks still determine success.':engine?.native_swarm?'Jcode provides the native worker pool. The limit is a ceiling, not a count of active agents.':'This engine runs one portable coordinator per cycle. It uses the same policy, independent checks, task controls and monitoring.';
+  $('#engine-note').textContent=engine?.native_account?'Uses your signed-in Devin/Windsurf account and its quota/pricing. Choose devin/account-default or devin/MODEL. Independent checks still determine success.':engine?.account_model?'"default" uses '+engine.name+' on your own account, with its limits. '+(engine.id==='grok'?'Choose free or PROVIDER/MODEL to run it on Codelaboon models instead.':'It must already be signed in.'):engine?.native_swarm?'Jcode provides the native worker pool. The limit is a ceiling, not a count of active agents.':'This engine runs one portable coordinator per cycle. It uses the same policy, independent checks, task controls and monitoring.';
   loadModels();
 }
 $('#new-task').onclick=()=>{
   if(!state){notice('Wait for task state to load, then retry.');return}
-  $('#task-engine').replaceChildren(...state.engines.map(engine=>{const blocked=engineCompatibility()&&engine.id!=='jcode';const option=new Option(engine.id+(!engine.installed?' · not installed':blocked?' · worker restart needed':''),engine.id);option.disabled=!engine.installed||blocked;return option}));
+  $('#task-engine').replaceChildren(...state.engines.map(engine=>{const blocked=engineCompatibility()&&engine.id!=='jcode';const option=new Option((engine.name||engine.id)+(!engine.installed?' · not installed':blocked?' · worker restart needed':''),engine.id);option.disabled=!engine.installed||blocked;return option}));
   const available=state.engines.find(engine=>engine.installed&&(!engineCompatibility()||engine.id==='jcode'));
   $('#task-engine').value=available?.id||'';$('#review-task').disabled=!available;const presetProject=new URLSearchParams(location.search).get('project');if(presetProject)$('#task-project').value=presetProject;else $('#task-project').value=$('#task-project').value||state.workspace;api('/api/settings').then(v=>{if(v.full_access_default)$('#task-full').checked=true;if(!presetProject&&v.default_project&&(!$('#task-project').value||$('#task-project').value===state.workspace))$('#task-project').value=v.default_project}).catch(()=>{});
   $('#task-fields').hidden=false;$('#task-review').hidden=true;$('#review-task').hidden=false;$('#confirm-task').hidden=true;$('#edit-task').hidden=true;$('#task-form-error').hidden=true;setEngine();$('#task-dialog').showModal();

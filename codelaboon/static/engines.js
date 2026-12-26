@@ -24,7 +24,7 @@ async function refresh() {
     $('#engine-list').replaceChildren(...[...value.engines].sort((a, b) => b.installed - a.installed).map(engine => {
       const card = make('article', '', 'card engine-card');
       const head = make('div', '', 'card-head');
-      head.append(make('h3', engine.id),
+      head.append(make('h3', engine.name || engine.id),
         make('span', engine.installed ? 'Ready' : engine.enabled ? 'Not installed' : 'Disabled',
           'pill' + (engine.installed ? ' ready' : '')));
       card.append(head, make('p', engine.coordination + ' \u00b7 up to ' + engine.worker_limit + (engine.worker_limit === 1 ? ' worker' : ' workers'), 'card-note'));

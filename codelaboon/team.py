@@ -29,8 +29,19 @@ LIMIT_WORDS = re.compile(
 
 def account_key(engine, model):
     """The limit-book name of an engine running on its own account, else ``None``."""
-    own = engine == 'devin' or (engine in ('antigravity', 'grok') and '/' not in model and model != 'free')
+    # Antigravity reads "free" as its own account too; Grok Build takes it as Codelaboon's free models.
+    own = (engine == 'devin' or (engine == 'antigravity' and '/' not in model)
+           or (engine == 'grok' and '/' not in model and model != 'free'))
     return f'account/{engine}' if own else None
+
+
+def account_rows(task, model=None):
+    """``(engine, model)`` for everyone who works on a task, a team or a single engine."""
+    options = task.get('swarm') or {}
+    model = model or options.get('model') or 'free'
+    if options.get('team'):
+        return [member(item, model) for item in options['team']]
+    return [(options.get('engine', 'jcode'), options.get('model') or 'free')]
 
 
 def hit_account_limit(report, task):

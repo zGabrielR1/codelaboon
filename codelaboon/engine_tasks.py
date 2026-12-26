@@ -7,6 +7,11 @@ import subprocess
 import sys
 
 ENGINES = ('jcode','opencode','omp','kilo','claude','codex','crush','devin','antigravity','hermes','grok')
+NAMES = {'jcode':'Jcode','opencode':'OpenCode','omp':'OMP','kilo':'Kilo','claude':'Claude Code','codex':'Codex',
+         'crush':'Crush','devin':'Devin (formerly Windsurf)','antigravity':'Antigravity','hermes':'Hermes',
+         'grok':'Grok Build (formerly Cursor)'}
+# The model that means "my own account" for engines that can run on one.
+OWN_ACCOUNT = {'devin':'devin/account-default','antigravity':'default','grok':'default'}
 
 
 def catalog():
@@ -33,7 +38,7 @@ def catalog():
             installed=bool(shutil.which(engine)) if engine!='jcode' else bool(os.environ.get('CODELABOON_JCODE_BIN') and Path(os.environ['CODELABOON_JCODE_BIN']).is_file())
             installed=installed or managed_executable(engine) is not None
         enabled=is_enabled(engine)
-        rows.append({'id':engine,'installed':installed and enabled,'enabled':enabled,'native_swarm':engine=='jcode',
+        rows.append({'id':engine,'name':NAMES[engine],'account_model':OWN_ACCOUNT.get(engine,''),'installed':installed and enabled,'enabled':enabled,'native_swarm':engine=='jcode',
             'worker_limit':1000 if engine=='jcode' else 1,
             'coordination':'native swarm' if engine=='jcode' else 'portable coordinator',
             'native_account':engine=='devin',

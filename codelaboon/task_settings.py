@@ -25,7 +25,7 @@ def validate(values):
         value=result[key]
         if not isinstance(value,str) or not value.strip() or len(value)>512 or any(ord(ch)<32 for ch in value):raise ValueError('Invalid '+key)
         result[key]=value.strip().removeprefix('codelaboon/')
-    if result['worker_model']!='free' and '/' not in result['worker_model']:raise ValueError('Worker model must be free or PROVIDER/MODEL (local/MODEL for local inference)')
+    if result['worker_model'] not in ('free','default') and '/' not in result['worker_model']:raise ValueError('Worker model must be free or PROVIDER/MODEL (local/MODEL for local inference)')
     if result['orchestrator_mode'] not in ('worker','cloud','local'):raise ValueError('Choose worker, cloud or local orchestration')
     model=result['orchestrator_model']
     if result['orchestrator_mode']=='local' and not model.startswith('local/'):raise ValueError('Local orchestration requires local/MODEL; no cloud fallback is allowed')
@@ -44,6 +44,7 @@ def read(root,task):
 def write(root,task,values,expected):
     values=validate(values)
     if task.get('swarm',{}).get('engine')=='devin' and (not values['worker_model'].startswith('devin/') or not values['worker_model'].split('/',1)[1]):raise ValueError('Devin requires a native devin/MODEL, not free Auto or a different provider')
+    if values['worker_model']=='default' and task.get('swarm',{}).get('engine') not in ('grok','antigravity'):raise ValueError('Only Grok Build and Antigravity can use default, their own account')
     if not task.get('swarm'):raise ValueError('Execution settings currently apply to continuous swarm tasks')
     if task.get('elevation','none')!='none' or task.get('_privileged_case'):raise ValueError('Elevated task settings are immutable; queue a new reviewed task/case')
     directory=controls(root,task['id']);directory.mkdir(parents=True,exist_ok=True,mode=0o700)

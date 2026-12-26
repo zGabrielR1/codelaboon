@@ -154,10 +154,12 @@ def providers():
 def candidates(task):
     """The task's models in the user's order; without a list, the free catalogue."""
     options = task.get('swarm') or {}
-    chosen = [model for model in options.get('models') or [] if model]
+    def account(model):  # An engine's own sign-in, which nothing else can use.
+        return model == 'default' or model.startswith('devin/')
+    chosen = [model for model in options.get('models') or [] if model and not account(model)]
     if not chosen:
         first = options.get('model')
-        chosen = [first] if first and first != 'free' else []
+        chosen = [first] if first and first != 'free' and not account(first) else []
         try:
             from codelaboon import free_auto
             entries = sorted(free_auto.ranked(providers()), key=lambda row: -row.intelligence)
@@ -188,13 +190,14 @@ def prepare(root, task):
     if not mission.get('models') or stale:
         mission['models'], mission['models_at'] = candidates(task), time.time()
         save(root, task, mission)
-    team = (task.get('swarm') or {}).get('team')
-    if team:
-        # A team of used-up accounts would only burn cycles; wait for the first to reset.
-        from codelaboon.team import member, resting_until
-        wait_until = resting_until([member(item, task['swarm'].get('model') or 'free') for item in team])
-        if wait_until:
-            return task, wait_until
+    # Used-up accounts would only burn cycles; wait for the first to reset.
+    from codelaboon.team import account_key, account_rows, resting_until
+    rows = account_rows(task)
+    wait_until = resting_until(rows)
+    if wait_until:
+        return task, wait_until
+    if not (task.get('swarm') or {}).get('team') and account_key(*rows[0]):
+        return task, 0  # One engine on its own account: there is no model to choose.
     model = pick(root, task, mission, mission['directive'].get('role', 'coder'))
     if model is None:
         limit = (task.get('swarm') or {}).get('hourly_limit') or 0
@@ -303,13 +306,14 @@ def advance(root, task, report, record, provider_map=None):
     if record.get('verification') == 'passed':
         outcome += ', independent checks passed'
     # A team made only of own accounts never touches the mission's model, so it must not be blamed.
-    team = (task.get('swarm') or {}).get('team')
-    exhausted = accounts_only = False
-    if team:
-        from codelaboon.team import account_key, member, resting_until
-        rows = [member(item, worker) for item in team]
-        accounts_only = all(account_key(*row) for row in rows)
-        exhausted = not succeeded and record.get('failure_kind') != 'verification' and bool(resting_until(rows))
+    from codelaboon.team import ACCOUNT_REST, account_key, account_rows, hit_account_limit, resting_until
+    rows = account_rows(task, worker)
+    accounts_only = all(account_key(*row) for row in rows)
+    ran_badly = not succeeded and record.get('failure_kind') != 'verification'
+    if ran_badly and accounts_only and len(rows) == 1 and hit_account_limit(report[-4000:], task['prompt']):
+        from codelaboon import limits
+        limits.spent(account_key(*rows[0]), ACCOUNT_REST)  # A team records its own members.
+    exhausted = ran_badly and bool(resting_until(rows))
     if not accounts_only:
         used(root, worker)
     # Engines seldom report a rate limit themselves; the gateway records it.
@@ -321,7 +325,7 @@ def advance(root, task, report, record, provider_map=None):
         outcome = 'failed: the model reached its rate limit'
     if exhausted:
         record = dict(record, failure_kind='provider_unavailable')
-        outcome = 'failed: every team account reached its usage limit'
+        outcome = 'failed: ' + ('every team account' if len(rows) > 1 else 'the account') + ' reached its usage limit'
     if accounts_only:
         pass
     elif succeeded:

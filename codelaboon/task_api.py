@@ -229,6 +229,9 @@ def _opencode_models():
 def model_choices(cli, engine=''):
     rows=[{'id':'free','kind':'cloud','provider':'auto'}]
     seen = {'free'}
+    if engine in ('grok','antigravity'):
+        rows.insert(0,{'id':'default','kind':'account','provider':engine,'name':'Your own account'})
+        seen.add('default')
     for name,provider in cli.providers.items():
         models=getattr(provider,'models',None) or getattr(provider,'default_models',[])
         names=getattr(provider,'model_names',{}) or {}
