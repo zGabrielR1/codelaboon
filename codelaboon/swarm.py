@@ -223,6 +223,9 @@ def _main(arguments=None):
     warn_missing_programs(checks, args.project)
     mission = None
     if args.autonomous:
+        if args.cycles:  # Dropping it silently would leave a mission spending calls.
+            parser.error('--cycles does not apply to --autonomous, which runs until swarm --stop ID; '
+                         'use --continuous --cycles N for a limit')
         args.continuous, args.controller = True, 'worker'
         mission = {'models': [item.strip() for item in args.models.split(',') if item.strip()],
                    'orchestrator_model': args.orchestrator_model, 'hourly_limit': args.hourly_limit}

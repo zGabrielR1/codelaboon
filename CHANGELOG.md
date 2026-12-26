@@ -1,3 +1,8 @@
+## 1.0.0rc125
+
+- `codelaboon swarm --autonomous` rejects `--cycles` instead of ignoring it.
+- The web review screen no longer shows a cycle limit for a non-stop mission.
+
 ## 1.0.0rc124
 
 - A task can no longer be queued to wait for a task ID that does not exist.
