@@ -25,7 +25,7 @@ class OwnAccountTasks(unittest.TestCase):
         return {'id': 't', 'prompt': 'x', 'swarm': options(**extra)}
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc137')
+        self.assertEqual(__version__, '1.0.0rc138')
 
     def test_default_is_only_for_engines_with_an_account(self):
         validate_swarm(options())

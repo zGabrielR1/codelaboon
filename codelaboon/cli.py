@@ -276,7 +276,7 @@ class CodelaboonCLI:
             for name in ("AGENTS.md", "ARCHITECTURE.md", "PROGRESS.md"):
                 check(f"docs/{name} present", (docs / name).is_file())
         else:
-            print("  â„¹ source documentation not present (installed package)")
+            print("  ℹ source documentation not present (installed package)")
 
         print("-" * 40)
         if failures:
@@ -297,13 +297,13 @@ class CodelaboonCLI:
             provider = self.providers[provider_name]
             print(f"\n{provider_name.upper()}:")
             if provider.keyless:
-                print("  Status: âœ“ Free (no key needed)")
+                print("  Status: ✓ Free (no key needed)")
             else:
                 try:
                     configured = bool(provider.api_key) or provider.validate_api_key()
                 except Exception:
                     configured = bool(provider.api_key)
-                print(f"  Status: {'âœ“ Configured' if configured else 'âœ— Not configured'}")
+                print(f"  Status: {'✓ Configured' if configured else '✗ Not configured'}")
 
             try:
                 models = provider.list_models()
@@ -507,7 +507,7 @@ class CodelaboonCLI:
         if provider_class is not None and getattr(provider_class, "keyless", False):
             # Keyless pools need no credential; only a base URL override if
             # the gateway is reachable somewhere else.
-            print(f"{provider_name} is keyless â€” no API key needed.")
+            print(f"{provider_name} is keyless — no API key needed.")
             base_url = input("Enter a base URL override (enter to skip): ").strip()
             if not base_url:
                 print("Using existing configuration.")
@@ -517,10 +517,10 @@ class CodelaboonCLI:
             existing = self._current_provider_config(provider_name)
             existing["base_url"] = base_url
             if save_provider_config(provider_name, existing):
-                print(f"âœ“ {provider_name} configured successfully")
+                print(f"✓ {provider_name} configured successfully")
                 self.load_providers()
             else:
-                print(f"âœ— Failed to configure {provider_name}")
+                print(f"✗ Failed to configure {provider_name}")
             return
 
         if provider_name == "gemini":
@@ -603,10 +603,10 @@ class CodelaboonCLI:
         success = save_provider_config(provider_name, config)
 
         if success:
-            print(f"âœ“ {provider_name} configured successfully")
+            print(f"✓ {provider_name} configured successfully")
             self.load_providers()
         else:
-            print(f"âœ— Failed to configure {provider_name}")
+            print(f"✗ Failed to configure {provider_name}")
 
     def run(self) -> None:
         """Main CLI entry point."""

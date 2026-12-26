@@ -1,6 +1,6 @@
 """codelaboon - Harness for free AI model access across multiple providers"""
 
-__version__ = "1.0.0rc137"
+__version__ = "1.0.0rc138"
 
 from .cli import main
 

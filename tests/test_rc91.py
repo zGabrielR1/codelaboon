@@ -163,7 +163,8 @@ class MissionTests(Isolated):
     def test_waits_when_every_model_is_cooling(self):
         for model in ("a/one", "b/two"):
             autonomy.penalize(self.root, model, "rate_limited", now=1e12)
-        _, wait = autonomy.prepare(self.root, self.task())
+        with patch("codelaboon.autonomy.scouted", return_value=0):
+            _, wait = autonomy.prepare(self.root, self.task())
         self.assertGreater(wait, 1e12)
 
     def test_hourly_limit_switches_before_the_provider_does(self):

@@ -357,6 +357,13 @@ class DripHandler(BaseHTTPRequestHandler):
 
 
 class StreamingTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        settings = patch.dict(os.environ, {"CODELABOON_CONFIG_DIR": directory.name})
+        settings.start()
+        self.addCleanup(settings.stop)
+
     @classmethod
     def setUpClass(cls):
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), DripHandler)

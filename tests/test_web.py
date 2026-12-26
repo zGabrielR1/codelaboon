@@ -1,4 +1,6 @@
 ﻿import json
+import os
+import tempfile
 import threading
 import unittest
 from unittest.mock import Mock, patch
@@ -8,6 +10,8 @@ from codelaboon.cli import CodelaboonCLI
 
 class WebTests(unittest.TestCase):
     def setUp(self):
+        directory=tempfile.TemporaryDirectory();self.addCleanup(directory.cleanup)
+        settings=patch.dict(os.environ,CODELABOON_CONFIG_DIR=directory.name);settings.start();self.addCleanup(settings.stop)
         provider=Mock(keyless=False)
         provider.validate_api_key.return_value=True
         provider.list_models.return_value=['test-model']

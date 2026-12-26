@@ -1,3 +1,9 @@
+## 1.0.0rc138
+
+- A mission whose models are all resting no longer holds up the background worker while it crawls the web.
+- Repaired garbled characters in status messages and in the Kimi, GLM and DeepSeek model names.
+- Running the tests directly no longer writes to your own Codelaboon settings.
+
 ## 1.0.0rc137
 
 - Added Grok's website (grok.com) as a browser provider: `codelaboon grok-browser login`.

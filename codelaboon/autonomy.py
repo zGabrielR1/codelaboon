@@ -170,6 +170,9 @@ def candidates(task):
     return list(dict.fromkeys(chosen))
 
 
+RESTING = 'Every model is resting.'
+
+
 def pick(root, task, mission, role):
     models = mission.get('models') or candidates(task)
     usable = available(root, task, models)
@@ -203,19 +206,27 @@ def prepare(root, task):
         limit = (task.get('swarm') or {}).get('hourly_limit') or 0
         offers = scouted()
         if offers:
-            mission['note'] = (f'Every model is resting. {offers} new free API offer(s) are waiting for your '
+            mission['note'] = (f'{RESTING} {offers} new free API offer(s) are waiting for your '
                                'approval: run codelaboon scout.')
             save(root, task, mission)
             print(mission['note'], file=sys.stderr)
         return task, min(ready_at(root, name, limit) for name in mission['models'])
+    if str(mission.get('note') or '').startswith(RESTING):
+        mission['note'] = ''
+        save(root, task, mission)
     return {**task, 'swarm': {**task['swarm'], 'model': model}}, 0
 
 
 def scouted():
-    """How many offers the scout could propose."""
+    """How many offers the scout could propose, from saved news.
+
+    The supervisor calls this while scheduling, so it must not wait for a web crawl;
+    stale news refreshes in the background for next time.
+    """
     try:
+        from codelaboon import news
         from codelaboon.scout import proposals
-        return len(proposals())
+        return len(proposals(news.snapshot().get('items', [])))
     except Exception:
         return 0
 

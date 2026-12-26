@@ -1,6 +1,7 @@
 """Task creation and desktop gateway regression coverage, without live inference."""
 import importlib.util
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -13,6 +14,10 @@ from codelaboon.proxy import credential
 
 
 class DesktopProxyTests(unittest.TestCase):
+    def setUp(self):
+        directory=tempfile.TemporaryDirectory();self.addCleanup(directory.cleanup)
+        settings=patch.dict(os.environ,CODELABOON_CONFIG_DIR=directory.name);settings.start();self.addCleanup(settings.stop)
+
     def test_builtin_desktop_model_reaches_selected_backend(self):
         provider=MagicMock(base_url='http://127.0.0.1:1234/v1')
         provider.validate_api_key.return_value=True
