@@ -19,6 +19,19 @@ def save(path, data):
     temporary.replace(path)
 
 
+def read_state(path):
+    """The queue's saved state. A damaged one is named, never silently replaced."""
+    if not path.exists():
+        return {}
+    try:
+        state = json.loads(path.read_text(encoding='utf-8'))
+    except ValueError:
+        state = None
+    if not isinstance(state, dict):
+        raise ValueError(f'The task queue state is damaged: {path}. Move that file aside and retry.')
+    return state
+
+
 def terminate(process):
     if os.name == 'nt':
         try:
@@ -181,7 +194,7 @@ def supervise(config, base, root, once):
                     for check in task['verify_argv']):
                 raise ValueError('verify_argv must be nonempty lists of string arguments')
     state_path = root / 'state.json'
-    state = json.loads(state_path.read_text()) if state_path.exists() else {}
+    state = read_state(state_path)
     state.setdefault('done', [])
     state.setdefault('cooldowns', {})
     state.setdefault('task_cursor', 0)

@@ -300,7 +300,7 @@ def create_server(port=8765, cli=None):
                     else:
                         raise ValueError("Unknown desktop action.")
                     return self.respond(200, result)
-                except (ValueError, OSError) as error:
+                except (ValueError, OSError, RecursionError) as error:  # RecursionError: absurdly nested JSON.
                     return self.respond(400, {"error": str(error)[:500]})
             if self.path == '/api/doctor':
                 import contextlib, io

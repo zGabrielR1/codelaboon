@@ -7,7 +7,7 @@ import sys
 import time
 import uuid
 
-from codelaboon.watch import save
+from codelaboon.watch import read_state, save
 from codelaboon.paths import config_dir
 
 SOURCE = Path(__file__).resolve().parent.parent
@@ -68,7 +68,7 @@ def running(root):
 def status(path=None, *, include_active=True):
     path, config, root = configuration(path)
     state_path = root / 'state.json'
-    state = json.loads(state_path.read_text(encoding='utf-8')) if state_path.exists() else {}
+    state = read_state(state_path)
     from codelaboon.work_queue import task_index
     tasks = task_index(config.get('tasks', []), root).values()
     done = set(state.get('done', []))
@@ -218,7 +218,7 @@ def add(project, instruction, checks, path=None, swarm=None, permissions='defaul
     if depends_on:
         from codelaboon.work_queue import task_index
         state_path = root / 'state.json'
-        state = json.loads(state_path.read_text(encoding='utf-8')) if state_path.exists() else {}
+        state = read_state(state_path)
         known = set(task_index(config.get('tasks', []), root)) | set(state.get('done', []))
         unknown = [item for item in depends_on if item not in known]
         if unknown:  # IDs are made when a task is queued, so this one would never finish.

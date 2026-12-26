@@ -31,7 +31,8 @@ def snapshot():
     state=monitored(path)
     records=task_records(value,root)
     pending={task['id']:task for task in state['pending']}
-    try:scheduling=json.loads((root/'state.json').read_text(encoding='utf-8'))
+    from codelaboon.watch import read_state
+    try:scheduling=read_state(root/'state.json')
     except (OSError,ValueError):scheduling={}
     done=set(scheduling.get('done',[]))
     result['worker']={key:state[key] for key in ('running','paused','completed','service')}

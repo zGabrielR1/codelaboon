@@ -1,3 +1,8 @@
+## 1.0.0rc129
+
+- A damaged task queue state file is named in the error instead of a JSON position or traceback.
+- The web desktop endpoint answers an absurdly nested request instead of dropping the connection.
+
 ## 1.0.0rc128
 
 - `codelaboon runtime repair` repairs the OpenCode binary that launches, not the unused source copy.
