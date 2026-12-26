@@ -1,3 +1,7 @@
+## 1.0.0rc124
+
+- A task can no longer be queued to wait for a task ID that does not exist.
+
 ## 1.0.0rc123
 
 - `codelaboon swarm` rejects `--schedule-at`, `--depends-on` and other continuous-only options without `--continuous`.

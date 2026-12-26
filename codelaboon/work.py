@@ -215,6 +215,14 @@ def add(project, instruction, checks, path=None, swarm=None, permissions='defaul
     task_id = 'instruction-' + uuid.uuid4().hex
     if depends_on and task_id in depends_on:
         raise ValueError('A task cannot depend on itself')
+    if depends_on:
+        from codelaboon.work_queue import task_index
+        state_path = root / 'state.json'
+        state = json.loads(state_path.read_text(encoding='utf-8')) if state_path.exists() else {}
+        known = set(task_index(config.get('tasks', []), root)) | set(state.get('done', []))
+        unknown = [item for item in depends_on if item not in known]
+        if unknown:  # IDs are made when a task is queued, so this one would never finish.
+            raise ValueError('No task has the ID ' + ', '.join(unknown) + '; this one would wait for it forever')
     task = {'id': task_id, 'project': str(project), 'prompt': instruction,
             'verify_argv': checks}
     if depends_on:task['depends_on']=list(dict.fromkeys(depends_on))
