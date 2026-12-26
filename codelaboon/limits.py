@@ -86,6 +86,20 @@ def spent(model, seconds, now=None):
         pass  # Advisory: a request never fails over bookkeeping.
 
 
+def report(pool, now=None):
+    """Rows for every model a mission has used or a usage limit is resting."""
+    moment = time.time() if now is None else now
+    rows = {name: {'model': name, 'until': row.get('until', 0), 'reason': row.get('reason', ''),
+                   'calls_last_hour': len(row.get('uses', []))} for name, row in pool.items()}
+    for name, value in _read().items():
+        if not isinstance(value, (int, float)) or value <= moment:
+            continue
+        row = rows.setdefault(name, {'model': name, 'until': 0, 'reason': '', 'calls_last_hour': None})
+        if value > row['until'] or row['until'] <= moment:
+            row.update(until=value, reason='usage_limit')
+    return [rows[name] for name in sorted(rows)]
+
+
 def until(model, now=None):
     moment = time.time() if now is None else now
     value = _read().get(model, 0)

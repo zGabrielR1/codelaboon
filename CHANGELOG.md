@@ -1,3 +1,7 @@
+## 1.0.0rc131
+
+- The web Engines page lists every model resting on a usage limit, not only those a mission has used.
+
 ## 1.0.0rc130
 
 - A chat website's usage-limit banner is reported as a rate limit instead of ending in a timeout.

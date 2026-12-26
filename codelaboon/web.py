@@ -107,9 +107,8 @@ def create_server(port=8765, cli=None):
             pool = autonomy.pool_state(configuration()[2])
         except (OSError, ValueError):
             pass
-        return {"engines": catalog(), "pool": [
-            {"model": name, "until": row.get("until", 0), "reason": row.get("reason", ""),
-             "calls_last_hour": len(row.get("uses", []))} for name, row in sorted(pool.items())]}
+        from codelaboon import limits
+        return {"engines": catalog(), "pool": limits.report(pool)}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):

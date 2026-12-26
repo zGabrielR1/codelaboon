@@ -48,11 +48,11 @@ async function refresh() {
       const cooling = row.until > now;
       line.append(make('span', row.model, 'connection-name'),
         make('span', cooling ? 'Cooling down: ' + row.reason.replaceAll('_', ' ') + ' until ' + new Date(row.until * 1000).toLocaleTimeString() : 'Available',
-          'connection-status' + (cooling ? '' : ' connected')),
-        make('span', row.calls_last_hour + ' calls this hour', 'connection-status'));
+          'connection-status' + (cooling ? '' : ' connected')));
+      if (row.calls_last_hour !== null) line.append(make('span', row.calls_last_hour + ' calls this hour', 'connection-status'));
       return line;
     }));
-    if (!value.pool.length) $('#pool-list').append(make('p', 'No mission has used a model yet.'));
+    if (!value.pool.length) $('#pool-list').append(make('p', 'No model is resting, and no mission has used one yet.'));
   } catch (error) {
     $('#engines-error').textContent = error.message;
     $('#engines-error').hidden = false;
