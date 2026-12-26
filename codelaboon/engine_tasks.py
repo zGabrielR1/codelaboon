@@ -82,7 +82,10 @@ def run(engine, model, prompt_file, runtime):
     try:
         if engine in ('claude','crush','jcode','antigravity','hermes','grok'):
             output,_=process.communicate()
-            if process.returncode:raise RuntimeError(f'{engine} task failed (exit={process.returncode})')
+            if process.returncode:
+                # The reason is often only on stdout, such as a used-up account.
+                print((output or '')[-4000:],file=sys.stderr,flush=True)
+                raise RuntimeError(f'{engine} task failed (exit={process.returncode})')
             if engine in ('crush','antigravity','hermes','grok'):text=output
             else:
                 try:

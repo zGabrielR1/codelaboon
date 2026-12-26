@@ -1,3 +1,7 @@
+## 1.0.0rc133
+
+- A team skips an engine whose own account reached its usage limit, for an hour.
+
 ## 1.0.0rc132
 
 - Added the Grok Build engine (formerly Cursor): `codelaboon grok` or `codelaboon cursor`.

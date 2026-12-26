@@ -7,16 +7,36 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import time
 import uuid
 
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from codelaboon import limits
 from codelaboon.paths import data_dir
 
 DONE = 'TEAM: DONE'
 REPORT_CHARS = 4000
+ACCOUNT_REST = 3600
+# How a failed engine says its own account is used up.
+LIMIT_WORDS = re.compile(
+    r"(usage|weekly|daily|monthly|rate|credit)[ -]?limit (has been )?(reached|exceeded|hit)"
+    r"|(reached|exceeded|hit) (your|the) [\w -]{0,30}(limit|quota)"
+    r"|quota (has been )?(exceeded|exhausted)|out of credits|insufficient credits|resource_exhausted", re.I)
+
+
+def account_key(engine, model):
+    """The limit-book name of an engine running on its own account, else ``None``."""
+    own = engine == 'devin' or (engine in ('antigravity', 'grok') and '/' not in model and model != 'free')
+    return f'account/{engine}' if own else None
+
+
+def hit_account_limit(report, task):
+    found = LIMIT_WORDS.search(report)
+    # A task about rate limiting must not rest the engine that works on it.
+    return bool(found) and found.group(0).lower() not in task.lower()
 
 
 def member(text, default_model='free'):
@@ -102,14 +122,22 @@ def collaborate(task, members, rounds=1, timeout=3600, checks=()):
         if remaining <= 0:
             break
         engine, model = members[turn % len(members)]
+        key = account_key(engine, model)
+        if key and limits.until(key):
+            print(f'Turn {turn + 1}/{total}: skipping {engine}; its account reached a usage limit', flush=True)
+            continue
         print(f'Turn {turn + 1}/{total}: {engine} ({model})', flush=True)
         # Share what is left of the budget so the first engine cannot use it all.
         ok, report = run_turn(engine, model, prompt_for(task, members, turn, reports),
                               home / f'turn-{turn + 1}', remaining / min(total - turn, len(members)))
         print(report + '\n', flush=True)
+        if key and not ok and hit_account_limit(report, task):
+            limits.spent(key, ACCOUNT_REST)
+            print(f'{engine} reached a usage limit on its account; resting it for an hour.', flush=True)
+        first = not any(row['ok'] for row in reports)
         reports.append({'turn': turn + 1, 'engine': engine, 'model': model, 'ok': ok, 'report': report})
         # Nobody signs off their own first pass.
-        if ok and turn and report.rstrip().endswith(DONE) and run_checks(checks, home, max(1, deadline - time.monotonic())):
+        if ok and not first and report.rstrip().endswith(DONE) and run_checks(checks, home, max(1, deadline - time.monotonic())):
             done = True
             break
     passed = done or (run_checks(checks, home, max(1, deadline - time.monotonic())) if checks else True)
