@@ -1,3 +1,8 @@
+## 1.0.0rc127
+
+- The installer creates the login shell's startup file when it is missing, so `codelaboon` ends up on PATH.
+- Installing again no longer says PATH could not be updated.
+
 ## 1.0.0rc126
 
 - Update checks and both installers choose the highest release version, not the first one GitHub lists.

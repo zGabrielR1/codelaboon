@@ -202,10 +202,21 @@ def _posix_profiles() -> List[Path]:
     from codelaboon.paths import home
 
     home_dir = home()
-    candidates = [home_dir / ".profile", home_dir / ".bashrc", home_dir / ".zshrc"]
+    profile, bashrc = home_dir / ".profile", home_dir / ".bashrc"
+    zshrc = Path(os.environ.get("ZDOTDIR") or home_dir) / ".zshrc"
     config = Path(os.environ.get("XDG_CONFIG_HOME", str(home_dir / ".config")))
-    candidates.append(config / "fish" / "config.fish")
-    return [path for path in candidates if path.is_file()]
+    fish = config / "fish" / "config.fish"
+    found = [path for path in (profile, bashrc, home_dir / ".bash_profile", zshrc, fish) if path.is_file()]
+    # The login shell may have no startup file yet (new macOS accounts have no
+    # .zshrc), and zsh and fish never read the others.
+    shell = os.path.basename(os.environ.get("SHELL", ""))
+    if shell in ("zsh", "fish"):
+        needed = [zshrc if shell == "zsh" else fish]
+    elif shell and not found:
+        needed = [bashrc, profile] if shell == "bash" else [profile]
+    else:
+        needed = []
+    return found + [path for path in needed if path not in found]
 
 
 def add_to_posix_path(directory: Path) -> List[Path]:
@@ -216,7 +227,8 @@ def add_to_posix_path(directory: Path) -> List[Path]:
         line = (f"fish_add_path {quoted}  {MARKER}" if profile.suffix == ".fish"
                 else f'export PATH={quoted}:"$PATH"  {MARKER}')
         try:
-            text = profile.read_text(encoding="utf-8", errors="replace")
+            profile.parent.mkdir(parents=True, exist_ok=True)
+            text = profile.read_text(encoding="utf-8", errors="replace") if profile.exists() else ""
         except OSError:
             continue
         if str(directory) in text and MARKER in text:
@@ -276,7 +288,11 @@ def add_to_path(directory: Path, quiet: bool = False) -> bool:
     updated = add_to_posix_path(directory)
     if updated and not quiet:
         print("Updated:", ", ".join(str(path) for path in updated))
-    return bool(updated)
+    # A second install finds its line already there, which is not a failure.
+    return bool(updated) or any(
+        MARKER in text and str(directory) in text
+        for text in (path.read_text(encoding="utf-8", errors="replace")
+                     for path in _posix_profiles() if path.is_file()))
 
 
 def on_path(directory: Path) -> bool:
