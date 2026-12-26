@@ -1,3 +1,7 @@
+## 1.0.0rc132
+
+- Added the Grok Build engine (formerly Cursor): `codelaboon grok` or `codelaboon cursor`.
+
 ## 1.0.0rc131
 
 - The web Engines page lists every model resting on a usage limit, not only those a mission has used.

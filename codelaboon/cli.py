@@ -668,6 +668,7 @@ class CodelaboonCLI:
         subparsers.add_parser("jcode", help="Open the native Jcode UI (Rust, automatic setup, free backend)")
         subparsers.add_parser("crush", help="Open the optional Crush native UI on Codelaboon free models")
         subparsers.add_parser("antigravity", help="Open Antigravity CLI (agy) on Codelaboon's Gemini gateway lane")
+        subparsers.add_parser("grok", aliases=["cursor"], help="Open Grok Build (formerly Cursor) on your account or Codelaboon models")
         subparsers.add_parser("hermes", help="Open Hermes Agent in an isolated Codelaboon profile")
 
         # List providers command
@@ -753,7 +754,7 @@ class CodelaboonCLI:
 
         # TUI command
         tui_parser = subparsers.add_parser("tui", help="Native OpenCode/OMP source TUI")
-        tui_parser.add_argument("--engine", choices=["opencode", "omp", "kilo", "claude", "crush", "jcode", "codex", "antigravity", "hermes"], default="opencode", help='Native engine to open (default: opencode)')
+        tui_parser.add_argument("--engine", choices=["opencode", "omp", "kilo", "claude", "crush", "jcode", "codex", "antigravity", "hermes", "grok"], default="opencode", help='Native engine to open (default: opencode)')
         tui_parser.add_argument("--setup", action="store_true", help="Install the selected fork's dependencies")
         tui_parser.add_argument("--profile", choices=["coding", "security"], default="coding")
         tui_parser.add_argument("--local-only", action="store_true", help="Use only local inference; disable cloud model fallback")
@@ -779,7 +780,7 @@ class CodelaboonCLI:
         )
         install_parser.add_argument("--prepare-runtime", action="store_true", help="Prepare the default engine now instead of on first use")
         install_parser.add_argument("--wheel", metavar="PATH", help="Install from a downloaded release wheel instead of the current checkout")
-        install_parser.add_argument("--engine", choices=["opencode", "omp", "kilo", "claude", "crush", "jcode", "codex", "antigravity", "hermes"], default="opencode", help=argparse.SUPPRESS)
+        install_parser.add_argument("--engine", choices=["opencode", "omp", "kilo", "claude", "crush", "jcode", "codex", "antigravity", "hermes", "grok"], default="opencode", help=argparse.SUPPRESS)
 
         update_parser = subparsers.add_parser(
             "update", help="Pull latest source changes and reinstall codelaboon"
@@ -794,7 +795,7 @@ class CodelaboonCLI:
         update_parser.add_argument('--no-runtime-check', action='store_true', help='Skip automatic checks/repair of installed source runtimes')
         update_parser.add_argument('--no-engine-update', action='store_true', help='Do not refresh installed engines to this release\'s pinned versions')
         update_parser.add_argument('--check', action='store_true', help='Only report whether a newer release is published (exit 2 when one is)')
-        update_parser.add_argument("--engine", choices=["opencode", "omp", "kilo", "claude", "crush", "jcode", "codex", "antigravity", "hermes"], default="opencode", help='Engine to prepare when --prepare-runtime is selected')
+        update_parser.add_argument("--engine", choices=["opencode", "omp", "kilo", "claude", "crush", "jcode", "codex", "antigravity", "hermes", "grok"], default="opencode", help='Engine to prepare when --prepare-runtime is selected')
 
         web_parser = subparsers.add_parser("web", help="Open the localhost web workspace")
         web_parser.add_argument("--port", type=port_number, default=8765)
@@ -1070,7 +1071,7 @@ def run_tui(engine="opencode", arguments=(), profile="coding", local_only=False,
         code = launch(engine, arguments, profile, local_only, theme)
     except (ValueError, RuntimeError, OSError, subprocess.CalledProcessError, requests.RequestException) as error:
         print(str(error), file=sys.stderr)
-        if engine in ('opencode', 'omp', 'antigravity', 'hermes'):
+        if engine in ('opencode', 'omp', 'antigravity', 'hermes', 'grok'):
             print(f'Inspect: codelaboon runtime status --engine {engine}\nRepair:  codelaboon runtime repair --engine {engine} --force', file=sys.stderr)
         sys.exit(2)
     if code:
@@ -1105,7 +1106,9 @@ def _dispatch() -> None:
     if sys.argv[1:3] == ['update', '--background'] or (len(sys.argv) > 2 and sys.argv[1] == 'update' and '--background' in sys.argv[2:]):
         from codelaboon.update import main as update_main
         raise SystemExit(update_main(sys.argv[2:]))
-    if sys.argv[1:2] and sys.argv[1] in ("opencode", "omp", "kilo", "claude", "crush", "jcode", "codex", "antigravity", "hermes"):
+    if sys.argv[1:2] == ['cursor']:  # Cursor is now Grok Build.
+        sys.argv[1] = 'grok'
+    if sys.argv[1:2] and sys.argv[1] in ("opencode", "omp", "kilo", "claude", "crush", "jcode", "codex", "antigravity", "hermes", "grok"):
         run_tui(sys.argv[1], sys.argv[2:])
         return
     if sys.argv[1:2] == ['accounts']:

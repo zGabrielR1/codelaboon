@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import sys
 
-ENGINES = ('jcode','opencode','omp','kilo','claude','codex','crush','devin','antigravity','hermes')
+ENGINES = ('jcode','opencode','omp','kilo','claude','codex','crush','devin','antigravity','hermes','grok')
 
 
 def catalog():
@@ -23,7 +23,7 @@ def catalog():
             # The launcher reuses your own install before preparing the bundled copy.
             installed=(inspect(engine)['state'] not in ('not_installed','unavailable')
                        or bool(existing_binary(engine)) or managed_executable(engine) is not None)
-        elif engine=='antigravity':
+        elif engine in ('antigravity','grok'):
             from codelaboon.external_engines import existing_binary
             installed=bool(existing_binary(engine)) or managed_executable(engine) is not None
         elif engine=='hermes':
@@ -59,6 +59,7 @@ def command(engine, model, prompt_file):
     if engine=='crush':return ['run','--quiet',prompt]
     if engine=='antigravity':return ['-p',prompt]
     if engine=='hermes':return ['-z',prompt]
+    if engine=='grok':return ['-p',prompt,'--no-auto-update',*([] if wire_model=='default' else ['-m',wire_model])]
     return ['--model',wire_model,'run','--json',prompt]
 
 
@@ -79,10 +80,10 @@ def run(engine, model, prompt_file, runtime):
     process=subprocess.Popen([sys.executable,str(source),'tui','--engine',engine,'--',*arguments],
         stdout=subprocess.PIPE,stderr=sys.stderr,text=True,encoding='utf-8',errors='replace',env=env,start_new_session=os.name!='nt')
     try:
-        if engine in ('claude','crush','jcode','antigravity','hermes'):
+        if engine in ('claude','crush','jcode','antigravity','hermes','grok'):
             output,_=process.communicate()
             if process.returncode:raise RuntimeError(f'{engine} task failed (exit={process.returncode})')
-            if engine in ('crush','antigravity','hermes'):text=output
+            if engine in ('crush','antigravity','hermes','grok'):text=output
             else:
                 try:
                     result = json.loads(output)

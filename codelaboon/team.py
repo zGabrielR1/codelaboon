@@ -24,10 +24,11 @@ def member(text, default_model='free'):
     from codelaboon.engine_tasks import ENGINES
     engine, _, model = text.partition('=')
     engine = engine.strip().lower()
+    engine = 'grok' if engine == 'cursor' else engine  # Cursor is now Grok Build.
     if engine not in ENGINES:
         raise ValueError(f"Unknown engine {engine!r}; choose from {', '.join(ENGINES)}")
-    # Antigravity and Devin use their own accounts unless a model is named.
-    default = {'antigravity': 'default', 'devin': 'devin/account-default'}.get(engine, default_model)
+    # Antigravity, Grok Build and Devin use their own accounts unless a model is named.
+    default = {'antigravity': 'default', 'grok': 'default', 'devin': 'devin/account-default'}.get(engine, default_model)
     return engine, model.strip() or default
 
 

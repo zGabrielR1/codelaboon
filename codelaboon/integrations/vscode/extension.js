@@ -95,7 +95,7 @@ function activate(context) {
   context.subscriptions.push(output);
   context.subscriptions.push(vscode.commands.registerCommand('codelaboon.openTerminal', () => openTerminal(context)));
   context.subscriptions.push(vscode.commands.registerCommand('codelaboon.openEngineTerminal', async () => {
-    const engine = await vscode.window.showQuickPick(['opencode','omp','kilo','claude','crush','jcode','codex','antigravity','hermes'], {title:'Open a native Codelaboon engine'});
+    const engine = await vscode.window.showQuickPick(['opencode','omp','kilo','claude','crush','jcode','codex','antigravity','hermes','grok'], {title:'Open a native Codelaboon engine'});
     if (engine) openTerminal(context,engine);
   }));
   const guarded = fn => async (...args) => { try { return await fn(...args); } catch (error) { output.appendLine(error.message); vscode.window.showErrorMessage(error.message); throw error; } };

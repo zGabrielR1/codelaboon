@@ -19,6 +19,7 @@ import requests
 from codelaboon.paths import config_dir, home
 
 CLAUDE_RELEASES = "https://downloads.claude.ai/claude-code-releases"
+GROK_RELEASES = "https://x.ai/cli/unified"
 ANTIGRAVITY_MANIFESTS = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests"
 OPENCODE_VERSION = "2.4.5"
 KILO_VERSION = "7.8.27"
@@ -41,6 +42,10 @@ def target(engine):
     if engine in ("crush", "jcode", "devin"):
         return f"{system}-{arch}"
     musl = system == "linux" and platform.libc_ver()[0] == "musl"
+    if engine == "grok":
+        if musl:
+            raise RuntimeError("Grok Build does not support musl-based Linux")
+        return {"darwin": "macos"}.get(system, system) + "-" + {"x64": "x86_64", "arm64": "aarch64"}[arch]
     if engine == "claude" and system == "windows":
         system = "win32"
     if engine == "bun":
@@ -94,7 +99,19 @@ def stable_version(engine):
         return version
     if engine == "antigravity":
         return _antigravity_manifest()['version']
+    if engine == "grok":
+        return _grok_version()
     return None
+
+
+def _grok_version():
+    pointer = "latest-windows" if platform.system() == "Windows" else "latest"
+    with requests.get(f"{GROK_RELEASES}/{pointer}", timeout=(10, 30)) as response:
+        response.raise_for_status()
+        version = response.text.strip()
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        raise RuntimeError("Grok Build returned an invalid release version")
+    return version
 
 
 def _antigravity_platform():
@@ -219,7 +236,7 @@ def resolved_binary(engine, download=False):
 
 
 def setup(engine):
-    if engine not in ("kilo", "claude", "bun", "crush", "jcode", "codex", "devin", "opencode", "antigravity"):
+    if engine not in ("kilo", "claude", "bun", "crush", "jcode", "codex", "devin", "opencode", "antigravity", "grok"):
         raise ValueError("Unknown optional engine")
     directory = config_dir() / "runtime" / "native-clis" / engine
     directory.mkdir(parents=True, exist_ok=True)
@@ -251,6 +268,15 @@ def setup(engine):
         version, url = manifest['version'], manifest['url']
         # The manifest carries a hex SHA-512; setup compares base64 digests.
         algorithm, digest = "sha512", base64.b64encode(bytes.fromhex(manifest['sha512'])).decode()
+    elif engine == "grok":
+        version = _grok_version()
+        filename = f"agent-host-{version}-{system}" + (".exe" if os.name == "nt" else "")
+        url, algorithm = f"{GROK_RELEASES}/{filename}", "sha256"
+        with requests.get(url + ".sha256", timeout=(10, 30)) as response:
+            response.raise_for_status()
+            digest = (response.text.split() or [""])[0].lower()
+        if not re.fullmatch(r"[a-f0-9]{64}", digest):
+            raise RuntimeError("Grok Build release has no valid checksum for this platform")
     elif engine == "codex":
         version = CODEX_VERSION
         arch = "aarch64" if platform.machine() in ("aarch64", "arm64") else "x86_64"
@@ -326,7 +352,7 @@ def setup(engine):
             raise RuntimeError(f"{engine} download checksum mismatch")
         content = staging / "content"
         content.mkdir()
-        if engine == "claude" or (engine == "antigravity" and url.endswith(".exe")):
+        if engine in ("claude", "grok") or (engine == "antigravity" and url.endswith(".exe")):
             shutil.move(download, content / binary_name)
         elif url.endswith(".zip"):
             with zipfile.ZipFile(download) as archive:
@@ -439,6 +465,10 @@ def launch(engine, arguments=(), profile="coding", local_only=False):
         from codelaboon import antigravity_engine
         if not antigravity_engine.wants_gateway(arguments):
             return antigravity_engine.launch_own(binary, arguments)
+    if engine == "grok" and not local_only:
+        from codelaboon import grok_engine
+        if not grok_engine.wants_gateway(arguments):
+            return grok_engine.launch_own(binary, arguments)
     from codelaboon.cli import CodelaboonCLI
     from codelaboon.native_gateway import serve
     from codelaboon.native_tui import opencode_config
@@ -446,7 +476,7 @@ def launch(engine, arguments=(), profile="coding", local_only=False):
     cli.load_providers()
     providers = {"local": cli.providers["local"]} if local_only else cli.providers
     reject_unknown(engine, requested_model(arguments), providers)
-    if engine in ("claude", "crush", "jcode", "codex", "antigravity") and not local_only:
+    if engine in ("claude", "crush", "jcode", "codex", "antigravity", "grok") and not local_only:
         from codelaboon.native_gateway import is_compatible
         providers = {name: provider for name, provider in providers.items()
                      if is_compatible(name, provider)}
@@ -470,6 +500,9 @@ def launch(engine, arguments=(), profile="coding", local_only=False):
         if engine == "antigravity":
             from codelaboon.antigravity_engine import launch as launch_antigravity
             return launch_antigravity(binary, arguments, profile, local_only, rows, url, gateway.token)
+        if engine == "grok":
+            from codelaboon.grok_engine import launch as launch_grok
+            return launch_grok(binary, arguments, profile, local_only, rows, url, gateway.token)
         config = opencode_config(rows, url, gateway.token)
         from codelaboon.desktop_mcp import configure_opencode
         configure_opencode(config, profile)

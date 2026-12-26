@@ -474,6 +474,7 @@ codelaboon kilo                        # optional official Kilo CLI and provider
 codelaboon claude                      # Claude Code UI on free (Auto); no Claude subscription
 codelaboon crush                       # official Crush UI on free (Auto); automatic setup
 codelaboon antigravity                 # Antigravity CLI (agy), with its own Google sign-in
+codelaboon grok                        # Grok Build (formerly Cursor), with its own sign-in
 codelaboon hermes                      # Hermes Agent itself, in an isolated Codelaboon profile
 codelaboon jcode                       # native Rust UI; free backend, persistent project sessions
 codelaboon tui --theme codelaboon-kilo   # explicit native Kilo-derived palette
