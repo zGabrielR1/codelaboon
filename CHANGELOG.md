@@ -1,3 +1,7 @@
+## 1.0.0rc128
+
+- `codelaboon runtime repair` repairs the OpenCode binary that launches, not the unused source copy.
+
 ## 1.0.0rc127
 
 - The installer creates the login shell's startup file when it is missing, so `codelaboon` ends up on PATH.

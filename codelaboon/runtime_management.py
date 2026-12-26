@@ -452,6 +452,31 @@ def show_status(engines=ALL_ENGINES, overview=False):
         print('Diagnostics:   codelaboon doctor')
 
 
+def repair_engine(engine, force=False):
+    """Repair what a launch runs: the engine binary if there is one, else the bundled source."""
+    from codelaboon.native_tui import setup
+    if engine in SOURCE_ENGINES and os.environ.get('CODELABOON_ENGINE_SOURCE') != 'vendored':
+        from codelaboon import external_engines as ext
+        found = ext.resolved_binary(engine)
+        managed = ext.current_managed(engine) if engine == 'opencode' else None
+        if found and not (managed and str(managed['executable']) == found[0]):
+            print(f'Codelaboon runs your own {engine} at {found[0]}; repair it with its own installer.')
+            return
+        if engine == 'opencode':
+            try:
+                path = ext.setup(engine)
+            except Exception as error:  # Launch falls back to the source in the same way.
+                print(f'Could not fetch the OpenCode binary ({error}); preparing the source runtime.',
+                      file=sys.stderr)
+            else:
+                print(f'opencode is ready at {path}. Start with: codelaboon opencode')
+                return
+    setup(engine, force=force)
+    if engine in SOURCE_ENGINES and engine_status(engine)['state'] != 'ready':
+        raise RuntimeError('Runtime is still not ready')
+    print(engine+' runtime is ready. Start with: codelaboon'+(' '+engine if engine in ALL_ENGINES else ''))
+
+
 def main(arguments=None, overview=False):
     parser = argparse.ArgumentParser(prog='codelaboon status' if overview else 'codelaboon runtime', description=__doc__)
     if overview:
@@ -508,11 +533,7 @@ def main(arguments=None, overview=False):
                   f"{'enabled' if result['enabled'] else 'disabled'} and reinstalls on next launch or "
                   f"'codelaboon runtime update --engine {args.engine} --prepare'.")
         elif args.action == 'repair':
-            from codelaboon.native_tui import setup
-            setup(args.engine, force=args.force)
-            if args.engine in SOURCE_ENGINES and engine_status(args.engine)['state'] != 'ready':
-                raise RuntimeError('Runtime is still not ready')
-            print(args.engine+' runtime is ready. Start with: codelaboon'+(' '+args.engine if args.engine in ALL_ENGINES else ''))
+            repair_engine(args.engine, force=args.force)
         else:
             maintain(args.prepare, refresh=args.update_installed)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
