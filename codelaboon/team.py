@@ -140,9 +140,11 @@ def main(arguments=None):
         parser.error('Give the task or --task-file')
     try:
         task = options.task_file.read_text(encoding='utf-8') if options.task_file else options.task
-        from codelaboon.command_line import split_command
+        from codelaboon.command_line import split_command, warn_missing_programs
+        checks = [split_command(item) for item in options.check]
+        warn_missing_programs(checks)
         code = collaborate(task, [member(item, options.model) for item in options.member], options.rounds,
-                           options.timeout, [split_command(item) for item in options.check])
+                           options.timeout, checks)
     except ValueError as error:
         parser.error(str(error))
     raise SystemExit(code)

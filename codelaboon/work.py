@@ -352,11 +352,12 @@ def main(argv=None):
     elif args.action == 'add':
         if not args.project or not args.instruction:
             parser.error('add requires --project and an instruction')
-        from codelaboon.command_line import split_command
+        from codelaboon.command_line import split_command, warn_missing_programs
         checks = json.loads(args.checks_json) if args.checks_json else [split_command(c) for c in args.check]
         if not checks:
             parser.error('provide --check or --checks-json')
         add(args.project, args.instruction, checks, args.config,permissions=args.permissions,profile=args.profile,supervise=args.supervise,scope=args.scope,review_interval=args.review_interval,allowed_paths=args.allow_path,elevation=args.elevation,depends_on=args.depends_on or None,review_required=args.review,schedule_at=args.schedule_at)
+        warn_missing_programs(checks, args.project)
 
 
 if __name__ == '__main__':

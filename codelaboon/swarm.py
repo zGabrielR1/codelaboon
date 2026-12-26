@@ -213,8 +213,14 @@ def _main(arguments=None):
     if bool(args.task) == bool(args.task_file):
         parser.error('Provide one task or --task-file')
     task = args.task_file.read_text(encoding='utf-8') if args.task_file else args.task
-    from codelaboon.command_line import split_command
+    from codelaboon.command_line import split_command, warn_missing_programs
     checks = [split_command(item) for item in args.check]
+    if not (args.continuous or args.autonomous):
+        ignored = [option for option in ('interval', 'cycles', 'controller', 'review_interval', 'depends_on', 'review', 'schedule_at')
+                   if getattr(args, option) != parser.get_default(option)]
+        if ignored:  # Running now would ignore a schedule or a dependency.
+            parser.error(', '.join('--' + option.replace('_', '-') for option in ignored) + ' belongs to --continuous')
+    warn_missing_programs(checks, args.project)
     mission = None
     if args.autonomous:
         args.continuous, args.controller = True, 'worker'

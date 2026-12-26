@@ -1,3 +1,8 @@
+## 1.0.0rc123
+
+- `codelaboon swarm` rejects `--schedule-at`, `--depends-on` and other continuous-only options without `--continuous`.
+- `swarm`, `work add` and `team` warn about a check program that cannot be found.
+
 ## 1.0.0rc122
 
 - `web`, `desktop-apps` and `ourfree` reject a port outside 1-65535.
