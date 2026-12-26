@@ -52,6 +52,12 @@ def member(text, default_model='free'):
     return engine, model.strip() or default
 
 
+def resting_until(members):
+    """When the first account frees up, if every member is waiting on one; else 0."""
+    waits = [limits.until(key) if (key := account_key(*row)) else 0 for row in members]
+    return min(waits) if waits and all(waits) else 0
+
+
 def prompt_for(task, members, turn, reports):
     engine = members[turn % len(members)][0]
     lines = [
@@ -148,6 +154,8 @@ def collaborate(task, members, rounds=1, timeout=3600, checks=()):
     if reports:
         from codelaboon.task_conversation import save_reply
         save_reply(reports[-1]['report'])
+    if not reports and resting_until(members):
+        print('No member ran: every account in the team is waiting out its usage limit.', flush=True)
     print(f"Team finished: {'signed off' if done else 'no sign-off'}; "
           f"checks {('passed' if passed else 'failed') if checks else 'not requested'}. Report: {home / 'report.json'}")
     return 0 if succeeded else 1

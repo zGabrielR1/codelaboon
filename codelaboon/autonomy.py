@@ -188,6 +188,13 @@ def prepare(root, task):
     if not mission.get('models') or stale:
         mission['models'], mission['models_at'] = candidates(task), time.time()
         save(root, task, mission)
+    team = (task.get('swarm') or {}).get('team')
+    if team:
+        # A team of used-up accounts would only burn cycles; wait for the first to reset.
+        from codelaboon.team import member, resting_until
+        wait_until = resting_until([member(item, task['swarm'].get('model') or 'free') for item in team])
+        if wait_until:
+            return task, wait_until
     model = pick(root, task, mission, mission['directive'].get('role', 'coder'))
     if model is None:
         limit = (task.get('swarm') or {}).get('hourly_limit') or 0

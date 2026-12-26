@@ -8,7 +8,7 @@ from codelaboon import __version__, engine_tasks, external_engines, grok_engine,
 
 class GrokBuild(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc133')
+        self.assertEqual(__version__, '1.0.0rc134')
 
     def test_own_account_unless_a_codelaboon_model_is_named(self):
         with mock.patch.dict(os.environ, {}, clear=True):

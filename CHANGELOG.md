@@ -1,3 +1,7 @@
+## 1.0.0rc134
+
+- A non-stop mission waits, instead of spinning, when every account in its team is used up.
+
 ## 1.0.0rc133
 
 - A team skips an engine whose own account reached its usage limit, for an hour.
