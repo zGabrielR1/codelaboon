@@ -17,9 +17,10 @@ class BrowserLoginTests(unittest.TestCase):
         self.addCleanup(environment.stop)
 
     def test_login_opens_the_profile_headless_chat_uses_and_marks_it(self):
-        process = Mock(**{"poll.return_value": 0})
+        process = Mock(**{"poll.return_value": None})
         with patch.object(bh.HeadlessBrowser, "_find_chromium", return_value="chrome"), \
                 patch("subprocess.Popen", return_value=process) as popen, \
+                patch.object(bh, "LOGIN_WINDOW_SECONDS", 0.0), \
                 patch("builtins.input", return_value=""), patch("builtins.print"):
             bh.login("deepseek", label="DeepSeek", start_url="https://example.invalid")
         command = popen.call_args.args[0]

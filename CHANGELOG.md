@@ -1,3 +1,8 @@
+## 1.0.0rc140
+
+- Signing in to a chat website is only recorded when its window really opened and stayed open.
+- If that website is busy or its window is already open, the sign-in command says so at once.
+
 ## 1.0.0rc139
 
 - A browser that an interrupted run left open no longer blocks that chat website, and none is left running.

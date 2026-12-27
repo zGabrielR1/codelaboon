@@ -452,19 +452,37 @@ def _login_marker(site: str, engine: str = "chromium") -> Path:
     return profile_dir(site) / ("own-sign-in-firefox" if engine == "firefox" else "own-sign-in")
 
 
+# Nobody signs in faster than this, so a window gone by then never was a sign-in.
+LOGIN_WINDOW_SECONDS = 3.0
+
+
 def login(site: str, *, label: str, start_url: str, interactive: bool = True) -> None:
     """Open the site's Codelaboon profile in a visible window so the user can sign in."""
     kind, binary = HeadlessBrowser(site)._find_browser()
     user_data = profile_dir(site) / kind
     _private_dir(user_data)
-    print(f"A {kind.title()} window is opening. Sign in to {label}, then close that window.")
     if kind == "firefox":
-        browser_firefox.write_preferences(user_data)
         command = browser_firefox.command(binary, user_data, start_url)
     else:
         command = [str(binary), f"--user-data-dir={user_data}", "--no-first-run",
                    "--no-default-browser-check", "--disable-background-mode", start_url]
-    process = subprocess.Popen(command)
+    # A browser that finds its profile open hands the address over and exits, which would look
+    # like a finished sign-in. Holding the site's lock also keeps requests out until ours has it.
+    with browser_sessions.file_lock(site, timeout=5.0):
+        if browser_process.locked(user_data) is not False and not browser_process.clear(user_data) \
+                and browser_process.locked(user_data):
+            raise BrowserChatError(f"A {kind.title()} window for {label} is already open. Finish signing in there, "
+                                   "or close it and try again.")
+        if kind == "firefox":
+            browser_firefox.write_preferences(user_data)
+        print(f"A {kind.title()} window is opening. Sign in to {label}, then close that window.")
+        process = subprocess.Popen(command)
+        deadline = time.monotonic() + LOGIN_WINDOW_SECONDS
+        while process.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.1)
+        if process.poll() is not None:
+            raise BrowserChatError(f"The {kind.title()} window closed at once, so no sign-in was saved. If another "
+                                   f"window for {label} is open, close it and try again.")
     if interactive:
         input("Press Enter here after you have closed the window... ")
         if process.poll() is None:
