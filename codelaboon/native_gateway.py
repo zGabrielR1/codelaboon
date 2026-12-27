@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import queue
 import secrets
+import select
 import socket
 import tempfile
 import sys
@@ -27,6 +28,23 @@ from codelaboon.streaming import stream_bytes
 COMPATIBLE = {"ourfree", "kilo", "pollinations", "openrouter", "nvidia", "luna", "chatgpt",
               "local", "openrouter_free", "freeai", "mistral_labs", "groq", "cerebras", "wusrouter", "howtofix", "copilot", "claude", "claude_browser", "chatgpt_browser", "muse", "gemini_browser", "grok_browser", "kimi", "deepseek", "glm", "gemini", "freebuff", "zai_free", "vercel", "vercel_free"}
 FREE_COMPATIBLE = {"freeai", "mistral_labs", "ourfree", "kilo", "pollinations", "openrouter_free", "freebuff", "zai_free", "vercel_free", "kimi", "deepseek", "glm"}
+
+
+# The connection of the engine that the current thread is answering.
+requester = threading.local()
+
+
+def hung_up():
+    """Whether the engine has closed that connection, so nobody would read the reply."""
+    connection = getattr(requester, "connection", None)
+    if connection is None:
+        return False
+    try:
+        return bool(select.select([connection], [], [], 0)[0]) and not connection.recv(1, socket.MSG_PEEK)
+    except ConnectionError:
+        return True
+    except (OSError, ValueError):
+        return False
 
 
 def is_compatible(name, provider):
@@ -516,6 +534,8 @@ class Gateway:
             if getattr(provider, "browser_chat", False) is True:
                 if api != "chat":
                     raise ValueError("Browser chat requires Chat Completions, Messages, or Responses.")
+                from providers import browser_headless
+                browser_headless.last.hung_up = hung_up
                 try:
                     return provider.engine_response(model, body)
                 except ValueError as error:
@@ -688,6 +708,9 @@ def handler(gateway):
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
+            if status == 400:
+                # Engines otherwise keep repeating a request whose error mentions a limit.
+                self.send_header("x-should-retry", "false")
             self.end_headers()
             self.wfile.write(data)
 
@@ -773,6 +796,7 @@ def handler(gateway):
                     body = dict(body, model=google, stream=operation == "streamGenerateContent")
                 if not isinstance(body, dict) or not isinstance(body.get("model"), str):
                     raise ValueError("Expected an object with a model")
+                requester.connection = self.connection
                 response = gateway.request(body, api)
             except FreeRoutingUnavailable as error:
                 data=json.dumps({'type':'error','error':{'type':'overloaded_error','message':str(error),'retry_after':error.retry_after}}).encode()

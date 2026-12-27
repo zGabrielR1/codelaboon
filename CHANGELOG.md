@@ -1,3 +1,12 @@
+## 1.0.0rc139
+
+- A browser that an interrupted run left open no longer blocks that chat website, and none is left running.
+- On Windows, an open sign-in window is reported at once instead of after 45 seconds.
+- A mission's orchestrator keeps one chat on a chat website instead of opening a new one every step.
+- Engines no longer spend website messages on naming conversations.
+- Replies read from chat websites keep their headings, which OpenCode needs to continue a long task.
+- OpenCode stops at once on a used-up model, so a mission moves to the next one without a long wait.
+
 ## 1.0.0rc138
 
 - A mission whose models are all resting no longer holds up the background worker while it crawls the web.

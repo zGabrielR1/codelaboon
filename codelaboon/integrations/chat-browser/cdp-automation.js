@@ -236,7 +236,8 @@
     const specific = current.composer ? pick(current.composer) : null;
     return specific || genericComposer();
   }
-  // Keep code blocks fenced so tool calls and code survive the trip back.
+  // Keep code blocks fenced so tool calls and code survive the trip back, and headings marked:
+  // engines reject a summary without the headings they asked for.
   function markdown(node) {
     if (node.nodeType === 3) return node.textContent;
     if (node.nodeType !== 1) return "";
@@ -250,12 +251,13 @@
     const text = [...node.childNodes].map(markdown).join("");
     if (tag === "LI") return "- " + text.trim() + "\n";
     if (tag === "TD" || tag === "TH") return text.trim() + " | ";
-    return /^(P|DIV|UL|OL|H[1-6]|TR|TABLE|BLOCKQUOTE|SECTION)$/.test(tag) ? text + "\n" : text;
+    if (/^H[1-6]$/.test(tag)) return text.trim() ? `\n${"#".repeat(tag[1])} ${text.trim()}\n` : "";
+    return /^(P|DIV|UL|OL|TR|TABLE|BLOCKQUOTE|SECTION)$/.test(tag) ? text + "\n" : text;
   }
   // "Thought for 3 seconds" style labels are page chrome, not part of the reply.
-  const THOUGHT_LABEL = /^\s*(Thought for|Pensou por|Reasoned for|Pensado durante|已思考)[^\n]{0,40}\n+/i;
+  const THOUGHT_LABEL = /^\s*(?:#+ )?(Thought for|Pensou por|Reasoned for|Pensado durante|已思考)[^\n]{0,40}\n+/i;
   // Heading Gemini adds for screen readers.
-  const SPOKEN_LABEL = /^\s*(O Gemini disse|Gemini said)[ \t]*\n+/i;
+  const SPOKEN_LABEL = /^\s*(?:#+ )?(O Gemini disse|Gemini said)[ \t]*\n+/i;
   function nodeText(node) {
     return rawNodeText(node).replace(SPOKEN_LABEL, "").replace(THOUGHT_LABEL, "").trim();
   }
@@ -264,7 +266,7 @@
     const exclude = (current && current.excludeResponse) || [];
     const holds = selector => { try { return !!node.querySelector(selector); } catch (error) { return false; } };
     // Dropping parts means reading a copy, which has no layout: keep its line breaks by walking the markup.
-    if (holds("pre") || exclude.some(holds)) {
+    if (holds("pre,h1,h2,h3,h4,h5,h6") || exclude.some(holds)) {
       const clone = node.cloneNode(true);
       // Unlike innerText, walking the markup also reads hidden elements; drop them.
       const copies = [...clone.querySelectorAll("*")];
@@ -512,7 +514,7 @@
   const bare = text => String(text || "").replace(/[^\p{L}\p{N}]+/gu, "");
   const CHROME = 'nav,aside,header,footer,button,form,textarea,input,script,style,svg,[role="button"],' +
     '[role="navigation"],[role="alert"],[role="status"],[role="banner"],[role="complementary"],[role="dialog"]';
-  const PLACEHOLDER = /^(thinking|pensando|typing|digitando|generating|gerando|searching|working)[.\u2026 ]*$/i;
+  const PLACEHOLDER = /^(?:#+ )?(thinking|pensando|typing|digitando|generating|gerando|searching|working)[.\u2026 ]*$/i;
   function remember(prompt) {
     seen = new WeakSet([...document.querySelectorAll("body *")].filter(el => squash(el.textContent)));
     sentPrompt = squash(prompt);

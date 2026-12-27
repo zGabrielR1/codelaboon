@@ -12,12 +12,12 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import sys
 import time
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
+from providers import browser_process
 from providers.browser_cdp import CDPBridgeError, CDPError, _WebSocket, normalize_cookie
 
 FAMILY = ("firefox", "librewolf", "waterfox", "floorp", "zen")
@@ -76,10 +76,9 @@ def start(binary: Path, profile: Path, log_path: Path, *, headless: bool, timeou
     """Launch Firefox and return ``(process, log handle, client)``."""
     write_preferences(profile)
     handle = log_path.open("ab")
-    process = subprocess.Popen(
+    process = browser_process.start(
         command(binary, profile, *(["--headless"] if headless else []),
-                "--remote-debugging-port", "0", "about:blank"),
-        stdin=subprocess.DEVNULL, stdout=handle, stderr=subprocess.STDOUT, close_fds=True)
+                "--remote-debugging-port", "0", "about:blank"), handle)
     deadline = time.monotonic() + timeout
     try:
         while time.monotonic() < deadline:
@@ -94,6 +93,7 @@ def start(binary: Path, profile: Path, log_path: Path, *, headless: bool, timeou
         raise CDPError("Firefox did not open its automation port in time.")
     except Exception:
         process.kill()
+        browser_process.release(process)
         handle.close()
         raise
 
@@ -139,6 +139,10 @@ class BiDiClient:
                 raise CDPError(f"{method}: {data.get('message') or data.get('error')}")
             result = data.get("result")
             return result if isinstance(result, dict) else {}
+
+    def quit(self) -> None:
+        """Ask the browser to exit without reading: another thread may own the replies."""
+        self.ws.send_text('{"id": 0, "method": "browser.close", "params": {}}')
 
     def open_page(self) -> "BiDiSession":
         context = self.call("browsingContext.create", {"type": "tab"}).get("context")

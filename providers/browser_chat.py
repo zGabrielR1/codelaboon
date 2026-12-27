@@ -200,8 +200,13 @@ class BaseBrowserChatProvider(BaseProvider):
         except (KeyError, ValueError):
             return SITE_REGISTRY[self.site_id]["context_chars"]
 
-    def _converse(self, model, messages, *, tools=None, tool_choice=None, session=None, background=False, **_):
-        """Return ``(text, tool_calls)`` for one turn of a conversation."""
+    def _converse(self, model, messages, *, tools=None, tool_choice=None, session=None, background=False,
+                  update=None, **_):
+        """Return ``(text, tool_calls)`` for one turn of a conversation.
+
+        With ``update`` the session keeps one lasting chat: ``messages`` open it, or a
+        fresh one once it is full or gone, and otherwise only ``update`` is typed there.
+        """
         if not self.validate_api_key():
             raise ValueError(f"Run {self._setup_command()} to enable the browser provider.")
         if model != MODEL and not (model.startswith(PICKED) and model[len(PICKED):].strip()):
@@ -221,18 +226,27 @@ class BaseBrowserChatProvider(BaseProvider):
             guide = browser_protocol.tool_instructions(
                 functions, required=required, budget=self._message_limit() // 2)
         session = session or os.environ.get("CODELABOON_BROWSER_SESSION", "")
+        text_only = browser_protocol.wants_text(rows)
 
-        stored, seen = browser_sessions.resume(self.site_id, session, model, rows, names)
+        lasting = browser_sessions.key(self.site_id, session, model, []) if update else None
+        if lasting:
+            stored, seen = browser_sessions.find(lasting), 0
+        else:
+            stored, seen = browser_sessions.resume(self.site_id, session, model, rows, names)
         url = stored["url"] if stored else None
         if url:
-            prompt = browser_protocol.render(rows[seen:], continuing=True)
+            prompt = update or browser_protocol.render(rows[seen:], continuing=True)
             used = stored.get("chars", 0)
-            if used + len(prompt) > self._context_limit():
-                prompt, url, used = self._compact(url, rows, seen, guide, background), None, 0
+            # An engine that is about to summarise its history itself needs no handoff first.
+            room = self._context_limit() // 10 if text_only else 0
+            if used + len(prompt) > self._context_limit() + room:
+                # ``messages`` already hold all that a new lasting chat has to know.
+                prompt = self._opening(rows, guide) if lasting else self._compact(url, rows, seen, guide, background)
+                url, used = None, 0
         else:
             prompt, used = self._opening(rows, guide), 0
         closing = browser_protocol.reminder(
-            required=tool_choice == "required", continuing=bool(url)) if functions else ""
+            required=tool_choice == "required", continuing=bool(url)) if functions and not text_only else ""
         prompt = browser_protocol.shorten(prompt, self._message_limit() - len(closing))
         if not prompt.strip():
             raise ValueError(f"{self.site_label} browser chat requires a nonempty prompt.")
@@ -246,8 +260,9 @@ class BaseBrowserChatProvider(BaseProvider):
             if not url or "saved chat could not be reopened" not in str(error):
                 raise
             # The chat was deleted on the website: rebuild it from the full history.
+            closing = closing and browser_protocol.reminder(required=tool_choice == "required")
             prompt, used = browser_protocol.shorten(
-                self._opening(rows, guide), self._message_limit() - 700) + browser_protocol.reminder(), 0
+                self._opening(rows, guide), self._message_limit() - len(closing)) + closing, 0
             options.pop("resume_url")
             reply = self._bridge(prompt, background=background, **options)
         text, calls = browser_protocol.parse_tool_calls(reply, set(names)) if names else (reply, [])
@@ -256,8 +271,8 @@ class BaseBrowserChatProvider(BaseProvider):
         if chat_url and chat_url.rstrip("/") == SITE_REGISTRY[self.site_id]["start_url"].rstrip("/"):
             chat_url = None  # The page has no address of its own to return to.
         browser_sessions.remember(
-            browser_sessions.key(self.site_id, session, model, answered, names),
-            chat_url, used + len(prompt) + len(reply), self.site_id)
+            lasting or browser_sessions.key(self.site_id, session, model, answered, names),
+            chat_url, used + len(prompt) + len(reply), self.site_id, lasting=bool(lasting))
         return text, calls
 
     def _message_limit(self):
@@ -288,6 +303,9 @@ class BaseBrowserChatProvider(BaseProvider):
 
     def engine_response(self, model, body):
         """Answer the engine gateway, returning tool calls when the model asks for them."""
+        title = browser_protocol.conversation_title(body.get("messages"), body.get("tools"))
+        if title:
+            return browser_protocol.completion_response(body, title)
         text, calls = self._converse(
             model, body.get("messages", []), tools=body.get("tools"),
             tool_choice=body.get("tool_choice"), background=True)

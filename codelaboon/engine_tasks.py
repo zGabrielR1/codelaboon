@@ -81,6 +81,8 @@ def run(engine, model, prompt_file, runtime):
         return run_task(model,prompt_file,runtime)
     arguments=command(engine,model,prompt_file)
     env=dict(os.environ,CODELABOON_NATIVE_DIR=str(runtime/engine),CODELABOON_TASK_MODEL=model.removeprefix('codelaboon/'),CODELABOON_HEADLESS_TASK='1')
+    # Workers given the same instruction must not end up in each other's website chat.
+    env.setdefault('CODELABOON_BROWSER_SESSION',str(runtime))
     source=Path(__file__).with_name('cli.py')
     process=subprocess.Popen([sys.executable,str(source),'tui','--engine',engine,'--',*arguments],
         stdout=subprocess.PIPE,stderr=sys.stderr,text=True,encoding='utf-8',errors='replace',env=env,start_new_session=os.name!='nt')

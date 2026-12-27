@@ -202,6 +202,12 @@ A member without its own model follows the orchestrator's choice, including its
 switch to another model when one reaches a limit. In the web interface, fill
 **Team of engines** in a new task.
 
+A mission can run entirely on chat websites, such as `deepseek/web-default`
+above. The orchestrator keeps one chat there for the whole mission, and each
+assignment gets a chat of its own. When a worker's chat is full, it is asked for
+a summary, which opens the next one; the orchestrator's next chat starts from
+the mission's saved state.
+
 ## Free account lane first
 
 The priority lane is genuinely free access. `codelaboon login freebuff` signs in to
@@ -312,7 +318,8 @@ it, then run `codelaboon claude-browser test`. The sign-in is kept in an
 isolated Codelaboon profile.
 
 Headless chat runs on an installed Chrome, Chromium, Edge, or Brave, driven
-over the Chrome DevTools Protocol, or on an existing CDP endpoint set with
+over the Chrome DevTools Protocol, on Firefox when none of those is installed,
+or on an existing CDP endpoint set with
 `CODELABOON_BROWSER_CDP_URL` (and optional `CODELABOON_BROWSER_CDP_TOKEN`).
 
 Signing in with `login` is the recommended route. Without it, Codelaboon imports

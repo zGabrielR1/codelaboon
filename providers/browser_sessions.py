@@ -93,13 +93,17 @@ def resume(site, session, model, rows, tool_names=()):
     return None, 0
 
 
-def remember(identity, url, chars, site):
+def remember(identity, url, chars, site, *, lasting=False):
     if not url:
         return
     with file_lock("sessions", timeout=30.0):
         stored = _load()
         stored[identity] = {"url": url, "chars": chars, "site": site, "updated": time.time()}
-        for old in sorted(stored, key=lambda name: stored[name].get("updated", 0))[:-MAX_ENTRIES]:
+        if lasting:
+            stored[identity]["lasting"] = True
+        # Busy workers add an entry per reply; those must not push out a mission's lasting chat.
+        order = sorted(stored, key=lambda name: (bool(stored[name].get("lasting")), stored[name].get("updated", 0)))
+        for old in order[:-MAX_ENTRIES]:
             del stored[old]
         target = _directory() / "sessions.json"
         temporary = target.with_suffix(".tmp")

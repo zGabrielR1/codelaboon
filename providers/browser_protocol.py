@@ -7,6 +7,7 @@ normal ``tool_calls`` entry.  The engine executes it under its own permissions.
 """
 
 import json
+import re
 import secrets
 import time
 
@@ -189,6 +190,48 @@ def parse_tool_calls(text, allowed):
             after = after[3:].lstrip()
         text = "\n".join(filter(None, [before, after]))
     return text.strip(), calls
+
+
+NO_TOOLS = re.compile(r"\b(?:do not|don['\u2019]t|without)\b[^.\n]{0,40}\b(?:call|us|invok)\w*\s+(?:any\s+)?tools?\s*(?:[.!;,\n]|$)", re.I)
+
+
+def wants_text(rows):
+    """Whether the last message rules out tool calls, as an engine's own request for a summary does."""
+    return rows[-1]["role"] == "user" and bool(NO_TOOLS.search(rows[-1]["content"][-1000:]))
+
+
+NAMING = re.compile(r"\b(?:generat|writ|creat|reply|respon|output|nam)\w*\b[^.]{0,60}\btitle\b", re.I)
+NAMED = re.compile(r"\b(?:conversation|thread|session|chat)s?\b", re.I)
+
+
+def conversation_title(messages, tools=None):
+    """A name for the conversation when an engine asks for nothing else, otherwise "".
+
+    Engines have every new conversation named by the model.  On a chat website that
+    would open a second chat and spend one of the account's messages on it.
+    """
+    if tools:
+        return ""
+    texts = {"system": [], "user": []}
+    for message in messages or []:
+        if not isinstance(message, dict) or message.get("role") not in texts:
+            return ""
+        try:
+            texts[message["role"]].append(content_text(message.get("content"), "The"))
+        except ValueError:
+            return ""
+    rules = "\n".join(texts["system"])
+    if not (NAMING.search(rules[:600]) and NAMED.search(rules[:600])) or "json" in rules.lower():
+        return ""
+    said = re.sub(r"(?s)<file\b.*?(?:</file>|$)", " ", "\n".join(texts["user"]))
+    for line in re.sub(r"</?\w+>", "\n", said).splitlines():
+        line = " ".join(line.strip(" \t#>*`\"").split())
+        if not line or NAMING.search(line) or re.match(r"(?i)here (?:is|are) the\b|reply with\b", line):
+            continue  # The engine's own framing, not what the user wrote.
+        if len(line) > 50:
+            line = line[:50].rsplit(" ", 1)[0].rstrip(" ,;:-") + "…"
+        return line.rstrip(".") or "New conversation"
+    return "New conversation"
 
 
 def completion_response(body, text, calls=()):

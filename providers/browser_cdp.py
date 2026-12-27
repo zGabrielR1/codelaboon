@@ -260,6 +260,10 @@ class CDPClient:
             result = data.get("result")
             return result if isinstance(result, dict) else {}
 
+    def quit(self) -> None:
+        """Ask the browser to exit without reading: another thread may own the replies."""
+        self.ws.send_text('{"id": 0, "method": "Browser.close"}')
+
     def close(self) -> None:
         self.ws.close()
 

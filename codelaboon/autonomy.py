@@ -10,6 +10,7 @@ so a mission never moves to a paid model on its own.
 """
 
 import contextlib
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -251,7 +252,8 @@ def prompt_section(root, task):
 
 # ---------------------------------------------------------------- orchestrator
 
-def ask(provider_map, model, messages, session):
+def ask(provider_map, model, messages, session, update=None):
+    """``update`` is what a chat website that still has this session open needs to be told."""
     if model == 'free':
         from codelaboon.free_auto import chat
         return chat({name: value for name, value in provider_map.items() if name != 'local'},
@@ -259,7 +261,7 @@ def ask(provider_map, model, messages, session):
     name, _, identifier = model.partition('/')
     provider = provider_map[name]
     if getattr(provider, 'browser_chat', False) is True:
-        return provider.chat(identifier, messages, session=session, background=True)
+        return provider.chat(identifier, messages, session=session, background=True, update=update)
     return provider.chat(identifier, messages, max_tokens=4096)
 
 
@@ -292,13 +294,22 @@ def orchestrator_messages(task, mission, report, outcome):
         '"role_models": {"role": "provider/model"}, "next_orchestrator": "provider/model"}. '
         'role_models and next_orchestrator are optional and must come from the listed models; prefer the most '
         'reliable and capable one, and switch when a model keeps failing or is near its limit.')
-    history = '\n'.join(f"{row['number']}. [{row['role']}, {row['model']}] {row['title']}: {row['outcome']}"
-                        for row in mission['history'][-20:])
     user = (f"Goal:\n{task['prompt'][:8000]}\n\nScope: {task.get('scope') or 'the project directory'}\n"
-            f"Models: {', '.join(mission.get('models') or [])}\n\nMemory:\n{mission.get('memory', '')}\n\n"
-            f"Assignments so far:\n{history or 'none'}\n\nLast assignment: {json.dumps(mission['directive'])}\n"
-            f"Outcome: {outcome}\n\nWorker report:\n{report[-12000:]}")
+            + orchestrator_update(mission, report, outcome))
     return [{'role': 'system', 'content': system}, {'role': 'user', 'content': user}]
+
+
+def orchestrator_update(mission, report, outcome, since=None):
+    """The state of the mission, or only the assignments after ``since`` for a chat that knows the rest."""
+    rows = [row for row in mission['history'] if since is None or row['number'] > since][-20:]
+    history = '\n'.join(f"{row['number']}. [{row['role']}, {row['model']}] {row['title']}: {row['outcome']}" for row in rows)
+    text = (f"Models: {', '.join(mission.get('models') or [])}\n\nMemory:\n{mission.get('memory', '')}\n\n"
+            f"Assignments {'so far' if since is None else 'since your last answer'}:\n{history or 'none'}\n\n"
+            f"Last assignment: {json.dumps(mission['directive'])}\nOutcome: {outcome}\n\nWorker report:\n{report[-12000:]}")
+    if since is not None:
+        text += ('\n\nThe goal, its scope and your role are unchanged. '
+                 'Reply with one JSON object in the same format as before, holding the next directive.')
+    return text
 
 
 def fallback(mission):
@@ -361,10 +372,16 @@ def advance(root, task, report, record, provider_map=None):
     order = list(dict.fromkeys(([preferred] if preferred else []) + mission['models']))
     decision, chosen = None, ''
     messages = orchestrator_messages(task, mission, report, outcome)
+    # On a chat website each orchestrator keeps one chat for the mission, until its goal or rules change.
+    rules = json.dumps([messages[0]['content'], task['prompt'], task.get('scope')])
+    session = f"orchestrator:{task['id']}:{hashlib.sha256(rules.encode('utf-8', 'replace')).hexdigest()[:16]}"
+    told = mission.get('told') or {}
     for model in available(root, task, order)[:4]:
         try:
             used(root, model)
-            decision, chosen = parse_decision(ask(provider_map, model, messages, 'orchestrator:' + task['id'])), model
+            update = orchestrator_update(mission, report, outcome, told.get(model, -1))
+            decision, chosen = parse_decision(ask(provider_map, model, messages, session, update)), model
+            mission['told'] = {**told, model: mission['number']}
             break
         except Exception as error:
             penalize(root, model, classify(error))

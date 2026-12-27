@@ -11,6 +11,7 @@ or an explicit export.
 
 from __future__ import annotations
 
+import atexit
 import http.client
 import json
 import os
@@ -26,7 +27,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from codelaboon.paths import config_dir
-from providers import browser_cookies, browser_custom, browser_firefox, browser_sessions
+from providers import browser_cookies, browser_custom, browser_firefox, browser_process, browser_sessions
 from providers.browser_cdp import (
     CDPBridgeError,
     CDPClient,
@@ -58,8 +59,23 @@ class BrowserChatError(ValueError):
     """The signed-in chat page could not complete the request."""
 
 
-# The chat URL of the last reply on this thread, so a conversation can be resumed.
+# ``last.url`` is the chat of the last reply on this thread, so a conversation can be resumed.
+# ``last.hung_up`` tells whether whoever asked for the current one is still waiting.
 last = threading.local()
+_open: set["HeadlessBrowser"] = set()
+
+
+@atexit.register
+def _close_all() -> None:
+    """An engine may exit while a request of its is still running: take its browser along."""
+    for browser in list(_open):
+        browser.quit()
+
+
+def _still_wanted() -> None:
+    hung_up = getattr(last, "hung_up", None)
+    if hung_up and hung_up():
+        raise BrowserChatError("The engine that asked is no longer waiting, so this request was dropped.")
 
 
 def headless_enabled() -> bool:
@@ -188,23 +204,35 @@ class HeadlessBrowser:
                 raise BrowserUnavailableError(str(error)) from error
             return self
 
-        kind = "chosen"
         try:
             kind, binary = self._find_browser()
-            if kind == "firefox":
-                self._start_firefox(binary)
-            else:
-                self._start_chromium(binary)
-        except Exception as error:
-            self.close()
-            message = str(error) if isinstance(error, BrowserUnavailableError) else (
-                f"Could not start the {kind} browser: {error}"
-            )
+        except BrowserUnavailableError as error:
             raise BrowserUnavailableError(
-                f"No headless browser engine is available. {message} "
+                f"No headless browser engine is available. {error} "
                 "Set CODELABOON_BROWSER_CDP_URL to an existing CDP endpoint, "
                 "or install Chrome, Chromium, Edge, Brave, or Firefox."
             ) from error
+        launch = self._start_firefox if kind == "firefox" else self._start_chromium
+        profile = profile_dir(self.site) / kind
+        # A second browser on an open profile only hangs. End one that an interrupted run left behind.
+        if browser_process.locked(profile) is not False and not browser_process.clear(profile) \
+                and browser_process.locked(profile):
+            raise BrowserChatError(
+                f"A {kind.title()} window opened by Codelaboon for this site, such as the one for signing in, "
+                "is still open. Close it, then try again.")
+        try:
+            try:
+                launch(binary)
+            except Exception:
+                self.close()
+                if not browser_process.clear(profile):
+                    raise
+                self._closed = False
+                launch(binary)
+        except Exception as error:
+            self.close()
+            raise BrowserUnavailableError(f"Could not start the {kind.title()} browser: {error}") from error
+        _open.add(self)
         return self
 
     def _find_browser(self) -> tuple[str, Path]:
@@ -316,16 +344,7 @@ class HeadlessBrowser:
         active_port.unlink(missing_ok=True)
         self.log_handle = log_path.open("ab")
         _private_file(log_path)
-        try:
-            self.process = subprocess.Popen(
-                command,
-                stdin=subprocess.DEVNULL,
-                stdout=self.log_handle,
-                stderr=subprocess.STDOUT,
-                close_fds=True,
-            )
-        except OSError as error:
-            raise BrowserUnavailableError(f"Could not start the Chromium browser: {error}") from error
+        self.process = browser_process.start(command, self.log_handle)
         deadline = time.monotonic() + self.startup_timeout
         endpoint = None
         while time.monotonic() < deadline:
@@ -333,7 +352,8 @@ class HeadlessBrowser:
             if status is not None:
                 tail = _read_tail(log_path)
                 raise BrowserUnavailableError(
-                    f"The Chromium browser exited during startup with status {status}. {tail}".strip()
+                    f"It exited during startup with status {status}. "
+                    f"Close other windows using this Codelaboon profile and retry. {tail}".strip()
                 )
             if active_port.is_file():
                 try:
@@ -347,14 +367,30 @@ class HeadlessBrowser:
         if not endpoint:
             tail = _read_tail(log_path)
             raise BrowserUnavailableError(
-                f"The Chromium browser did not expose a CDP endpoint in time. {tail}".strip()
+                f"It did not expose a CDP endpoint in time. {tail}".strip()
             )
         self.endpoint = endpoint
         self.engine = "chromium"
         try:
             self.client = CDPClient(endpoint, connect_timeout=15.0)
         except CDPError as error:
-            raise BrowserUnavailableError(f"Could not connect to the Chromium browser: {error}") from error
+            raise BrowserUnavailableError(f"Could not connect to it: {error}") from error
+
+    def quit(self) -> None:
+        """End the browser although another thread may still be waiting for a reply from it."""
+        process, client = self.process, self.client
+        if process is None:
+            return
+        try:
+            if process.poll() is None:
+                client.quit()  # Politely first, so the profile is written to disk.
+                process.wait(timeout=5.0)
+        except Exception:
+            try:
+                process.kill()
+            except OSError:
+                pass
+        browser_process.release(process)
 
     def diagnostics(self) -> str:
         """Short engine state for error messages; read before close()."""
@@ -371,6 +407,7 @@ class HeadlessBrowser:
         if self._closed:
             return
         self._closed = True
+        _open.discard(self)
         client, self.client = self.client, None
         if client is not None and self.process is not None:
             try:
@@ -398,6 +435,7 @@ class HeadlessBrowser:
                             pass
             except OSError:
                 pass
+            browser_process.release(process)
         if self.log_handle is not None:
             try:
                 self.log_handle.close()
@@ -553,11 +591,12 @@ def _challenge_error(label: str) -> BrowserChatError:
 def _reject_site_error(site: str, label: str, reply: str) -> None:
     """Raise when the whole reply is the site's own failure message, not an answer."""
     from providers.browser_sites import SITES
-    lowered = reply.lower()
+    opening = reply.lstrip("# ")  # Sites may set the notice as a title.
+    lowered = opening.lower()
     if len(reply) < 300 and lowered.startswith(_LIMIT_NOTICES) and any(word in lowered for word in _LIMIT_WORDS):
         raise BrowserLimitError(f'{label} rate limit reached: "{reply}"')
     marks = (SITES.get(site) or {}).get("error_replies") or ()
-    if len(reply) < 160 and reply.startswith(tuple(marks) or ("\0",)):
+    if len(reply) < 160 and opening.startswith(tuple(marks) or ("\0",)):
         raise BrowserChatError(
             f'{label} answered with its own error instead of a reply: "{reply}" '
             "Retry in a moment. If it keeps happening, run the login command again.")
@@ -642,6 +681,7 @@ def _run_chat(
         login_detected = False
         last_page_error: CDPBridgeError | None = None
         while time.monotonic() < deadline:
+            _still_wanted()
             try:
                 snapshot = _snapshot(session)
                 last_page_error = None
@@ -708,6 +748,7 @@ def _run_chat(
         prompt_text = prompt.strip()
         replaced = 0
         while time.monotonic() < reply_deadline:
+            _still_wanted()
             try:
                 snap = _snapshot(session)
             except (CDPBridgeError, CDPError) as error:
@@ -819,6 +860,7 @@ def chat(
     last.url = None
     extra = {name: value for name, value in (("resume_url", resume_url), ("model", model)) if value}
     with browser_sessions.file_lock(site):
+        _still_wanted()  # It may have waited a long time for its turn.
         with HeadlessBrowser(site, start_url=start_url) as browser:
             return _run_chat(
                 browser,

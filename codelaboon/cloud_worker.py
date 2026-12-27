@@ -53,7 +53,7 @@ def agent(model, prompt_file, runtime, engine="jcode"):
                    prompt_file.read_text(encoding="utf-8")]
         process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=sys.stderr,
                                    text=True, encoding="utf-8", errors="replace",start_new_session=os.name!='nt',
-                                   env=dict(os.environ,CODELABOON_HEADLESS_TASK='1'))
+                                   env={'CODELABOON_BROWSER_SESSION':str(runtime),**os.environ,'CODELABOON_HEADLESS_TASK':'1'})
         try:
             output, _ = process.communicate()
         except BaseException:
