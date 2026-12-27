@@ -90,7 +90,9 @@ def classify(text):
         return 'rate_limited'
     if any(mark in value for mark in ('403', 'blocked', 'access denied', 'verification check', 'captcha')):
         return 'blocked'
-    if any(mark in value for mark in ('401', 'unauthorized', 'not signed in', 'invalid api key', 'no credential')):
+    if any(mark in value for mark in ('401', 'unauthorized', 'not signed in', 'invalid api key', 'no credential',
+                                      # A website's own model menu, which this account cannot use for that model.
+                                      'does not let this account use', 'this account may not include', 'no single model named')):
         return 'auth'
     if any(mark in value for mark in ('context length', 'context_length', 'maximum context', 'too long',
                                       'prompt is too large')):

@@ -751,6 +751,8 @@ def _run_chat(
             error = sent.get("error") if isinstance(sent.get("error"), str) else "The chat page rejected the prompt."
             if "not signed in" in error.lower():
                 raise _login_error(site, label)
+            if sent.get("usageLimit") is True:  # The model is greyed out in the site's menu.
+                raise BrowserLimitError(f'{label} rate limit reached: {error}')
             try:  # A used-up account often just disables the send button.
                 notice = _limit_notice(_snapshot(session))
             except (CDPBridgeError, CDPError):
@@ -912,6 +914,9 @@ def list_models(*, site: str, label: str, start_url: str) -> list[str]:
                     raise BrowserChatError(f"{label} chat box did not appear.")
                 value = session.evaluate("globalThis.__codelaboon.models()", timeout=30.0)
                 names = value.get("models") if isinstance(value, dict) else None
+                if not names:
+                    reason = value.get("error") if isinstance(value, dict) else ""
+                    raise BrowserChatError(f"{reason or f'{label} did not list any models.'}{_save_outline(session, site)}")
                 return [name for name in names or [] if isinstance(name, str)]
             except (CDPBridgeError, CDPError) as error:
                 raise BrowserChatError(f"Could not read {label} models: {error}") from error

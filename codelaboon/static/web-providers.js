@@ -13,7 +13,7 @@
     if (!response.ok) throw Error(value.error || 'Request failed');
     return value;
   };
-  const KEYS = ['composer', 'send', 'response', 'stop', 'signedOut', 'modelSwitcher'];
+  const KEYS = ['composer', 'send', 'response', 'stop', 'signedOut', 'modelSwitcher', 'modelItem'];
 
   async function refresh() {
     const { sites } = await call('/api/web-providers');

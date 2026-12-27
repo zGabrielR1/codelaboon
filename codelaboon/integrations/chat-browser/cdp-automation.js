@@ -24,6 +24,8 @@
       'button[type="submit"]:not(:disabled)',
     ],
     response: ['[data-testid*="assistant"]', '[class*="markdown"]'],
+    modelSwitcher: ['[data-testid="model-select-trigger"]'],
+    modelItem: ['[data-testid="model-option"]'],
     stop: ['[data-testid*="stop" i]', 'button[aria-label*="stop" i]'],
     freshSelectors: [
       '[data-testid*="new-chat" i]',
@@ -69,6 +71,8 @@
       // The first is a hidden heading naming the speaker.
       excludeResponse: ['[data-no-copy="true"]', '[data-testid="thinking-indicator"]', '[data-testid="response-footer-actions"]',
         '[data-testid="conversation-response-sources"]', '[data-testid="tool-call-message"]'],
+      modelSwitcher: ["#model-select-trigger"],
+      modelItem: ['[role="menuitemcheckbox"]'],
       stop: ['[data-testid="composer-stop"]'],
       // Signed-out visitors get a chat box too, but a sign-up card instead of a reply.
       signedOut: ['a[href^="/sign-in"]', '[data-testid="anon-paywall-sign-up-card"]'],
@@ -170,6 +174,9 @@
         '[data-role="assistant"]',
         '[data-testid*="assistant"]',
       ],
+      modelSwitcher: [".modelSelectorButton", 'button[id^="model-selector-"]'],
+      // Plain buttons without a menu role.
+      modelItem: ['button[aria-label="model-item"]'],
       stop: [
         'button[aria-label*="stop" i]',
         '[role="button"][aria-label*="stop" i]',
@@ -467,8 +474,11 @@
   // A sign-in box opened over the chat, as guests get when they send.
   const signInPrompt = () => [...document.querySelectorAll('[role="dialog"], [aria-modal="true"], [class*="modal" i]')]
     .some(el => visible(el) && /\blog ?in\b|\bsign ?in\b|\u767b\u5f55/i.test(el.innerText || ""));
-  const menuItems = () => [...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="option"]')]
-    .filter(visible);
+  const MENU_ENTRY = ['[role="menuitem"]', '[role="menuitemradio"]', '[role="menuitemcheckbox"]', '[role="option"]'];
+  // Entries that open a further menu, such as "More models" or an effort level, are not models.
+  const menuEntries = () => [...document.querySelectorAll((site().modelItem || MENU_ENTRY).join(", "))]
+    .filter(el => !el.getAttribute("aria-haspopup"));
+  const menuItems = () => menuEntries().filter(visible);
   const itemName = item => ((item.innerText || item.textContent || "").trim().split("\n")[0] || "").trim();
   async function openModelMenu() {
     const current = site();
@@ -480,25 +490,83 @@
     if (!menuItems().length) button.click();
     await until(() => menuItems().length, 4000, `${current.label} model menu did not open.`);
   }
-  const closeMenu = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  async function selectModel(name) {
-    await openModelMenu();
+  async function closeMenu() {
+    const open = menuItems()[0];
+    if (!open) return;
+    open.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await sleep(300);
+    if (!menuItems().length) return;
+    // This menu ignores the key; its own button closes it.
+    const button = pick(site().modelSwitcher || []);
+    if (button) button.click();
+    await sleep(300);
+  }
+  // Sites grey out a model that is used up or needs another plan; those are not "visible" controls.
+  const shownItems = () => menuEntries().filter(el => el.getClientRects().length);
+  const disabledItem = el => el.disabled || el.getAttribute("aria-disabled") === "true" || el.hasAttribute("data-disabled");
+  const chosenItem = el => ["aria-checked", "aria-selected", "data-selected"].some(name => el.getAttribute(name) === "true") ||
+    el.getAttribute("data-state") === "checked";
+  const LIMITED = /\blimit|\bl\u00edmite|\bresets?\b|\u4e0a\u9650|\u9650\u989d/i;
+  function findItem(name) {
     const wanted = name.toLowerCase();
-    const items = menuItems();
-    const item = items.find(el => itemName(el).toLowerCase() === wanted) ||
-      items.find(el => itemName(el).toLowerCase().includes(wanted));
+    const items = shownItems();
+    const exact = items.filter(el => itemName(el).toLowerCase() === wanted);
+    if (exact.length) return exact[0];
+    // Part of a name counts only when it can mean one model.
+    const partial = items.filter(el => itemName(el).toLowerCase().includes(wanted));
+    return partial.length === 1 ? partial[0] : null;
+  }
+  async function selectModel(name) {
+    const label = site().label;
+    await openModelMenu();
+    const item = findItem(name);
     if (!item) {
-      closeMenu();
-      throw new Error(`${site().label} has no model named ${name}. Offered: ${items.map(itemName).join(", ")}`);
+      const offered = shownItems().map(itemName).filter(Boolean).join(", ");
+      await closeMenu();
+      throw new Error(`${label} has no single model named ${name}. Offered: ${offered}`);
     }
+    if (disabledItem(item)) {
+      const said = squash(item.innerText).slice(0, 160);
+      await closeMenu();
+      const error = new Error(`${label} does not let this account use ${name} now: "${said}"`);
+      error.usageLimit = LIMITED.test(said);
+      throw error;
+    }
+    if (chosenItem(item)) {
+      await closeMenu();
+      await sleep(200);
+      return;
+    }
+    const exact = itemName(item);
     item.click();
     await sleep(500);
+    // A click can open an upgrade offer and leave the old model in place, which would then answer.
+    if (!menuItems().length) {
+      try {
+        await openModelMenu();
+      } catch (error) {
+        return;  // The menu cannot be read again; the site gives no sign of a failure.
+      }
+    }
+    const other = () => {
+      const chosen = shownItems().filter(chosenItem).map(itemName);
+      return chosen.length && !chosen.includes(exact) ? chosen[0] : "";
+    };
+    try {
+      await until(() => !other(), 2000, "unchanged");
+    } catch (error) {
+      const kept = other();
+      await closeMenu();
+      if (kept) throw new Error(`${label} kept using ${kept} instead of ${exact}. This account may not include it.`);
+    }
+    await closeMenu();
+    await sleep(200);
   }
   async function models() {
     try {
       await openModelMenu();
       const names = [...new Set(menuItems().map(itemName).filter(Boolean))];
-      closeMenu();
+      await closeMenu();
       return { ok: true, models: names };
     } catch (error) {
       return { ok: false, models: [], error: error.message || String(error) };
@@ -706,7 +774,7 @@
       }
       return { ok: true, before };
     } catch (error) {
-      return { ok: false, error: error.message || String(error) };
+      return { ok: false, error: error.message || String(error), usageLimit: error.usageLimit === true };
     }
   }
   globalThis.__codelaboon = { snapshot, send, config, models, outline };

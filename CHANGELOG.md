@@ -1,3 +1,11 @@
+## 1.0.0rc141
+
+- A chat website that keeps its old model is reported instead of answering with the wrong one.
+- A model greyed out because its limit is used up counts as a usage limit, so a mission rests it.
+- Part of a model's name is accepted only when it fits a single model.
+- You can now choose the model on Kimi, GLM and Grok.
+- When a website's models cannot be listed, the command says why and saves the page's structure.
+
 ## 1.0.0rc140
 
 - Signing in to a chat website is only recorded when its window really opened and stayed open.

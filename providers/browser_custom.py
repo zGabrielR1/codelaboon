@@ -19,7 +19,7 @@ from providers.browser_sites import BUILTIN, SITES
 
 FILE = "browser-providers.json"
 PREFIX = "web_"
-SELECTORS = ("composer", "send", "response", "stop", "signedOut", "modelSwitcher",
+SELECTORS = ("composer", "send", "response", "stop", "signedOut", "modelSwitcher", "modelItem",
              "freshSelectors", "excludeResponse")
 
 
