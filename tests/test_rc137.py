@@ -9,7 +9,7 @@ SCRIPT = (Path(__file__).resolve().parent.parent
 
 class GrokWebsite(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc149')
+        self.assertEqual(__version__, '1.0.0rc150')
 
     def test_it_is_registered_apart_from_the_engine(self):
         from codelaboon import free_auto, model_health

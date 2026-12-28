@@ -79,8 +79,12 @@ def launch(binary, arguments, profile, local_only, rows, url, token):
     from codelaboon.execution_policy import full_access
     command = [binary, '--settings', settings_path, *arguments]
     from codelaboon.desktop_mcp import NAME, enabled, stdio
+    from codelaboon.mcp_servers import claude_servers
+    servers = claude_servers(profile, local_only)
     if enabled(profile):
-        command.extend(["--mcp-config", json.dumps({"mcpServers": {NAME: stdio()}})])
+        servers[NAME] = stdio()
+    if servers:
+        command.extend(["--mcp-config", json.dumps({"mcpServers": servers})])
     if full_access():command.append('--dangerously-skip-permissions')
     if profile == 'security':
         command.extend(['--append-system-prompt', (Path(__file__).parent / 'prompts/security.md').read_text()])

@@ -1,3 +1,7 @@
+## 1.0.0rc150
+
+- `codelaboon mcp add|list|remove` gives remote MCP servers to OpenCode, Kilo, Claude Code and Codex.
+
 ## 1.0.0rc149
 
 - Security reports escape only what would change the rendering, so they read well as text.

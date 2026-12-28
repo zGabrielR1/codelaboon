@@ -418,7 +418,9 @@ def launch(engine="opencode", arguments=(), profile="coding", local_only=False, 
         if engine == "opencode":
             config = opencode_config(rows, url, gateway.token)
             from codelaboon.desktop_mcp import configure_opencode
+            from codelaboon import mcp_servers
             configure_opencode(config, profile)
+            mcp_servers.configure_opencode(config, profile, local_only)
             config["model"] = config["small_model"] = "codelaboon/" + default
             if os.environ.get("CODELABOON_TASK_CHAT_MODEL"):
                 config["small_model"]="codelaboon/free"

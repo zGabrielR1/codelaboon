@@ -595,6 +595,22 @@ servers). The same endpoints can be added from **Connections** in the web
 workspace. Replies from the default engine stream token-by-token through
 the local gateway.
 
+### MCP servers
+
+Add a remote MCP server once and Codelaboon hands it to OpenCode, Kilo, Claude
+Code and Codex when it launches them:
+
+```bash
+codelaboon mcp add treg https://treg.to/mcp/ --token-env TREG_TOKEN
+codelaboon mcp list
+codelaboon mcp remove treg
+```
+
+Set the token in that environment variable before launching. Codelaboon stores
+only the variable's name. Servers are given to the coding profile only, not to
+the security or local ones. Other engines start without them, and only HTTP
+servers are supported.
+
 ### Browser chat free lanes (Kimi, DeepSeek, GLM)
 
 Kimi, DeepSeek, and GLM (Z.ai) can also answer through their signed-in
