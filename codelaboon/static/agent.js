@@ -1,0 +1,183 @@
+// Agent mode: the chat drives a coding agent's session, with its tools.
+(() => {
+  const $ = s => document.querySelector(s);
+  const toolbar = $('main>.toolbar');
+  const make = (tag, props) => Object.assign(document.createElement(tag), props);
+  const mode = make('input', { type: 'checkbox', id: 'agent-mode' });
+  const agent = make('select', { id: 'agent-kind' });
+  agent.append(new Option('OpenCode (your setup)', 'opencode'), new Option("OpenCode + Codelaboon's models", 'codelaboon'), new Option('Claude Code (your setup)', 'claude'));
+  const session = make('input', { type: 'text', id: 'agent-session', maxLength: 200, placeholder: 'New, or paste a session ID' });
+  session.setAttribute('list', 'agent-sessions');
+  const known = make('datalist', { id: 'agent-sessions' });
+  const auto = make('input', { type: 'checkbox', id: 'agent-auto' });
+  const labelled = (text, control, title) => {
+    const label = make('label', { title: title || '' });
+    label.append(text, control);
+    return label;
+  };
+  const modeLabel = labelled('Agent', mode, 'Let a coding agent work in your project folder');
+  const fields = [
+    labelled('Runs', agent),
+    labelled('Session', session),
+    labelled('Auto-approve', auto, 'Run actions without asking, except ones your settings deny'),
+  ];
+  toolbar.append(modeLabel, ...fields, known);
+
+  const headers = () => ({ 'Content-Type': 'application/json', 'X-Codelaboon-Token': token });
+  const get = (path, query) => api(path + '?' + new URLSearchParams(query), { headers: headers() });
+  const post = (path, body) => api(path, { method: 'POST', headers: headers(), body: JSON.stringify(body) });
+  const project = () => $('#chat-project').value.trim();
+  let job = '';
+
+  function show() {
+    const on = mode.checked;
+    for (const field of fields) field.hidden = !on;
+    // Your own agents pick their model from their own settings.
+    const own = on && agent.value !== 'codelaboon';
+    $('#provider').closest('label').hidden = own;
+    $('#model').closest('label').hidden = own;
+    $('#connection').hidden = own;
+    document.body.classList.toggle('agent-mode', on);
+    $('#prompt').placeholder = on ? 'Tell the agent what to do…' : 'Ask, build, explore…';
+    if (on && !busy) $('#send').disabled = false;
+  }
+
+  async function listSessions() {
+    try {
+      const data = await get('/api/agent/sessions', { agent: agent.value, project: project() });
+      known.replaceChildren(...data.sessions.map(row => new Option(row.title, row.id)));
+    } catch { known.replaceChildren(); }
+  }
+
+  async function loadSession() {
+    if (busy || !session.value.trim()) return;
+    showError('');
+    $('#compose-label').textContent = 'Reading the session…';
+    try {
+      const data = await get('/api/agent/history', { agent: agent.value, session: session.value, project: project() });
+      session.value = data.session;
+      if (data.project) $('#chat-project').value = data.project;
+      const id = 'agent:' + data.session;
+      const existing = sessions.find(s => s.id === id);
+      current = Object.assign(existing || { id }, {
+        title: data.title, provider: $('#provider').value, model: $('#model').value,
+        project: data.project, messages: data.messages,
+        agent: { kind: agent.value, session: data.session },
+      });
+      if (!existing) sessions.unshift(current);
+      persist();
+      render();
+      $('#thread').scrollTop = $('#thread').scrollHeight;
+    } catch (error) {
+      showError(error.message);
+    } finally {
+      $('#compose-label').textContent = 'The agent saves this session';
+    }
+  }
+
+  const markdown = events => events.map(event =>
+    event.kind === 'text' ? event.text
+      : event.kind === 'tool' ? '> `' + event.name + '` ' + event.detail + (event.status === 'error' ? ' (failed)' : '')
+        : '**Error:** ' + event.text).join('\n\n');
+
+  async function work(text) {
+    if (!current || (current.messages.length && !current.agent)) newChat();
+    const chat = current;
+    busy = true;
+    $('#send').disabled = true;
+    $('#stop').hidden = false;
+    $('#prompt').value = '';
+    showError('');
+    chat.agent = { kind: agent.value, session: session.value.trim() };
+    chat.project = project();
+    chat.messages.push({ role: 'user', content: text });
+    const reply = { role: 'assistant', content: 'Starting the agent…', route: agent.selectedOptions[0].text };
+    chat.messages.push(reply);
+    if (!sessions.includes(chat)) { chat.title = text.slice(0, 45); sessions.unshift(chat); }
+    const draw = () => {
+      if (current !== chat) return;
+      const thread = $('#thread');
+      const atBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 100;
+      render();
+      if (atBottom) thread.scrollTop = thread.scrollHeight;
+    };
+    render();
+    $('#thread').scrollTop = $('#thread').scrollHeight;
+    const events = [];
+    const started = Date.now();
+    try {
+      let model = '';
+      if (agent.value === 'codelaboon') {
+        const provider = $('#provider').value;
+        model = 'codelaboon/' + (provider === 'free' ? 'free' : provider + '/' + $('#model').value);
+      }
+      let state = await post('/api/agent/send', {
+        agent: agent.value, message: text, session: chat.agent.session,
+        project: chat.project, model, auto: auto.checked,
+      });
+      job = state.job;
+      for (;;) {
+        events.push(...state.events);
+        chat.agent.session = state.session || chat.agent.session;
+        chat.project = state.project;
+        const seconds = Math.round((Date.now() - started) / 1000);
+        reply.content = [markdown(events), state.done ? '' : '*Working · ' + seconds + ' s*'].filter(Boolean).join('\n\n')
+          || 'The agent finished without a reply.';
+        $('#compose-label').textContent = state.done ? 'The agent saves this session' : 'The agent is working…';
+        draw();
+        if (state.done) break;
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        state = await get('/api/agent/job', { id: job, after: events.length });
+      }
+      if (current === chat) session.value = chat.agent.session;
+    } catch (error) {
+      if (!events.length) {
+        chat.messages.splice(-2, 2);
+        if (!$('#prompt').value) $('#prompt').value = text;
+        draw();
+      }
+      showError(error.message);
+    } finally {
+      job = '';
+      busy = false;
+      $('#stop').hidden = true;
+      $('#send').disabled = false;
+      persist();
+      $('#prompt').focus();
+      listSessions();
+    }
+  }
+
+  mode.onchange = () => { newChat(); session.value = ''; show(); if (mode.checked) listSessions(); };
+  agent.onchange = () => { session.value = ''; newChat(); show(); listSessions(); };
+  session.onchange = loadSession;
+  $('#chat-project').addEventListener('change', () => { if (mode.checked) listSessions(); });
+  $('#stop').addEventListener('click', () => { if (job) post('/api/agent/stop', { id: job }).catch(e => showError(e.message)); });
+  // Before the chat's own handlers, which send to a model without tools.
+  $('#composer').addEventListener('submit', event => {
+    if (!mode.checked) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const text = $('#prompt').value.trim();
+    if (!busy && text) work(text);
+  }, true);
+  // Opening a saved conversation puts the controls back the way it needs them.
+  const plainRender = render;
+  render = function () {
+    plainRender();
+    if (busy) return;
+    const saved = current?.agent;
+    if (saved) {
+      mode.checked = true;
+      agent.value = saved.kind;
+      session.value = saved.session;
+    } else if (current?.messages.length) {
+      mode.checked = false;
+    }
+    show();
+  };
+  const plainNewChat = newChat;
+  newChat = function () { if (!busy) session.value = ''; plainNewChat(); };
+  $('#new').onclick = newChat;
+  show();
+})();

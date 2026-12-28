@@ -35,6 +35,22 @@ make the catalog explicit instead of assuming:
    different harness strength, native swarm workers, or because the user
    asked for that engine.
 
+## Work with an agent outside Codelaboon
+
+When the user names a session of their own OpenCode (`ses_…`), or asks you to
+work alongside it, use its session instead of asking them to copy text across:
+
+- `codelaboon agent show ses_…` reads what was asked and done there.
+- `codelaboon agent send --session ses_… "message"` sends it work and prints
+  its reply and the tools it ran. Pipe a long message to standard input.
+- `codelaboon agent sessions --project <folder>` lists that folder's sessions.
+
+Add `--agent claude` for a Claude Code session (its ID is a UUID).
+
+Send a self-contained message: that agent has not seen this conversation. Check
+its result yourself before reporting it. Add `--auto` only if the user told you
+to let it run without asking. Do not edit the same files while it is working.
+
 ## Run the task
 
 1. **Observe.** Inspect the relevant entry points, existing behavior, and

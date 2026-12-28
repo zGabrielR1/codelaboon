@@ -1,3 +1,10 @@
+## 1.0.0rc157
+
+- Web chat has an Agent mode: a coding agent works in your project folder and shows the tools it ran.
+- Continue your own OpenCode or Claude Code session by its ID, from the web or with `codelaboon agent`.
+- Website models work in a browser window you can watch; a new setting turns that off.
+- Web workspace: a waiting indicator in chat, the message box clears on send, suggestions fit the window, and Tasks filters line up.
+
 ## 1.0.0rc156
 
 - Browser chat opens a window only when a site wants a person, then minimizes it.

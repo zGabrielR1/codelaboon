@@ -640,6 +640,7 @@ class CodelaboonCLI:
         subparsers.add_parser("ourfree", help="Run or connect the official standalone Our Free Model gateway")
         subparsers.add_parser("compatible", help="Manage multiple OpenAI-compatible endpoints (add/list/check/sources)")
         subparsers.add_parser("mcp", help="Add remote MCP servers to launched engines (add/list/remove)")
+        subparsers.add_parser("agent", help="Work with a coding agent's session (sessions/show/send)")
         subparsers.add_parser("sites", help="Add chat websites as providers (add/list/remove/login/test/models)")
         subparsers.add_parser("vault", help="Encrypted export/import of configuration and sign-ins")
         subparsers.add_parser("operator", help="Let a vision model operate this computer, with approvals")
@@ -1203,6 +1204,9 @@ def _dispatch() -> None:
         if sys.argv[1:2] == [command]:
             import importlib
             raise SystemExit(importlib.import_module(module).main(sys.argv[2:]))
+    if sys.argv[1:2] == ['agent']:
+        from codelaboon.agent_sessions import main as agent_main
+        raise SystemExit(agent_main(sys.argv[2:]))
     if sys.argv[1:2] == ['mcp']:
         from codelaboon.mcp_servers import main as mcp_main
         raise SystemExit(mcp_main(sys.argv[2:]))

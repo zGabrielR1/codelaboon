@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from codelaboon import __version__
+from codelaboon import __version__, settings
 from providers import browser_headless as bh
 
 
@@ -37,6 +37,8 @@ class WindowOnDemandTests(unittest.TestCase):
             self.addCleanup(patcher.stop)
         os.environ.pop('CODELABOON_BROWSER_HEADLESS', None)
         os.environ.pop('CODELABOON_BROWSER_CDP_URL', None)
+        os.environ.pop('CODELABOON_BROWSER_MINIMIZE', None)
+        settings.save({'browser_watch': False})
         Browser.opened = []
 
     def test_a_check_opens_a_window_and_the_site_is_remembered_minimized(self):
@@ -65,8 +67,21 @@ class WindowOnDemandTests(unittest.TestCase):
             bh._set_window(other, session, 'minimized')
             other.client.call.assert_not_called()
 
+    def test_a_watched_chat_keeps_its_window(self):
+        settings.save({'browser_watch': True})
+        bh._with_browser('deepseek', 'u', hidden_is_checked, watch=True)
+        self.assertEqual(Browser.opened, [(True, False)])
+        browser = Mock(engine='chromium')
+        bh._set_window(browser, Mock(target_id='t'), 'minimized')
+        browser.client.call.assert_not_called()
+
+    def test_model_listing_stays_hidden_while_watching(self):
+        settings.save({'browser_watch': True})
+        bh._with_browser('deepseek', 'u', lambda browser: 'models')
+        self.assertEqual(Browser.opened, [(False, False)])
+
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc156')
+        self.assertEqual(__version__, '1.0.0rc157')
 
 
 if __name__ == '__main__':

@@ -96,6 +96,19 @@ def can_show_window() -> bool:
         or bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
 
 
+def watch_enabled() -> bool:
+    """Keep the window open and in view so the person can watch it work (the default).
+
+    The ``browser_watch`` setting turns this off; ``CODELABOON_BROWSER_MINIMIZE``
+    overrides the setting (``1`` minimizes, ``0`` never does).
+    """
+    override = os.environ.get("CODELABOON_BROWSER_MINIMIZE", "").strip()
+    if override in ("0", "1"):
+        return override == "0"
+    from codelaboon import settings
+    return settings.load()["browser_watch"]
+
+
 # A site that needed a person once tends to refuse the hidden browser for a while.
 WINDOW_MEMORY_SECONDS = 12 * 3600
 
@@ -115,7 +128,7 @@ def _set_window(browser: Any, session: CDPSession, state: str) -> None:
     """Minimize or restore our own Chromium window. Firefox windows are left as they are."""
     if getattr(browser, "engine", "") != "chromium" or not session.target_id:
         return
-    if state == "minimized" and os.environ.get("CODELABOON_BROWSER_MINIMIZE", "1").strip() == "0":
+    if state == "minimized" and watch_enabled():
         return
     try:
         window = browser.client.call("Browser.getWindowForTarget", {"targetId": session.target_id})["windowId"]
@@ -124,8 +137,11 @@ def _set_window(browser: Any, session: CDPSession, state: str) -> None:
         pass  # The window is a convenience; the chat works either way.
 
 
-def _with_browser(site: str, start_url: str, run):
-    """Run ``run`` hidden, and in a window when the site asks for a person."""
+def _with_browser(site: str, start_url: str, run, *, watch: bool = False):
+    """Run ``run`` in a window to be watched, or hidden until the site asks for a person."""
+    if watch and can_show_window() and watch_enabled():
+        with HeadlessBrowser(site, start_url=start_url, visible=True) as browser:
+            return run(browser)
     tucked = can_show_window() and _needed_window(site)
     with HeadlessBrowser(site, start_url=start_url, **({"visible": True, "tucked": True} if tucked else {})) as browser:
         try:
@@ -985,7 +1001,7 @@ def chat(
             backend=browser.engine,
             timeout=effective_timeout,
             **extra,
-        ))
+        ), watch=True)
 
 
 def list_models(*, site: str, label: str, start_url: str) -> list[str]:

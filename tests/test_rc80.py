@@ -326,7 +326,7 @@ class HeadlessChatFlowTests(TempConfigTest):
         calls = {}
 
         class Browser:
-            def __init__(self, site, start_url=None):
+            def __init__(self, site, start_url=None, **_window):
                 calls["site"] = site
                 calls["start_url"] = start_url
                 self.engine = "chromium"
@@ -798,10 +798,10 @@ class ExtensionAndBundleTests(TempConfigTest):
         self.assertIn("dirtySince", patch_text)
 
     def test_version_and_release_notes(self):
-        self.assertEqual(__version__, "1.0.0rc156")
+        self.assertEqual(__version__, "1.0.0rc157")
         self.assertTrue((ROOT / "RELEASE-RC90.md").is_file())
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-        self.assertIn("## 1.0.0rc156", changelog)
+        self.assertIn("## 1.0.0rc157", changelog)
 
 
 if __name__ == "__main__":

@@ -611,6 +611,14 @@ only the variable's name. Servers are given to the coding profile only, not to
 the security or local ones. Other engines start without them, and only HTTP
 servers are supported.
 
+### Agent mode and outside agents
+
+In the web chat, tick **Agent** to have a coding agent work in the project folder.
+Paste the ID of an OpenCode or Claude Code session to carry it on. From a terminal,
+or from an engine's shell, use `codelaboon agent sessions`, `show` and `send`
+(add `--agent claude` for Claude Code). Agents keep their own permission
+settings; `--auto` approves whatever those settings do not deny.
+
 ### Browser chat free lanes (Kimi, DeepSeek, GLM)
 
 Kimi, DeepSeek, and GLM (Z.ai) can also answer through their signed-in
@@ -633,13 +641,15 @@ fallbacks; the optional Chromium/Firefox extension fallback shares the same
 adapters. The same setup lives under **Connections** in the web workspace.
 Live site automation is best-effort.
 
-The browser stays hidden. When a site asks to check that a person is there, or
-turns the hidden browser away, a window opens; complete the check and it
-minimizes itself. For the next 12 hours that site starts in a minimized window,
-which comes up only if it asks again. Codelaboon never answers a check itself.
-`CODELABOON_BROWSER_HEADLESS=1` never opens a window, `=0` always uses one, and
-`CODELABOON_BROWSER_MINIMIZE=0` leaves windows open. Firefox windows are not
-minimized.
+A chat opens a browser window you can watch, and it closes when the reply has
+been read. To keep it out of the way, turn off **Show the browser window** in the
+web workspace settings (`"browser_watch": false` in `settings.json`). The browser
+then stays hidden: when a site asks to check that a person is there, a window
+opens, you complete the check, and it minimizes itself. For the next 12 hours that
+site starts minimized. Codelaboon never answers a check itself.
+`CODELABOON_BROWSER_HEADLESS=1` never opens a window. `CODELABOON_BROWSER_MINIMIZE`
+overrides the setting (`1` minimizes, `0` never does). Model listing stays hidden
+unless a site asks for you. Firefox windows are not minimized.
 
 The web workspace Settings dialog (Chat, Tasks, Connections, Desktop)
 persists the routing preset, background model checks, routing metrics,

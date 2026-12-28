@@ -92,6 +92,8 @@ def create_server(port=8765, cli=None):
 
         def server_close(self):
             try:
+                from codelaboon import agent_sessions
+                agent_sessions.stop_all()
                 desktop_browser.close()
             finally:
                 super().server_close()
@@ -257,6 +259,19 @@ def create_server(port=8765, cli=None):
                     return self.respond(200,task_api.snapshot())
                 except (OSError,ValueError,KeyError,TypeError):
                     return self.respond(400,{'error':'Task state could not be read. Check worker configuration and retry.'})
+            if url.path in ('/api/agent/job','/api/agent/history','/api/agent/sessions'):
+                if self.headers.get('X-Codelaboon-Token') != token:
+                    return self.respond(403, {'error': 'Reload this workspace and retry'})
+                from codelaboon import agent_sessions
+                query={name:values[0] for name,values in parse_qs(url.query).items()}
+                try:
+                    if url.path=='/api/agent/job':
+                        return self.respond(200,agent_sessions.poll(query.get('id',''),int(query.get('after','0'))))
+                    if url.path=='/api/agent/history':
+                        return self.respond(200,agent_sessions.history(query.get('agent',''),query.get('session',''),query.get('project','')))
+                    return self.respond(200,{'sessions':agent_sessions.sessions(query.get('agent',''),query.get('project',''))})
+                except (ValueError,OSError,KeyError,TypeError) as error:
+                    return self.respond(400,{'error':str(error)[:600]})
             from codelaboon import web_features
             if url.path in web_features.GET:
                 if self.headers.get('X-Codelaboon-Token') != token:
@@ -346,7 +361,7 @@ def create_server(port=8765, cli=None):
                 "/desktop": ("desktop.html", "text/html; charset=utf-8"),
                 "/desktop.js": ("desktop.js", "text/javascript; charset=utf-8"),
             })
-            assets.update({name: (name[1:], "text/javascript; charset=utf-8") for name in ("/shell.js", "/task-extra.js", "/engines.js", "/markdown.js", "/web-providers.js", "/operator.js")})
+            assets.update({name: (name[1:], "text/javascript; charset=utf-8") for name in ("/shell.js", "/task-extra.js", "/engines.js", "/markdown.js", "/web-providers.js", "/operator.js", "/agent.js")})
             assets["/engines"] = ("engines.html", "text/html; charset=utf-8")
             if url.path not in assets:
                 return self.respond(404, {"error": "Not found"})
@@ -456,6 +471,20 @@ def create_server(port=8765, cli=None):
                     return self.respond(502, {"error": str(error)})
                 except OSError:
                     return self.respond(502, {"error": "Could not access the local browser setup. Check your installation and retry."})
+            if self.path in ('/api/agent/send','/api/agent/stop'):
+                from codelaboon import agent_sessions
+                try:
+                    length=int(self.headers.get('Content-Length','0'))
+                    if not 0<length<=agent_sessions.MAX_MESSAGE*6:raise ValueError('The message is too long.')
+                    body=json.loads(self.rfile.read(length))
+                    if not isinstance(body,dict):raise ValueError('Invalid request.')
+                    if self.path.endswith('/stop'):
+                        return self.respond(200,agent_sessions.stop(body.get('id')))
+                    return self.respond(200,agent_sessions.send(str(body.get('agent') or ''),body.get('message'),
+                        session=body.get('session') or '',project=body.get('project') or '',
+                        model=str(body.get('model') or ''),auto=body.get('auto') is True))
+                except (ValueError,OSError,TypeError) as error:
+                    return self.respond(400,{'error':str(error)[:600]})
             if self.path=='/api/settings':
                 try:
                     length=int(self.headers.get('Content-Length','0'))

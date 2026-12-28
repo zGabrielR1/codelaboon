@@ -42,7 +42,10 @@ window.renderMarkdown = (target, source) => {
     for (const line of part.split('\n')) {
       const heading = /^(#{1,4})\s+(.*)/.exec(line);
       const item = /^\s*(?:([-*])|(\d+)\.)\s+(.*)/.exec(line);
-      if (heading) {
+      if (line.startsWith('> ')) {
+        flush(); list = null;
+        add('blockquote', line.slice(2));
+      } else if (heading) {
         flush(); list = null;
         add('h' + Math.min(heading[1].length + 2, 5), heading[2]);
       } else if (item) {
