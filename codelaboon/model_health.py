@@ -130,7 +130,8 @@ def _observe(name,provider,model,status,tools=None,delay=None,latency_ms=None):
     if not enabled():
         return
     delay = delay if delay is not None else {'working':TTL,'missing':86400,'rate_limited':60,
-                                            'auth_required':300,'unavailable':300,'inconclusive':300}.get(status,300)
+                                            'auth_required':300,'unavailable':300,'inconclusive':300,
+                                            'payment_required':3600}.get(status,300)
     row={'provider':name,'model':model,'status':status,'tools':tools,'checked_at':time.time(),
          'retry_at':time.time()+max(1,min(delay,604800))}
     if latency_ms is not None:
@@ -244,11 +245,26 @@ def eligible(name,provider):
     return True
 
 
+STATE_LABELS={'working':'works','payment_required':'needs credits','rate_limited':'rate limited',
+              'auth_required':'key not accepted','unavailable':'not answering','missing':'no longer offered'}
+
+
+def describe(name,provider,models):
+    """Order a model list by what was last seen, and label each model with it."""
+    seen={model:(record(name,provider,model) or {}).get('status') for model in models}
+    rank=lambda model:0 if seen[model]=='working' else 2 if seen[model] in STATE_LABELS else 1
+    ordered=sorted(models,key=rank)
+    return ordered,{model:model+' ('+STATE_LABELS[seen[model]]+')' for model in ordered if seen[model] in STATE_LABELS}
+
+
 def classify(status=0,message=''):
     text=message.lower()
     if status==429 or any(word in text for word in ('rate limit','too many requests','quota exceeded')):
         return 'rate_limited'
-    if status in (401,402,403) or any(word in text for word in ('unauthorized','invalid api key','no credential','not configured')):
+    if status==402:
+        # One paid model says nothing about the provider's other models.
+        return 'payment_required'
+    if status in (401,403) or any(word in text for word in ('unauthorized','invalid api key','no credential','not configured')):
         return 'auth_required'
     if ('model' in text and ('not found' in text or 'does not exist' in text)):
         return 'missing'
@@ -340,7 +356,7 @@ def probe(name,provider,model,timeout=15,tools=True):
                         if error=='unsupported_tools':
                             call,error=request(instruction,tools=[definition])
                         supports=False
-                        if error in ('rate_limited','auth_required','unavailable'):
+                        if error in ('rate_limited','auth_required','payment_required','unavailable'):
                             status=error
                         if not error and call.get('tool_calls'):
                             calls=call['tool_calls']
@@ -353,7 +369,7 @@ def probe(name,provider,model,timeout=15,tools=True):
                                     {'role':'user','content':'Return exactly the receipt from the tool result, not the original input.'}]
                                 final,error=request(follow,tools=[definition])
                                 supports=not error and receipt in str((final or {}).get('content',''))
-                                if error in ('rate_limited','auth_required','unavailable'):
+                                if error in ('rate_limited','auth_required','payment_required','unavailable'):
                                     status=error
                                     supports=None
             finally:

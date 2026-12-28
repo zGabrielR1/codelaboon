@@ -40,8 +40,31 @@ def saved_access_key():
     raise OSError(f"{path} could not be created.")
 
 
+def provider_failure(error, provider=None):
+    """What to tell the person when a chat request fails: the provider's own answer, without secrets."""
+    response = getattr(error, "response", None)
+    status = getattr(response, "status_code", None)
+    if not isinstance(status, int):
+        return "Provider request failed. Check credentials, model availability, and connection, then retry."
+    try:
+        body = response.json()
+        detail = body.get("error") or body.get("detail") or body.get("message")
+        if isinstance(detail, dict):
+            detail = detail.get("message")
+    except (ValueError, AttributeError):
+        detail = None  # An HTML error page or similar says nothing useful.
+    if not isinstance(detail, str) or not detail.strip():
+        return f"The provider answered HTTP {status}. Try another model or retry later."
+    from codelaboon.task_changes import redact
+    key = getattr(provider, "api_key", None)
+    if isinstance(key, str) and len(key) >= 4:
+        detail = detail.replace(key, "[redacted]")
+    detail = " ".join(redact(detail).split())[:300]
+    return f"The provider answered HTTP {status}: {detail}"
+
+
 def create_server(port=8765, cli=None):
-    from codelaboon import desktop, free_auto
+    from codelaboon import desktop, free_auto, model_health
 
     cli = cli or CodelaboonCLI()
     cli.load_providers()
@@ -308,7 +331,11 @@ def create_server(port=8765, cli=None):
                 try:
                     models = cli.providers[name].list_models()
                     names = getattr(cli.providers[name], "model_names", {})
-                    return self.respond(200, {"models": models, "names": names if isinstance(names, dict) else {}})
+                    names = dict(names) if isinstance(names, dict) else {}
+                    if getattr(cli.providers[name], "compatible_endpoint", False) is True:
+                        models, seen = model_health.describe(name, cli.providers[name], models)
+                        names.update(seen)
+                    return self.respond(200, {"models": models, "names": names})
                 except Exception:
                     return self.respond(502, {"error": "Model discovery failed. Check provider configuration and retry."})
             assets = {"/": ("index.html", "text/html; charset=utf-8"), "/app.js": ("app.js", "text/javascript; charset=utf-8"), "/style.css": ("style.css", "text/css"), "/logo.svg": ("logo.svg", "image/svg+xml"),
@@ -620,12 +647,20 @@ def create_server(port=8765, cli=None):
                     return self.respond(200, {"reply": reply})
                 if not provider.validate_api_key():
                     return self.respond(400, {"error": "Configure this provider using codelaboon configure " + body["provider"]})
-                reply = provider.chat(model, messages, temperature=0.7, max_tokens=4096)
+                endpoint = getattr(provider, "compatible_endpoint", False) is True
+                try:
+                    reply = provider.chat(model, messages, temperature=0.7, max_tokens=4096)
+                except Exception as error:
+                    if endpoint:  # So the model list can say what happened.
+                        model_health.observe(name, provider, model, model_health.failure(error))
+                    raise
+                if endpoint:
+                    model_health.observe(name, provider, model, "working")
                 return self.respond(200, {"reply": reply})
             except (KeyError, ValueError, TypeError):
                 return self.respond(400, {"error": "Invalid chat request"})
-            except Exception:
-                return self.respond(502, {"error": "Provider request failed. Check credentials, model availability, and connection, then retry."})
+            except Exception as error:
+                return self.respond(502, {"error": provider_failure(error, locals().get("provider"))})
 
     return WorkspaceServer(("127.0.0.1", port), Handler)
 

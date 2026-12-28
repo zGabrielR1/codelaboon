@@ -78,7 +78,7 @@ class McpServerTests(unittest.TestCase):
         self.assertEqual(mcp_servers.load(), {})
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc154')
+        self.assertEqual(__version__, '1.0.0rc155')
 
 
 if __name__ == '__main__':

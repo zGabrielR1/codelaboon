@@ -29,7 +29,7 @@ class ConnectionsPageTests(unittest.TestCase):
             self.assertIn(f'<label class="check-label"><input id="{name}"', page)
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc154')
+        self.assertEqual(__version__, '1.0.0rc155')
 
 
 class McpApiTests(unittest.TestCase):
@@ -63,10 +63,15 @@ class McpApiTests(unittest.TestCase):
     def test_bad_requests_change_nothing(self):
         for body, token, status in (({'name': 'x', 'url': 'http://example.com/'}, None, 400),
                                     ({'name': 'x', 'url': 'https://example.com/'}, 'wrong', 403)):
-            with self.assertRaises(urllib.error.HTTPError) as error:
+            try:
                 self.call('/api/mcp', body, token)
-            self.assertEqual(error.exception.code, status)
-            error.exception.close()
+                self.fail('The request was accepted')
+            except urllib.error.HTTPError as error:
+                self.assertEqual(error.code, status)
+                error.close()
+            except ConnectionError:
+                # A refused token is answered without reading the body; Windows can report a reset.
+                self.assertEqual(status, 403)
         self.assertEqual(mcp_servers.load(), {})
 
 

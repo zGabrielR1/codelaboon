@@ -1,3 +1,9 @@
+## 1.0.0rc155
+
+- Web chat shows the provider's HTTP status and reason when a request fails.
+- Endpoint model lists show which models work, need credits or are not answering.
+- A paid model no longer stops `models check` from checking the rest.
+
 ## 1.0.0rc154
 
 - Web Connections page: add and remove MCP servers, jump to a section, and aligned checkboxes.
