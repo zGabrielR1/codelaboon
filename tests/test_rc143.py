@@ -50,7 +50,7 @@ class TaskRefreshTests(unittest.IsolatedAsyncioTestCase):
         await self.run_app(check)
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc155')
+        self.assertEqual(__version__, '1.0.0rc156')
 
 
 if __name__ == '__main__':

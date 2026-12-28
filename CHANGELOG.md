@@ -1,3 +1,7 @@
+## 1.0.0rc156
+
+- Browser chat opens a window only when a site wants a person, then minimizes it.
+
 ## 1.0.0rc155
 
 - Web chat shows the provider's HTTP status and reason when a request fails.

@@ -633,6 +633,14 @@ fallbacks; the optional Chromium/Firefox extension fallback shares the same
 adapters. The same setup lives under **Connections** in the web workspace.
 Live site automation is best-effort.
 
+The browser stays hidden. When a site asks to check that a person is there, or
+turns the hidden browser away, a window opens; complete the check and it
+minimizes itself. For the next 12 hours that site starts in a minimized window,
+which comes up only if it asks again. Codelaboon never answers a check itself.
+`CODELABOON_BROWSER_HEADLESS=1` never opens a window, `=0` always uses one, and
+`CODELABOON_BROWSER_MINIMIZE=0` leaves windows open. Firefox windows are not
+minimized.
+
 The web workspace Settings dialog (Chat, Tasks, Connections, Desktop)
 persists the routing preset, background model checks, routing metrics,
 default full tool permissions, launch update checks, and default project

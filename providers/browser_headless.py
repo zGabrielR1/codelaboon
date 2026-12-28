@@ -83,6 +83,65 @@ def headless_enabled() -> bool:
     return os.environ.get("CODELABOON_BROWSER_HEADLESS", "1").strip().lower() not in ("0", "false", "no")
 
 
+def can_show_window() -> bool:
+    """Whether a window may be opened on demand for a person to answer a site check.
+
+    ``CODELABOON_BROWSER_HEADLESS=1`` keeps the browser hidden, and there is no window
+    to open on a machine without a display or with a browser started by someone else.
+    """
+    if os.environ.get("CODELABOON_BROWSER_HEADLESS", "").strip() \
+            or os.environ.get("CODELABOON_BROWSER_CDP_URL", "").strip():
+        return False
+    return os.name == "nt" or sys.platform == "darwin" \
+        or bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
+
+# A site that needed a person once tends to refuse the hidden browser for a while.
+WINDOW_MEMORY_SECONDS = 12 * 3600
+
+
+def _window_marker(site: str) -> Path:
+    return profile_dir(site) / "needs-window"
+
+
+def _needed_window(site: str) -> bool:
+    try:
+        return time.time() - _window_marker(site).stat().st_mtime < WINDOW_MEMORY_SECONDS
+    except OSError:
+        return False
+
+
+def _set_window(browser: Any, session: CDPSession, state: str) -> None:
+    """Minimize or restore our own Chromium window. Firefox windows are left as they are."""
+    if getattr(browser, "engine", "") != "chromium" or not session.target_id:
+        return
+    if state == "minimized" and os.environ.get("CODELABOON_BROWSER_MINIMIZE", "1").strip() == "0":
+        return
+    try:
+        window = browser.client.call("Browser.getWindowForTarget", {"targetId": session.target_id})["windowId"]
+        browser.client.call("Browser.setWindowBounds", {"windowId": window, "bounds": {"windowState": state}})
+    except (CDPError, CDPBridgeError, KeyError, TypeError):
+        pass  # The window is a convenience; the chat works either way.
+
+
+def _with_browser(site: str, start_url: str, run):
+    """Run ``run`` hidden, and in a window when the site asks for a person."""
+    tucked = can_show_window() and _needed_window(site)
+    with HeadlessBrowser(site, start_url=start_url, **({"visible": True, "tucked": True} if tucked else {})) as browser:
+        try:
+            return run(browser)
+        except BrowserCheckError:
+            # Nothing was sent yet, so the request can safely start over.
+            if tucked or not can_show_window():
+                raise
+    print("The site wants to check that you are there. Complete it in the browser window that opens.",
+          file=sys.stderr, flush=True)
+    with HeadlessBrowser(site, start_url=start_url, visible=True) as browser:
+        result = run(browser)
+    _window_marker(site).touch(mode=0o600)
+    return result
+
+
 def _browser_root() -> Path:
     return config_dir() / "browser"
 
@@ -170,7 +229,11 @@ class HeadlessBrowser:
         *,
         start_url: str | None = None,
         startup_timeout: float = 45.0,
+        visible: bool = False,
+        tucked: bool = False,
     ):
+        self.headless = headless_enabled() and not visible
+        self.tucked = tucked  # Visible, but minimized until the site asks for something.
         self.site = site
         self.start_url = start_url
         self.startup_timeout = startup_timeout
@@ -306,7 +369,7 @@ class HeadlessBrowser:
         self.storage_dir = storage
         self.engine = "firefox"
         self.process, self.log_handle, self.client = browser_firefox.start(
-            binary, profile, log_path, headless=headless_enabled(), timeout=self.startup_timeout)
+            binary, profile, log_path, headless=self.headless, timeout=self.startup_timeout)
 
     def _start_chromium(self, binary: Path) -> None:
         storage = profile_dir(self.site)
@@ -321,7 +384,10 @@ class HeadlessBrowser:
         self.storage_dir = storage
         command = [
             str(binary),
-            *(["--headless=new"] if headless_enabled() else []),
+            # A minimized window must keep running the chat page at full speed.
+            *(["--headless=new"] if self.headless else [
+                "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows",
+                "--disable-renderer-backgrounding"]),
             "--remote-debugging-port=0",
             f"--user-data-dir={user_data}",
             "--no-first-run",
@@ -599,8 +665,12 @@ def _limit_notice(snapshot) -> str:
     return ""
 
 
+class BrowserCheckError(BrowserChatError):
+    """The site wants a person before anything was sent to it."""
+
+
 def _challenge_error(label: str) -> BrowserChatError:
-    return BrowserChatError(
+    return BrowserCheckError(
         f"{label} is showing a human verification check. Codelaboon does not bypass it. "
         "Set CODELABOON_BROWSER_HEADLESS=0, retry, and complete the check in the window."
     )
@@ -657,8 +727,13 @@ def _run_chat(
         raise BrowserUnavailableError("The headless browser did not expose a CDP connection.")
     session: CDPSession | None = None
     prompt_sent = False
+    hidden = getattr(browser, "headless", headless_enabled()) is not False
+    tucked = False
     try:
         session = open_page(client, url="about:blank")
+        if not hidden and getattr(browser, "tucked", False) is True:
+            _set_window(browser, session, "minimized")
+            tucked = True
         session.site_override = browser_custom.override(site)
         # A profile the user signed into directly must not be overwritten by
         # older cookies or storage from another browser or an export file.
@@ -692,7 +767,7 @@ def _run_chat(
         # Heavy SPAs (DeepSeek/Claude) can take a while to load headless.
         # Leave enough time for the reply phase and for extension fallback.
         sign_in_wait = min(75.0, max(20.0, timeout - 45.0))
-        if not headless_enabled():
+        if not hidden:
             sign_in_wait = max(sign_in_wait, 180.0)  # Time to answer a site check by hand.
         deadline = time.monotonic() + sign_in_wait
         snapshot: dict[str, Any] | None = None
@@ -707,17 +782,25 @@ def _run_chat(
                 last_page_error = error
                 time.sleep(0.25)
                 continue
-            if snapshot.get("ok") and snapshot.get("signedIn"):
+            if snapshot.get("ok") and snapshot.get("signedIn") and (hidden or not snapshot.get("challenge")):
                 break
+            if tucked and (snapshot.get("challenge") or snapshot.get("refused")):
+                _set_window(browser, session, "normal")
+                tucked = False
             if snapshot.get("loginPage") or snapshot.get("signedOut"):
                 login_detected = True
                 break
-            if snapshot.get("challenge") and headless_enabled():
+            if snapshot.get("challenge") and hidden:
                 raise _challenge_error(label)
             if snapshot.get("refused"):
+                if hidden:
+                    raise BrowserCheckError(
+                        f"{label} refused this browser with a blocked page. Codelaboon does not work around it. "
+                        "Set CODELABOON_BROWSER_HEADLESS=0 and retry in a visible window."
+                    )
                 raise BrowserChatError(
-                    f"{label} refused this browser with a blocked page. Codelaboon does not work around it. "
-                    "Set CODELABOON_BROWSER_HEADLESS=0 and retry in a visible window."
+                    f"{label} refused this browser with a blocked page, also in a visible window. "
+                    "Wait a while before retrying, or check the site in your own browser."
                 )
             time.sleep(0.25)
         else:
@@ -736,6 +819,10 @@ def _run_chat(
                 )
         if login_detected or not (snapshot and snapshot.get("ok") and snapshot.get("signedIn")):
             raise _login_error(site, label)
+
+        if not hidden:
+            _set_window(browser, session, "minimized")
+        checking = False
 
         # From here on the site may have received the prompt: never retry it.
         prompt_sent = True
@@ -784,10 +871,18 @@ def _run_chat(
             if snap.get("loginPage"):
                 raise _login_error(site, label)
             if snap.get("challenge"):
-                if headless_enabled():
+                if hidden:
+                    if can_show_window():  # Sent already, so only the next message gets the window.
+                        _window_marker(site).touch(mode=0o600)
                     raise _challenge_error(label)
+                if not checking:
+                    _set_window(browser, session, "normal")
+                    checking = True
                 time.sleep(0.5)  # The person is answering it; its text is not a reply.
                 continue
+            if checking:
+                _set_window(browser, session, "minimized")
+                checking = False
             responses = [item for item in (snap.get("responses") or []) if isinstance(item, str)]
             latest = _latest_response(responses, baseline)
             # Ignore the user's own prompt echoed back as a "response" node
@@ -881,47 +976,60 @@ def chat(
     extra = {name: value for name, value in (("resume_url", resume_url), ("model", model)) if value}
     with browser_sessions.file_lock(site):
         _still_wanted()  # It may have waited a long time for its turn.
-        with HeadlessBrowser(site, start_url=start_url) as browser:
-            return _run_chat(
-                browser,
-                prompt,
-                site=site,
-                label=label,
-                start_url=start_url,
-                backend=browser.engine,
-                timeout=effective_timeout,
-                **extra,
-            )
+        return _with_browser(site, start_url, lambda browser: _run_chat(
+            browser,
+            prompt,
+            site=site,
+            label=label,
+            start_url=start_url,
+            backend=browser.engine,
+            timeout=effective_timeout,
+            **extra,
+        ))
 
 
 def list_models(*, site: str, label: str, start_url: str) -> list[str]:
     """Read the model menu of the signed-in chat page."""
+    def read(browser) -> list[str]:
+        hidden = getattr(browser, "headless", headless_enabled()) is not False
+        session = open_page(browser.client, url="about:blank")
+        tucked = not hidden and getattr(browser, "tucked", False) is True
+        if tucked:
+            _set_window(browser, session, "minimized")
+        session.site_override = browser_custom.override(site)
+        try:
+            session.navigate(start_url)
+            deadline = time.monotonic() + (45.0 if hidden else 180.0)
+            while time.monotonic() < deadline:
+                snapshot = _snapshot(session)
+                if snapshot.get("loginPage") or snapshot.get("signedOut"):
+                    raise _login_error(site, label)
+                blocked = snapshot.get("challenge") or snapshot.get("refused")
+                if blocked and hidden:
+                    raise _challenge_error(label)
+                if tucked and blocked:
+                    _set_window(browser, session, "normal")
+                    tucked = False
+                if snapshot.get("signedIn") and not blocked:
+                    if not hidden:
+                        _set_window(browser, session, "minimized")
+                    break
+                time.sleep(0.25)
+            else:
+                raise BrowserChatError(f"{label} chat box did not appear.")
+            value = session.evaluate("globalThis.__codelaboon.models()", timeout=30.0)
+            names = value.get("models") if isinstance(value, dict) else None
+            if not names:
+                reason = value.get("error") if isinstance(value, dict) else ""
+                raise BrowserChatError(f"{reason or f'{label} did not list any models.'}{_save_outline(session, site)}")
+            return [name for name in names or [] if isinstance(name, str)]
+        except (CDPBridgeError, CDPError) as error:
+            raise BrowserChatError(f"Could not read {label} models: {error}") from error
+        finally:
+            close_page(browser.client, session)
+
     with browser_sessions.file_lock(site):
-        with HeadlessBrowser(site, start_url=start_url) as browser:
-            session = open_page(browser.client, url="about:blank")
-            session.site_override = browser_custom.override(site)
-            try:
-                session.navigate(start_url)
-                deadline = time.monotonic() + 45.0
-                while time.monotonic() < deadline:
-                    snapshot = _snapshot(session)
-                    if snapshot.get("loginPage") or snapshot.get("signedOut"):
-                        raise _login_error(site, label)
-                    if snapshot.get("signedIn"):
-                        break
-                    time.sleep(0.25)
-                else:
-                    raise BrowserChatError(f"{label} chat box did not appear.")
-                value = session.evaluate("globalThis.__codelaboon.models()", timeout=30.0)
-                names = value.get("models") if isinstance(value, dict) else None
-                if not names:
-                    reason = value.get("error") if isinstance(value, dict) else ""
-                    raise BrowserChatError(f"{reason or f'{label} did not list any models.'}{_save_outline(session, site)}")
-                return [name for name in names or [] if isinstance(name, str)]
-            except (CDPBridgeError, CDPError) as error:
-                raise BrowserChatError(f"Could not read {label} models: {error}") from error
-            finally:
-                close_page(browser.client, session)
+        return _with_browser(site, start_url, read)
 
 
 def export_session(site: str) -> dict[str, Any]:
