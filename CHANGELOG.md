@@ -1,3 +1,7 @@
+## 1.0.0rc153
+
+- Web chat links to an OpenAI-compatible endpoint's settings, to change its URL or API key.
+
 ## 1.0.0rc152
 
 - Browser chat no longer returns a thinking label such as "PensandoPensando" as the reply.

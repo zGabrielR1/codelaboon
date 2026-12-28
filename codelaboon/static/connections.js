@@ -88,6 +88,9 @@ function renderCompatible(){
   button.onclick=async()=>{if(!confirm('Remove endpoint '+endpoint.name+'?'))return;button.disabled=true;try{await request('/api/compatible/remove',{endpoint:endpoint.id});await refresh()}catch(e){error(e.message);button.disabled=false}};
   actions.append(configure,button);row.append(name,status,actions);list.append(row)
  }
+ // The chat page links here for one endpoint: open its settings once.
+ const wanted=compatible.find(endpoint=>location.hash==='#compatible-'+endpoint.id);
+ if(wanted){history.replaceState(null,'',location.pathname);openCompatible(wanted)}
 }
 async function refresh(){if(loading||!token)return;loading=true;try{const value=await request('/api/connections');error('');renderSites(value.browser_sites||[]);const next=JSON.stringify(value.connections);if(next!==JSON.stringify(connections)){connections=value.connections;render()}const nextCompatible=JSON.stringify(value.compatible||[]);if(nextCompatible!==JSON.stringify(compatible)){compatible=value.compatible||[];renderCompatible()}}catch(e){error(e.message)}finally{loading=false}}
 $('#refresh-connections').onclick=refresh;

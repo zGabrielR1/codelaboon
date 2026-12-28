@@ -285,7 +285,8 @@ def create_server(port=8765, cli=None):
                 return self.respond(200, auth_states[provider])
             if url.path == "/api/providers":
                 providers = [{"name": n, "configured": p.validate_api_key(), "keyless": p.keyless,
-                              "label": getattr(type(p), "display_name", n)} for n, p in sorted(cli.providers.items())]
+                              "label": getattr(type(p), "display_name", n),
+                              "endpoint": getattr(p, "compatible_endpoint", False) is True} for n, p in sorted(cli.providers.items())]
                 providers.append({"name": free_auto.AUTO_PROVIDER, "configured": True, "keyless": False,
                                   "label": "Free (Auto)"})
                 return self.respond(200, {"token": token, "providers": providers})
