@@ -1,3 +1,7 @@
+## 1.0.0rc158
+
+- Agent mode and `codelaboon agent` work with Kilo, Antigravity and any agent that speaks the Agent Client Protocol.
+
 ## 1.0.0rc157
 
 - Web chat has an Agent mode: a coding agent works in your project folder and shows the tools it ran.

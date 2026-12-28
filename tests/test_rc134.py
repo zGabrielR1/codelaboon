@@ -8,7 +8,7 @@ from codelaboon import __version__, autonomy, limits
 
 class WaitForAccounts(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc157')
+        self.assertEqual(__version__, '1.0.0rc158')
 
     def prepare(self, team, resting):
         directory = tempfile.TemporaryDirectory()

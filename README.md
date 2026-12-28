@@ -619,6 +619,10 @@ or from an engine's shell, use `codelaboon agent sessions`, `show` and `send`
 (add `--agent claude` for Claude Code). Agents keep their own permission
 settings; `--auto` approves whatever those settings do not deny.
 
+Kilo and Antigravity appear when installed. Any agent that speaks the Agent Client
+Protocol can be added: `codelaboon agent add NAME -- command --acp-flag`. For these,
+an action the agent asks permission for is refused unless you turn on Auto-approve.
+
 ### Browser chat free lanes (Kimi, DeepSeek, GLM)
 
 Kimi, DeepSeek, and GLM (Z.ai) can also answer through their signed-in

@@ -19,10 +19,13 @@ import uuid
 from collections import OrderedDict
 from pathlib import Path
 
+from codelaboon import agent_acp
+
 AGENTS = {"opencode": "OpenCode (your setup)", "codelaboon": "OpenCode with Codelaboon's models",
           "claude": "Claude Code (your setup)"}
 _SESSION = re.compile(r"\bses_[A-Za-z0-9]{8,64}\b")
 _CLAUDE_SESSION = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b")
+_ACP_SESSION = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{3,127}$")
 _MODEL = re.compile(r"^[A-Za-z0-9._:/#@+-]{1,200}$")
 MAX_MESSAGE = 100_000
 MAX_EVENTS = 2000
@@ -33,11 +36,21 @@ _jobs = OrderedDict()
 _lock = threading.Lock()
 
 
+def agents():
+    """Every agent that can be used here: ``{name: label}``."""
+    return {**AGENTS, **agent_acp.available()}
+
+
 def session_id(text, agent="opencode"):
     """The session ID in what was typed, such as ``opencode -s ses_…``, or ''."""
     text = str(text or "").strip()
     if not text:
         return ""
+    if agent not in AGENTS:  # Each ACP agent names sessions its own way.
+        word = text.split()[-1]
+        if not _ACP_SESSION.match(word):
+            raise ValueError("That is not a session ID.")
+        return word
     found = (_CLAUDE_SESSION if agent == "claude" else _SESSION).search(text)
     if not found:
         raise ValueError("That is not a Claude Code session ID." if agent == "claude"
@@ -76,7 +89,7 @@ def _claude_home():
 def _environment(agent):
     """An engine that Codelaboon launched has private OpenCode folders; yours are elsewhere."""
     env = os.environ.copy()
-    if agent == "opencode" and env.get("CODELABOON_GATEWAY_TOKEN"):
+    if agent not in ("codelaboon", "claude") and env.get("CODELABOON_GATEWAY_TOKEN"):
         for name in list(env):
             if name.startswith("OPENCODE_") or name in {f"XDG_{k}_HOME" for k in ("CONFIG", "DATA", "STATE", "CACHE")}:
                 del env[name]
@@ -239,6 +252,8 @@ def history(agent, session, project=""):
     session = session_id(session, agent)
     if not session:
         raise ValueError("Enter a session ID.")
+    if agent not in AGENTS:
+        return _acp_history(agent, session, _folder(project))
     if agent == "claude":
         saved = next(_claude_home().glob(f"*/{session}.jsonl"), None)
         if saved is None:
@@ -284,6 +299,8 @@ def history(agent, session, project=""):
 
 def sessions(agent, project=""):
     """Recent sessions of the project folder."""
+    if agent not in AGENTS:
+        return _acp_sessions(agent, _folder(project))
     if agent == "claude":
         folder = _claude_home() / re.sub(r"[^A-Za-z0-9]", "-", _folder(project))
         saved = sorted(folder.glob("*.jsonl"), key=lambda path: path.stat().st_mtime, reverse=True)[:30]
@@ -299,6 +316,77 @@ def sessions(agent, project=""):
         return []
     return [{"id": row.get("id"), "title": str(row.get("title") or "")[:100]}
             for row in _json_in(output, "[")[:30] if isinstance(row, dict)]
+
+
+def _acp_start(agent, folder):
+    try:
+        return subprocess.Popen(
+            agent_acp.command(agent), cwd=folder, env=_environment(agent), stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8", errors="replace",
+            **({} if os.name == "nt" else {"start_new_session": True}))
+    except OSError as error:
+        raise ValueError(f"Could not start the agent: {error}") from None
+
+
+def _acp_history(agent, session, folder):
+    messages = []
+
+    def add(role, text):
+        if messages and messages[-1]["role"] == role:
+            messages[-1]["content"] += text
+        else:
+            messages.append({"role": role, "content": text})
+
+    def update(row):
+        kind, content = row.get("sessionUpdate"), row.get("content")
+        if kind in ("user_message_chunk", "agent_message_chunk") and isinstance(content, dict):
+            add("user" if kind.startswith("user") else "assistant", str(content.get("text") or ""))
+        elif kind == "tool_call":
+            add("assistant", f"\n\n> `{str(row.get('kind') or 'tool')[:60]}` {str(row.get('title') or '')[:200]}\n\n")
+
+    process = _acp_start(agent, folder)
+    timer = agent_acp.guarded(process, 90)
+    try:
+        link = agent_acp.Connection(process)
+        if not link.initialize().get("loadSession"):
+            raise ValueError("This agent cannot reopen a session.")
+        link.on_update = update
+        link.request("session/load", {"sessionId": session, "cwd": folder, "mcpServers": []})
+    finally:
+        timer.cancel()
+        _end(process)
+    rows = [{"role": row["role"], "content": row["content"].strip()[:MAX_TEXT]}
+            for row in messages if row["content"].strip()]
+    title = next((row["content"].split("\n")[0][:100] for row in rows if row["role"] == "user"), session)
+    return {"session": session, "title": title, "project": folder, "messages": rows[-200:]}
+
+
+def _acp_sessions(agent, folder):
+    process = _acp_start(agent, folder)
+    timer = agent_acp.guarded(process, 60)
+    try:
+        link = agent_acp.Connection(process)
+        if "list" not in (link.initialize().get("sessionCapabilities") or {}):
+            return []
+        rows = link.request("session/list", {"cwd": folder}).get("sessions") or []
+    finally:
+        timer.cancel()
+        _end(process)
+    return [{"id": row.get("sessionId"), "title": str(row.get("title") or "")[:100]}
+            for row in rows[:30] if isinstance(row, dict)]
+
+
+def _end(process):
+    """End a process we started, with anything it started."""
+    if process.poll() is not None:
+        return
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True, timeout=15)
+        else:
+            os.killpg(process.pid, signal.SIGTERM)
+    except (OSError, subprocess.TimeoutExpired):
+        process.kill()
 
 
 class Job:
@@ -339,6 +427,7 @@ class Job:
             self.session = session or self.session
             self.events.extend(events[:max(0, MAX_EVENTS - len(self.events))])
         status = self.process.wait()
+        self.process.stdout.close()
         if self.stopped:
             self.events.append({"kind": "error", "text": "Stopped."})
         elif status != 0 or not self.events:
@@ -351,19 +440,80 @@ class Job:
         if self.process.poll() is not None:
             return
         self.stopped = True
-        try:
-            if os.name == "nt":
-                subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.process.pid)],
-                               capture_output=True, timeout=15)
-            else:
-                os.killpg(self.process.pid, signal.SIGTERM)
-        except (OSError, subprocess.TimeoutExpired):
-            self.process.kill()
+        _end(self.process)
 
     def view(self, after=0):
         done = self.done  # Read first, so a finished job never loses its last events.
         return {"job": self.id, "session": self.session, "project": self.project,
                 "events": self.events[max(0, after):], "done": done}
+
+
+class ACPJob(Job):
+    """One message to an agent that speaks ACP."""
+
+    def __init__(self, agent, message, project, session, auto):
+        self.auto = auto
+        self.buffer = ""
+        self.calls = {}
+        super().__init__([*agent_acp.command(agent)], message, project, session, _environment(agent))
+
+    def _add(self, event):
+        if len(self.events) < MAX_EVENTS:
+            self.events.append(event)
+
+    def _flush(self, whole=True):
+        """Hand over finished paragraphs, or everything."""
+        cut = len(self.buffer) if whole else self.buffer.rfind("\n\n") + 1
+        if cut > 0 and self.buffer[:cut].strip():
+            self._add({"kind": "text", "text": self.buffer[:cut].strip()[:MAX_TEXT]})
+        if cut > 0:
+            self.buffer = self.buffer[cut:]
+
+    def _update(self, row):
+        kind = row.get("sessionUpdate")
+        if kind == "agent_message_chunk":
+            content = row.get("content")
+            self.buffer += str(content.get("text") or "") if isinstance(content, dict) else ""
+            self._flush(whole=False)
+        elif kind in ("tool_call", "tool_call_update"):
+            self._flush()
+            call = self.calls.setdefault(row.get("toolCallId"), {})
+            call.update({key: row[key] for key in ("title", "kind", "status", "rawInput") if row.get(key)})
+            if call.get("status") in ("completed", "failed") and not call.get("shown"):
+                call["shown"] = True
+                line = _tool_line(call.get("kind"), {"input": call.get("rawInput")})
+                line["detail"] = line["detail"] or str(call.get("title") or "")[:200]
+                line["status"] = "error" if call["status"] == "failed" else "completed"
+                self._add(line)
+
+    def _refused(self, title):
+        self._flush()
+        self._add({"kind": "error", "text": f"Not allowed: {title}. Turn on Auto-approve to permit it."})
+
+    def _read(self, message):
+        link = agent_acp.Connection(self.process, allow=self.auto, on_refused=self._refused)
+        try:
+            capabilities = link.initialize()
+            where = {"cwd": self.project, "mcpServers": []}
+            if self.session:
+                if not capabilities.get("loadSession"):
+                    raise ValueError("This agent cannot reopen a session.")
+                link.request("session/load", {"sessionId": self.session, **where})
+            else:
+                self.session = str(link.request("session/new", where).get("sessionId") or "")
+            link.on_update = self._update  # Only now: loading replays the old conversation.
+            link.request("session/prompt",
+                         {"sessionId": self.session, "prompt": [{"type": "text", "text": message}]})
+            self._flush()
+        except ValueError as error:
+            self._flush()
+            self._add({"kind": "error", "text": "Stopped." if self.stopped else str(error)})
+        finally:
+            _end(self.process)
+            self.process.wait()
+            for pipe in (self.process.stdin, self.process.stdout):
+                pipe.close()
+            self.done = True
 
 
 def send(agent, message, session="", project="", model="", auto=False):
@@ -372,12 +522,15 @@ def send(agent, message, session="", project="", model="", auto=False):
         raise ValueError("Enter a message.")
     session = session_id(session, agent)
     folder = _folder(project)
-    args = command(agent, session, model, auto)
+    args = command(agent, session, model, auto) if agent in AGENTS else agent_acp.command(agent)
     with _lock:
         if session and any(job.session == session and not job.done for job in _jobs.values()):
             raise ValueError("This session is still working on the previous message.")
-        job = Job(args, message, folder, session, _environment(agent),
-                  parse_claude if agent == "claude" else None)
+        if agent in AGENTS:
+            job = Job(args, message, folder, session, _environment(agent),
+                      parse_claude if agent == "claude" else None)
+        else:
+            job = ACPJob(agent, message, folder, session, auto)
         _jobs[job.id] = job
         for key in [key for key, old in _jobs.items() if old.done][:max(0, len(_jobs) - MAX_JOBS)]:
             del _jobs[key]
@@ -411,7 +564,7 @@ def main(argv=None):
     for name, text in (("sessions", "list this project's sessions"), ("show", "print a session"),
                        ("send", "send a message and print what the agent did")):
         action = actions.add_parser(name, help=text)
-        action.add_argument("--agent", choices=tuple(AGENTS), default="opencode")
+        action.add_argument("--agent", default="opencode", help="see: codelaboon agent list")
         action.add_argument("--project", default="", help="project folder (default: here)")
         if name == "show":
             action.add_argument("session")
@@ -420,8 +573,25 @@ def main(argv=None):
             action.add_argument("--session", default="", help="omit to start a new session")
             action.add_argument("--model", default="")
             action.add_argument("--auto", action="store_true", help="approve what the agent's settings do not deny")
+    actions.add_parser("list", help="list the agents you can use")
+    adding = actions.add_parser("add", help="add an ACP agent: add NAME -- command ...")
+    adding.add_argument("name")
+    adding.add_argument("command", nargs=argparse.REMAINDER)
+    actions.add_parser("remove", help="remove an agent you added").add_argument("name")
     args = parser.parse_args(argv)
     try:
+        if args.action == "list":
+            for name, label in agents().items():
+                print(f"{name:14} {label}")
+            return 0
+        if args.action == "add":
+            agent_acp.add(args.name, args.command[1:] if args.command[:1] == ["--"] else args.command, AGENTS)
+            print(f"Added {args.name}. It must speak the Agent Client Protocol on standard input and output.")
+            return 0
+        if args.action == "remove":
+            if agent_acp.remove(args.name):
+                return 0
+            raise ValueError("No agent you added has that name.")
         if args.action == "sessions":
             for row in sessions(args.agent, args.project):
                 print(f"{row['id']}  {row['title']}")
@@ -434,7 +604,8 @@ def main(argv=None):
             return 0
         folder = args.project
         if args.session and not folder:  # Work where the session was started.
-            folder = history(args.agent, args.session, ".")["project"]
+            if args.agent in AGENTS:  # ACP agents are told the folder instead.
+                folder = history(args.agent, args.session, ".")["project"]
         message = args.message if args.message is not None else sys.stdin.read()
         view = send(args.agent, message, args.session, folder, args.model, args.auto)
         shown, failed = 0, False

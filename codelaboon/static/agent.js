@@ -22,6 +22,13 @@
     labelled('Auto-approve', auto, 'Run actions without asking, except ones your settings deny'),
   ];
   toolbar.append(modeLabel, ...fields, known);
+  // Agents present on this computer, and the ones added with `codelaboon agent add`.
+  async function listAgents() {
+    const data = await get('/api/agent/list', {});
+    const chosen = agent.value;
+    agent.replaceChildren(...Object.entries(data.agents).map(([name, label]) => new Option(label, name)));
+    if (data.agents[chosen]) agent.value = chosen;
+  }
 
   const headers = () => ({ 'Content-Type': 'application/json', 'X-Codelaboon-Token': token });
   const get = (path, query) => api(path + '?' + new URLSearchParams(query), { headers: headers() });
@@ -148,7 +155,15 @@
     }
   }
 
-  mode.onchange = () => { newChat(); session.value = ''; show(); if (mode.checked) listSessions(); };
+  mode.onchange = async () => {
+    newChat();
+    session.value = '';
+    show();
+    if (!mode.checked) return;
+    try { await listAgents(); } catch (error) { showError(error.message); }
+    show();
+    listSessions();
+  };
   agent.onchange = () => { session.value = ''; newChat(); show(); listSessions(); };
   session.onchange = loadSession;
   $('#chat-project').addEventListener('change', () => { if (mode.checked) listSessions(); });

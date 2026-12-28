@@ -46,6 +46,8 @@ work alongside it, use its session instead of asking them to copy text across:
 - `codelaboon agent sessions --project <folder>` lists that folder's sessions.
 
 Add `--agent claude` for a Claude Code session (its ID is a UUID).
+`codelaboon agent list` shows the other agents available, such as `kilo` and
+`antigravity`; pass the name to `--agent`, with `--project` for its folder.
 
 Send a self-contained message: that agent has not seen this conversation. Check
 its result yourself before reporting it. Add `--auto` only if the user told you

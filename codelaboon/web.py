@@ -259,12 +259,14 @@ def create_server(port=8765, cli=None):
                     return self.respond(200,task_api.snapshot())
                 except (OSError,ValueError,KeyError,TypeError):
                     return self.respond(400,{'error':'Task state could not be read. Check worker configuration and retry.'})
-            if url.path in ('/api/agent/job','/api/agent/history','/api/agent/sessions'):
+            if url.path in ('/api/agent/job','/api/agent/history','/api/agent/sessions','/api/agent/list'):
                 if self.headers.get('X-Codelaboon-Token') != token:
                     return self.respond(403, {'error': 'Reload this workspace and retry'})
                 from codelaboon import agent_sessions
                 query={name:values[0] for name,values in parse_qs(url.query).items()}
                 try:
+                    if url.path=='/api/agent/list':
+                        return self.respond(200,{'agents':agent_sessions.agents()})
                     if url.path=='/api/agent/job':
                         return self.respond(200,agent_sessions.poll(query.get('id',''),int(query.get('after','0'))))
                     if url.path=='/api/agent/history':
