@@ -1,3 +1,10 @@
+## 1.0.0rc145
+
+- The security profile now tells agents about the built-in assessment commands and when to ask for approval.
+- New `codelaboon security report` writes a readable Markdown report from a result.
+- Assessments note certificates expiring within 30 days and headers that name a software version.
+- Security: a project's own Git settings can no longer run programs when Codelaboon reads its changes.
+
 ## 1.0.0rc144
 
 - Security: the web workspace only lets in a browser that opened the link it printed. Before, any account or program on the same computer could take control of it.

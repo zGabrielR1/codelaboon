@@ -1,5 +1,7 @@
 """Pure response analysis; never return cookie names or values as evidence."""
 from http.cookies import SimpleCookie, CookieError
+import re
+import ssl
 
 PROBE_ORIGIN = 'https://codelaboon-probe.invalid'
 
@@ -34,7 +36,6 @@ def browser_observations(headers, https):
         'nosniff_valid': one('x-content-type-options').lower() == 'nosniff',
     }
     if https:
-        import re
         match = re.search(r'(?:^|;)\s*max-age\s*=\s*(\d+)\s*(?:;|$)', one('strict-transport-security'), re.I)
         result['hsts_positive_max_age'] = bool(match and match[1].lstrip('0'))
     return result
@@ -64,6 +65,23 @@ def cookie_observations(values, https):
                 (not https or not morsel['secure'] or morsel['path'] != '/' or bool(morsel['domain'])))
             counts['invalid_secure_prefix'] += int(morsel.key.startswith('__Secure-') and (not https or not morsel['secure']))
     return counts
+
+
+CERTIFICATE_WARNING_DAYS = 30
+
+
+def certificate_days_left(certificate, now):
+    """Whole days until the validated certificate expires, or None if it does not say."""
+    try:
+        return int((ssl.cert_time_to_seconds(certificate['notAfter']) - now) // 86400)
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def reveals_version(headers):
+    """Whether a software header names a version. The value itself is not kept."""
+    return any(name.lower() in ('server', 'x-powered-by', 'x-aspnet-version') and re.search(r'\d+\.\d+', value)
+               for name, value in headers)
 
 
 def advertised_methods(values):

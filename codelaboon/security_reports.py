@@ -16,6 +16,44 @@ def finding_rows(items):
     return [{'target': target, 'rule': rule} for target, rule in sorted(items)]
 
 
+def _plain(value):
+    """Report files can hold text from a target, so none of it is left to act as Markdown or HTML."""
+    text = ' '.join(str(value).split())
+    return re.sub(r'([\\`*_{}\[\]<>()#+!|~&-])', r'\\\1', text)
+
+
+def markdown(report):
+    """A readable form of an assessment or local audit result, most severe first."""
+    if not isinstance(report, dict) or not all(isinstance(report.get(key), list) for key in ('findings', 'checks')) \
+            or any(not isinstance(row, dict) for key in ('findings', 'checks') for row in report[key]):
+        raise ValueError('Report needs an assessment or local audit result')
+    order = ('high', 'medium', 'low', 'info')
+    findings = sorted(report['findings'], key=lambda row: (
+        order.index(row.get('severity')) if row.get('severity') in order else len(order),
+        str(row.get('target')), str(row.get('rule'))))
+    lines = ['# Security assessment report', '', '## Summary', '']
+    counts = [(level, sum(row.get('severity') == level for row in findings)) for level in order]
+    lines += [f'- {level}: {count}' for level, count in counts if count] or ['- No findings were recorded.']
+    lines += ['', '## Findings', '']
+    for number, row in enumerate(findings, 1):
+        lines += [f"### {number}. {_plain(row.get('rule', 'finding'))} ({_plain(row.get('severity', 'unrated'))})", '',
+                  f"- Target: {_plain(row.get('target', 'not recorded'))}"]
+        for label, key in (('Status', 'status'), ('Line', 'line'), ('Observation', 'description'),
+                           ('Remediation', 'remediation'), ('Evidence', 'evidence'), ('Evidence', 'evidence_sha256')):
+            if row.get(key) is not None:
+                lines.append(f'- {label}: {_plain(row[key])}')
+        lines.append('')
+    lines += ['## Coverage', '']
+    for row in report['checks']:
+        what = row.get('check') or 'local file'
+        where = row.get('target') or row.get('file') or 'not recorded'
+        lines.append(f"- {_plain(where)}: {_plain(what)}, {_plain(row.get('status') or 'sampled')}")
+    lines += ['', '## Limits', '',
+              'These are bounded observations of the listed checks only. A missing finding does not show that a',
+              'target is secure, and no finding here was exploited. Judge severity in the deployment\'s context.', '']
+    return '\n'.join(lines)
+
+
 def local_evidence(report):
     from codelaboon.security_local import AUDIT_RULESET, SAMPLE_LIMIT
 

@@ -11,7 +11,10 @@ import uuid
 
 
 def git(project, *args, **kwargs):
-    return subprocess.run(["git", "-C", str(project), *args], check=True,
+    from codelaboon import safe_git
+
+    kwargs["env"] = safe_git.environment(kwargs.get("env"))
+    return subprocess.run(safe_git.command(project, ["-C", str(project), *args]), cwd=project, check=True,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=45, **kwargs).stdout
 
 

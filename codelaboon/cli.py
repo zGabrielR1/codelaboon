@@ -20,6 +20,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from codelaboon.command_line import port_number
+from codelaboon import safe_git
 
 try:
     from providers.base import BaseProvider
@@ -171,7 +172,8 @@ class CodelaboonCLI:
         expected = ("config/providers.toml", "config/api_keys.toml")
         try:
             result = subprocess.run(
-                ["git", "ls-files"],
+                safe_git.command(Path.cwd(), ["ls-files"]),
+                env=safe_git.environment(),
                 capture_output=True,
                 text=True,
                 check=False,

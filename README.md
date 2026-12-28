@@ -992,6 +992,10 @@ RC23 also ships the previously unpublished RC22 updater/runtime recovery, diagno
 live monitoring and installed-engine task routing. See [RC23 usage](docs/rc23-task-conversations.md)
 and the [full changelog](CHANGELOG.md).
 
+Since rc.145, `codelaboon security report --source result.json --output report.md`
+writes a readable report, and agents in the security profile are told how to use these
+commands.
+
 ### What changed in RC21
 
 RC21 expands the security workflow introduced in RC20:

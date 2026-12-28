@@ -5,6 +5,7 @@ import hashlib
 from pathlib import Path, PureWindowsPath
 import subprocess
 import time
+from codelaboon import safe_git
 
 REDIRECT=75
 PAUSE=76
@@ -26,17 +27,22 @@ def path_matches(name,pattern):
     return fnmatch.fnmatchcase(name,pattern)
 
 
+def _git(project,arguments,**options):
+    return subprocess.run(safe_git.command(project,arguments),cwd=project,capture_output=True,timeout=3,
+                          stdin=subprocess.DEVNULL,env=safe_git.environment(),**options)
+
+
 def project_state(project):
     result={}
-    for name,args in [('files',['status','--short','--untracked-files=normal']),('diff',['diff','--no-ext-diff','--stat'])]:
+    for name,args in [('files',['status','--short','--untracked-files=normal']),('diff',['diff','--no-ext-diff','--no-textconv','--stat'])]:
         try:
-            process=subprocess.run(['git',*args],cwd=project,capture_output=True,text=True,timeout=3)
+            process=_git(project,args,text=True,encoding='utf-8',errors='replace')
             result[name]=process.stdout[-6000:] if process.returncode==0 else '(Git metadata unavailable)'
         except (OSError,subprocess.TimeoutExpired):result[name]='(Git metadata unavailable)'
     try:
-        tracked=subprocess.run(['git','diff','--name-only','-z'],cwd=project,capture_output=True,timeout=3)
-        staged=subprocess.run(['git','diff','--cached','--name-only','-z'],cwd=project,capture_output=True,timeout=3)
-        untracked=subprocess.run(['git','ls-files','--others','--exclude-standard','-z'],cwd=project,capture_output=True,timeout=3)
+        tracked=_git(project,['diff','--name-only','-z'])
+        staged=_git(project,['diff','--cached','--name-only','-z'])
+        untracked=_git(project,['ls-files','--others','--exclude-standard','-z'])
         result['scope_inspection_unavailable']=any(p.returncode!=0 for p in (tracked,staged,untracked))
         names=(tracked.stdout+staged.stdout+untracked.stdout).decode('utf-8',errors='replace').split('\0')
         files={}

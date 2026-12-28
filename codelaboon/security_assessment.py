@@ -98,6 +98,9 @@ def assess(scope,approved):
                     with socket.create_connection((address,parsed.port),scope['timeout']) as raw:
                         with ssl.create_default_context().wrap_socket(raw,server_hostname=parsed.hostname) as secured:
                             item={'target':url,'address':address,'check':check,'tls_version':secured.version(),'certificate_validated':True}
+                            from codelaboon.security_checks import CERTIFICATE_WARNING_DAYS,certificate_days_left
+                            days=certificate_days_left(secured.getpeercert(),time.time())
+                            if days is not None:item['certificate_days_left']=days
                 else:
                     connection=PinnedHTTPS(parsed.hostname,parsed.port,address,scope['timeout']) if parsed.scheme=='https' else http.client.HTTPConnection(address,parsed.port,timeout=scope['timeout'])
                     from codelaboon.security_checks import PROBE_ORIGIN,browser_observations
@@ -120,7 +123,14 @@ def assess(scope,approved):
                     if check in ('cors','browser'):
                         item['policy']=browser_observations(response_headers,parsed.scheme=='https')
                     if check=='cors':item['probe_origin']=PROBE_ORIGIN
+                if check=='headers':
+                    from codelaboon.security_checks import reveals_version
+                    item['reveals_software_version']=reveals_version(response_headers)
                 item['id']=identity(item)[:20];evidence.append(item);proof=item['id']
+                if check=='tls' and item.get('certificate_days_left',CERTIFICATE_WARNING_DAYS)<CERTIFICATE_WARNING_DAYS:
+                    finding('tls-certificate-expiring',url,'low',proof,'The certificate expires in '+str(item['certificate_days_left'])+' day(s).','Renew the certificate and confirm that automatic renewal works.')
+                if check=='headers' and 200<=response.status<300 and item['reveals_software_version']:
+                    finding('software-version-disclosure',url,'info',proof,'A response header named a software version. No known vulnerability was checked.','Remove version numbers from Server and similar headers, and keep the software updated.')
                 if check=='cors' and 200<=response.status<300:
                     policy=item['policy']
                     if policy['cors_reflects_probe_origin'] and policy['cors_credentials']:
@@ -172,7 +182,7 @@ def capabilities():
     for name in ('nmap','semgrep','trivy','nuclei','testssl.sh'):
         tools.append({'tool':name,'available':bool(shutil.which(name)),'path':shutil.which(name)})
     return {'builtin_checks':list(CHECKS),'local_checks':['private-key-material','sensitive-file-permissions','world-writable-config'],
-            'report_comparison':True,'tools':tools,'tool_execution':'External tools require a scope-bound case; missing tools are never claimed to have run.'}
+            'report_comparison':True,'markdown_report':True,'tools':tools,'tool_execution':'External tools require a scope-bound case; missing tools are never claimed to have run.'}
 
 
 def nmap_case(scope,approved,url,scan='connect',ttl=300):
@@ -215,6 +225,7 @@ def main(arguments=None):
     local_cmd=commands.add_parser('audit-local');local_cmd.add_argument('--project',required=True);local_cmd.add_argument('--file',action='append',required=True);local_cmd.add_argument('--output',required=True)
     local_cmd.add_argument('--fail-on', choices=('info', 'medium', 'high'),
                            help='Write the report and exit 2 when a finding meets this severity threshold')
+    report_cmd=commands.add_parser('report',help='Write a readable Markdown report from a JSON result');report_cmd.add_argument('--source',required=True);report_cmd.add_argument('--output',required=True)
     compare_cmd=commands.add_parser('compare');compare_cmd.add_argument('--before',required=True);compare_cmd.add_argument('--after',required=True);compare_cmd.add_argument('--output',required=True)
     compare_cmd.add_argument('--fail-on-new', action='store_true',
                              help='Write the comparison and exit 2 when new findings are reported')
@@ -227,6 +238,11 @@ def main(arguments=None):
     args=parser.parse_args(arguments)
     try:
         if args.action=='capabilities':print(json.dumps(capabilities(),indent=2));return
+        if args.action=='report':
+            from codelaboon.security_reports import read_report,markdown
+            text=markdown(read_report(args.source))
+            with open(args.output,'x',encoding='utf-8') as stream:stream.write(text)
+            print(json.dumps({'report':args.output},indent=2));return
         if args.action=='compare':
             from codelaboon.security_reports import read_report,compare
             report=compare(read_report(args.before),read_report(args.after));write_new(args.output,report)

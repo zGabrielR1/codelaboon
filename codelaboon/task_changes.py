@@ -1,7 +1,8 @@
 """Read-only bounded Git evidence; never attribute pre-existing edits to an agent."""
 import re
 import subprocess
-import os
+
+from codelaboon import safe_git
 
 
 def redact(text):
@@ -12,9 +13,10 @@ def redact(text):
 def git(project,arguments,limit=32000):
     # Spool bounded output, rather than trusting a potentially huge diff in RAM.
     import tempfile
+    try:command=safe_git.command(project,arguments)
+    except (OSError,subprocess.TimeoutExpired):return '',False,False
     with tempfile.TemporaryFile() as output:
-        process=subprocess.Popen(['git','--no-pager','-c','core.hooksPath=','-c','core.fsmonitor=false','-c','diff.external=',*arguments],
-            cwd=project,stdout=output,stderr=subprocess.DEVNULL,stdin=subprocess.DEVNULL,env=dict(os.environ,GIT_OPTIONAL_LOCKS='0'))
+        process=subprocess.Popen(command,cwd=project,stdout=output,stderr=subprocess.DEVNULL,stdin=subprocess.DEVNULL,env=safe_git.environment())
         try:code=process.wait(timeout=5)
         except subprocess.TimeoutExpired:process.kill();process.wait();return '',False,False
         output.seek(0);raw=output.read(limit+1)

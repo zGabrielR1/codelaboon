@@ -43,7 +43,8 @@ class SecurityLabs(unittest.TestCase):
             report=s.assess(scope,s.identity(scope));encoded=json.dumps(report)
             self.assertEqual(report['requests_used'],8)
             self.assertEqual(len([f for f in report['findings'] if f['rule']=='sensitive-file-exposure']),2)
-            self.assertFalse(any(f['target'].endswith('/secure') for f in report['findings']))
+            # The fixture's own Server header names Python's version, which is only informational.
+            self.assertFalse(any(f['target'].endswith('/secure') and f['rule']!='software-version-disclosure' for f in report['findings']))
             self.assertNotIn('private-value',encoded);self.assertNotIn('PASSWORD=',encoded)
             proofs={e['id'] for e in report['evidence']}
             self.assertTrue(all(f['evidence'] in proofs for f in report['findings']))
