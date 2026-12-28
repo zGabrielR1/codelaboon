@@ -111,6 +111,9 @@ def setup():
 
 
 def launch(binary, arguments, profile_name='coding', local_only=False):
+    from codelaboon.execution_policy import profile as task_profile, with_security_prompt
+    if task_profile(profile_name) == 'security':
+        arguments = with_security_prompt('Hermes', arguments, ('-z',))
     profile = _profile_home()
     profile.mkdir(parents=True, exist_ok=True)
     _seed_auth(profile)

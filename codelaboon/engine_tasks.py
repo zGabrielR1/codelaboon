@@ -78,6 +78,11 @@ def run(engine, model, prompt_file, runtime):
     """Require a complete native response; acceptance checks remain independent."""
     if engine=='devin':
         from codelaboon.account_engines import run_task
+        from codelaboon.execution_policy import profile,security_prompt
+        if profile()=='security':
+            guided=runtime/'security-task.md';runtime.mkdir(parents=True,exist_ok=True)
+            guided.write_text(security_prompt()+'\n\n'+prompt_file.read_text(encoding='utf-8'),encoding='utf-8')
+            prompt_file=guided
         return run_task(model,prompt_file,runtime)
     arguments=command(engine,model,prompt_file)
     env=dict(os.environ,CODELABOON_NATIVE_DIR=str(runtime/engine),CODELABOON_TASK_MODEL=model.removeprefix('codelaboon/'),CODELABOON_HEADLESS_TASK='1')

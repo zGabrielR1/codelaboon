@@ -22,12 +22,48 @@ def _plain(value):
     return re.sub(r'([\\`*_{}\[\]<>()#+!|~&-])', r'\\\1', text)
 
 
+SEVERITIES = ('high', 'medium', 'low', 'info')
+# What the security profile asks to be recorded for each finding; the last three are optional.
+FINDING_FIELDS = ('title', 'severity', 'component', 'observed', 'reproduction', 'fix',
+                  'prerequisites', 'rationale', 'regression')
+REQUIRED_FIELDS = FINDING_FIELDS[:6]
+
+
+def read_notes(path):
+    notes = read_report(path)
+    if not isinstance(notes, dict) or notes.get('kind') != 'analyst_findings' or not isinstance(notes.get('findings'), list) \
+            or any(not isinstance(row, dict) for row in notes['findings']):
+        raise ValueError('This is not a findings file')
+    return notes
+
+
+def add_finding(path, values):
+    """Append one finding made by the person or agent testing; the runner did not verify it."""
+    import os
+    from codelaboon.task_changes import redact
+
+    values = {key: redact(str(value)).strip() for key, value in values.items() if key in FINDING_FIELDS and value}
+    if any(not values.get(key) for key in REQUIRED_FIELDS) or values['severity'] not in SEVERITIES:
+        raise ValueError('A finding needs ' + ', '.join(REQUIRED_FIELDS) + '; severity is high, medium, low or info')
+    path = Path(path)
+    notes = read_notes(path) if path.exists() else {'format': 1, 'kind': 'analyst_findings', 'findings': []}
+    row = {'rule': values.pop('title'), 'target': values.pop('component'), 'description': values.pop('observed'),
+           'remediation': values.pop('fix'), 'status': 'analyst_reported', **values}
+    notes['findings'].append(row)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pending = path.with_name(path.name + '.tmp')
+    with os.fdopen(os.open(pending, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w', encoding='utf-8') as stream:
+        json.dump(notes, stream, indent=2)
+    os.replace(pending, path)
+    return len(notes['findings'])
+
+
 def markdown(report):
     """A readable form of an assessment or local audit result, most severe first."""
     if not isinstance(report, dict) or not all(isinstance(report.get(key), list) for key in ('findings', 'checks')) \
             or any(not isinstance(row, dict) for key in ('findings', 'checks') for row in report[key]):
         raise ValueError('Report needs an assessment or local audit result')
-    order = ('high', 'medium', 'low', 'info')
+    order = SEVERITIES
     findings = sorted(report['findings'], key=lambda row: (
         order.index(row.get('severity')) if row.get('severity') in order else len(order),
         str(row.get('target')), str(row.get('rule'))))
@@ -38,10 +74,14 @@ def markdown(report):
     for number, row in enumerate(findings, 1):
         lines += [f"### {number}. {_plain(row.get('rule', 'finding'))} ({_plain(row.get('severity', 'unrated'))})", '',
                   f"- Target: {_plain(row.get('target', 'not recorded'))}"]
-        for label, key in (('Status', 'status'), ('Line', 'line'), ('Observation', 'description'),
-                           ('Remediation', 'remediation'), ('Evidence', 'evidence'), ('Evidence', 'evidence_sha256')):
+        for label, key in (('Status', 'status'), ('Line', 'line'), ('Prerequisites', 'prerequisites'),
+                           ('Observation', 'description'), ('Severity rationale', 'rationale'),
+                           ('Remediation', 'remediation'), ('Regression check', 'regression'), ('Evidence', 'evidence'), ('Evidence', 'evidence_sha256')):
             if row.get(key) is not None:
                 lines.append(f'- {label}: {_plain(row[key])}')
+        if row.get('reproduction'):  # An indented block is shown as written, never as Markdown.
+            lines += ['', 'Reproduction:', '']
+            lines += ['    ' + line for line in str(row['reproduction']).splitlines()]
         lines.append('')
     lines += ['## Coverage', '']
     for row in report['checks']:
@@ -50,7 +90,8 @@ def markdown(report):
         lines.append(f"- {_plain(where)}: {_plain(what)}, {_plain(row.get('status') or 'sampled')}")
     lines += ['', '## Limits', '',
               'These are bounded observations of the listed checks only. A missing finding does not show that a',
-              'target is secure, and no finding here was exploited. Judge severity in the deployment\'s context.', '']
+              'target is secure. Findings marked analyst\\_reported were written by the tester and not checked by',
+              'Codelaboon. Judge severity in the deployment\'s context.', '']
     return '\n'.join(lines)
 
 

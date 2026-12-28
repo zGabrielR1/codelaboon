@@ -225,7 +225,10 @@ def main(arguments=None):
     local_cmd=commands.add_parser('audit-local');local_cmd.add_argument('--project',required=True);local_cmd.add_argument('--file',action='append',required=True);local_cmd.add_argument('--output',required=True)
     local_cmd.add_argument('--fail-on', choices=('info', 'medium', 'high'),
                            help='Write the report and exit 2 when a finding meets this severity threshold')
-    report_cmd=commands.add_parser('report',help='Write a readable Markdown report from a JSON result');report_cmd.add_argument('--source',required=True);report_cmd.add_argument('--output',required=True)
+    report_cmd=commands.add_parser('report',help='Write a readable Markdown report from a JSON result');report_cmd.add_argument('--source');report_cmd.add_argument('--notes',help='Findings file from the finding command');report_cmd.add_argument('--output',required=True)
+    finding_cmd=commands.add_parser('finding',help='Record a finding from your own testing');finding_cmd.add_argument('--notes',required=True)
+    from codelaboon.security_reports import FINDING_FIELDS,REQUIRED_FIELDS,SEVERITIES
+    for name in FINDING_FIELDS:finding_cmd.add_argument('--'+name,required=name in REQUIRED_FIELDS,choices=SEVERITIES if name=='severity' else None)
     compare_cmd=commands.add_parser('compare');compare_cmd.add_argument('--before',required=True);compare_cmd.add_argument('--after',required=True);compare_cmd.add_argument('--output',required=True)
     compare_cmd.add_argument('--fail-on-new', action='store_true',
                              help='Write the comparison and exit 2 when new findings are reported')
@@ -239,10 +242,18 @@ def main(arguments=None):
     try:
         if args.action=='capabilities':print(json.dumps(capabilities(),indent=2));return
         if args.action=='report':
-            from codelaboon.security_reports import read_report,markdown
-            text=markdown(read_report(args.source))
+            from codelaboon.security_reports import read_report,read_notes,markdown
+            if not (args.source or args.notes):raise ValueError('Give --source, --notes or both')
+            result=read_report(args.source) if args.source else {'checks':[],'findings':[]}
+            if args.notes:
+                if not isinstance(result,dict) or not isinstance(result.get('findings'),list):raise ValueError('Report needs an assessment or local audit result')
+                result={**result,'findings':result['findings']+read_notes(args.notes)['findings']}
+            text=markdown(result)
             with open(args.output,'x',encoding='utf-8') as stream:stream.write(text)
             print(json.dumps({'report':args.output},indent=2));return
+        if args.action=='finding':
+            from codelaboon.security_reports import add_finding
+            count=add_finding(args.notes,vars(args));print(json.dumps({'notes':args.notes,'findings':count},indent=2));return
         if args.action=='compare':
             from codelaboon.security_reports import read_report,compare
             report=compare(read_report(args.before),read_report(args.after));write_new(args.output,report)

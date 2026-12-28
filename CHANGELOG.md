@@ -1,3 +1,8 @@
+## 1.0.0rc146
+
+- The security profile now reaches Antigravity, Hermes and Devin, which ran without its instructions before.
+- New `codelaboon security finding` records your own findings, and `report --notes` includes them.
+
 ## 1.0.0rc145
 
 - The security profile now tells agents about the built-in assessment commands and when to ask for approval.

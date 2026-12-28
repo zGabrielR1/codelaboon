@@ -72,6 +72,9 @@ def launch(binary, arguments, profile, local_only, rows, url, token):
     project = Path.cwd().resolve()
     if arguments and arguments[0] in PLAIN_SUBCOMMANDS:
         return subprocess.call([binary, *arguments], cwd=project)
+    if profile == 'security':
+        from codelaboon.execution_policy import with_security_prompt
+        arguments = with_security_prompt('Antigravity', arguments, ('-p', '--print', '--prompt'))
     default = default_model(rows, local_only)
     directory = home() / '.gemini' / 'antigravity-cli'
     directory.mkdir(parents=True, exist_ok=True)

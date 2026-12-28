@@ -28,6 +28,12 @@ overwritten, so use a new name each time.
 6. After a fix, assess again with the same targets and checks, then run
    `codelaboon security compare --before result.json --after retest.json --output diff.json`.
 
+Record each finding you establish yourself, as soon as you have the evidence:
+`codelaboon security finding --notes notes.json --title T --severity low --component C
+--observed O --reproduction R --fix F`, adding `--prerequisites`, `--rationale` and
+`--regression`. Then include them with `report --source result.json --notes notes.json`
+(`--source` may be left out). They are marked as your report, not as verified results.
+
 For local files: `codelaboon security audit-local --project . --file PATH --output audit.json`.
 For ports, when nmap is installed: `codelaboon security tool-case` prepares a case
 that needs the user's native approval, and `import-nmap` adds its XML to the evidence.

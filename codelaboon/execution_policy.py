@@ -1,5 +1,6 @@
 """Explicit per-task engine permissions; never grants operating-system elevation."""
 import os
+from pathlib import Path
 
 
 def full_access():
@@ -18,6 +19,21 @@ def profile(selected='coding'):
     value=os.environ.get('CODELABOON_WORK_PROFILE',selected)
     if value not in ('coding','security'):raise ValueError('Worker profile must be coding or security')
     return value
+
+
+def security_prompt():
+    return (Path(__file__).parent / 'prompts' / 'security.md').read_text(encoding='utf-8')
+
+
+def with_security_prompt(name, arguments, flags):
+    """For engines that take no system instructions: put them in front of the prompt given."""
+    arguments = list(arguments)
+    for index, value in enumerate(arguments[:-1]):
+        if value in flags:
+            arguments[index + 1] = security_prompt() + '\n\n' + arguments[index + 1]
+            return arguments
+    raise RuntimeError(f'{name} can only use the security profile with a one-off prompt ({flags[0]} PROMPT). '
+                       'For a session, choose OpenCode, Claude Code, Codex, Kilo, Crush, Jcode or OMP.')
 
 
 def child_environment(task):
