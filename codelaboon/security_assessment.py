@@ -243,6 +243,8 @@ def main(arguments=None):
     finding_cmd=commands.add_parser('finding',help='Record a finding from your own testing');finding_cmd.add_argument('--notes',required=True)
     from codelaboon.security_reports import FINDING_FIELDS,REQUIRED_FIELDS,SEVERITIES
     for name in FINDING_FIELDS:finding_cmd.add_argument('--'+name,required=name in REQUIRED_FIELDS,choices=SEVERITIES if name=='severity' else None)
+    from codelaboon.security_reports import OUTCOMES
+    retest_cmd=commands.add_parser('retest',help='Record the retest of one of your own findings');retest_cmd.add_argument('--notes',required=True);retest_cmd.add_argument('--finding',type=int,required=True);retest_cmd.add_argument('--outcome',choices=OUTCOMES,required=True);retest_cmd.add_argument('--observed',required=True)
     compare_cmd=commands.add_parser('compare');compare_cmd.add_argument('--before',required=True);compare_cmd.add_argument('--after',required=True);compare_cmd.add_argument('--output',required=True)
     compare_cmd.add_argument('--fail-on-new', action='store_true',
                              help='Write the comparison and exit 2 when new findings are reported')
@@ -268,6 +270,10 @@ def main(arguments=None):
         if args.action=='finding':
             from codelaboon.security_reports import add_finding
             count=add_finding(args.notes,vars(args));print(json.dumps({'notes':args.notes,'findings':count},indent=2));return
+        if args.action=='retest':
+            from codelaboon.security_reports import retest_finding
+            retest_finding(args.notes,args.finding,args.outcome,args.observed)
+            print(json.dumps({'notes':args.notes,'finding':args.finding,'outcome':args.outcome},indent=2));return
         if args.action=='compare':
             from codelaboon.security_reports import read_report,compare
             report=compare(read_report(args.before),read_report(args.after));write_new(args.output,report)

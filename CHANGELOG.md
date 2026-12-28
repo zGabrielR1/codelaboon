@@ -1,3 +1,9 @@
+## 1.0.0rc149
+
+- Security reports escape only what would change the rendering, so they read well as text.
+- `security retest` records the retest of a hand-written finding.
+- The checks no longer use the Intel macOS runner, which was never assigned a machine.
+
 ## 1.0.0rc148
 
 - Security assessments say which checks did not run, so an untested target no longer looks clean.

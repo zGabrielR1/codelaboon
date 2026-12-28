@@ -8,7 +8,7 @@ from codelaboon import __version__, autonomy, limits
 
 class RightCulprit(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc148')
+        self.assertEqual(__version__, '1.0.0rc149')
 
     def advance(self, team, resting):
         directory = tempfile.TemporaryDirectory()

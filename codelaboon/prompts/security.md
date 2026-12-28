@@ -35,6 +35,10 @@ Record each finding you establish yourself, as soon as you have the evidence:
 --observed O --reproduction R --fix F`, adding `--prerequisites`, `--rationale` and
 `--regression`. Then include them with `report --source result.json --notes notes.json`
 (`--source` may be left out). They are marked as your report, not as verified results.
+`compare` does not cover them. After a fix, repeat each one's reproduction and run
+`codelaboon security retest --notes notes.json --finding N --outcome O --observed WHAT`,
+where N is the count `finding` printed when you recorded it and O is `still_present`,
+`not_reproduced` or `inconclusive`.
 
 For local files: `codelaboon security audit-local --project . --file PATH --output audit.json`.
 For ports, when nmap is installed: `codelaboon security tool-case` prepares a case

@@ -19,7 +19,11 @@ def finding_rows(items):
 def _plain(value):
     """Report files can hold text from a target, so none of it is left to act as Markdown or HTML."""
     text = ' '.join(str(value).split())
-    return re.sub(r'([\\`*_{}\[\]<>()#+!|~&-])', r'\\\1', text)
+    # Only what can change the rendering is escaped, so the file also reads well as plain text.
+    # An underscore inside a word and an ampersand that starts no entity are literal.
+    text = re.sub(r'[\\`*\[\]<>|~]|&(?=#?\w+;)|(?<![^\W_])_|_(?![^\W_])', r'\\\g<0>', text)
+    text = re.sub(r'^(\d+)([.)])', r'\1\\\2', text)  # Would start a numbered list.
+    return re.sub(r'^[#+=-]|#$', r'\\\g<0>', text)
 
 
 SEVERITIES = ('high', 'medium', 'low', 'info')
@@ -39,7 +43,6 @@ def read_notes(path):
 
 def add_finding(path, values):
     """Append one finding made by the person or agent testing; the runner did not verify it."""
-    import os
     from codelaboon.task_changes import redact
 
     values = {key: redact(str(value)).strip() for key, value in values.items() if key in FINDING_FIELDS and value}
@@ -50,12 +53,35 @@ def add_finding(path, values):
     row = {'rule': values.pop('title'), 'target': values.pop('component'), 'description': values.pop('observed'),
            'remediation': values.pop('fix'), 'status': 'analyst_reported', **values}
     notes['findings'].append(row)
+    _save_notes(path, notes)
+    return len(notes['findings'])
+
+
+OUTCOMES = ('still_present', 'not_reproduced', 'inconclusive')
+
+
+def retest_finding(path, number, outcome, observed):
+    """Record what the tester saw when repeating a finding's own reproduction steps."""
+    from codelaboon.task_changes import redact
+
+    notes = read_notes(path)
+    if not 1 <= number <= len(notes['findings']):
+        raise ValueError(f"There is no finding {number}; the file has {len(notes['findings'])}")
+    observed = redact(observed).strip()
+    if outcome not in OUTCOMES or not observed:
+        raise ValueError('A retest needs an outcome (' + ', '.join(OUTCOMES) + ') and what was observed')
+    notes['findings'][number - 1]['retest'] = f'{outcome}: {observed}'
+    _save_notes(Path(path), notes)
+
+
+def _save_notes(path, notes):
+    import os
+
     path.parent.mkdir(parents=True, exist_ok=True)
     pending = path.with_name(path.name + '.tmp')
     with os.fdopen(os.open(pending, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w', encoding='utf-8') as stream:
         json.dump(notes, stream, indent=2)
     os.replace(pending, path)
-    return len(notes['findings'])
 
 
 def markdown(report):
@@ -79,7 +105,7 @@ def markdown(report):
                   f"- Target: {_plain(row.get('target', 'not recorded'))}"]
         for label, key in (('Status', 'status'), ('Line', 'line'), ('Prerequisites', 'prerequisites'),
                            ('Observation', 'description'), ('Severity rationale', 'rationale'),
-                           ('Remediation', 'remediation'), ('Regression check', 'regression'), ('Evidence', 'evidence'), ('Evidence', 'evidence_sha256')):
+                           ('Remediation', 'remediation'), ('Regression check', 'regression'), ('Retest', 'retest'), ('Evidence', 'evidence'), ('Evidence', 'evidence_sha256')):
             if row.get(key) is not None:
                 lines.append(f'- {label}: {_plain(row[key])}')
         if row.get('reproduction'):  # An indented block is shown as written, never as Markdown.
@@ -93,7 +119,7 @@ def markdown(report):
         lines.append(f"- {_plain(where)}: {_plain(what)}, {_plain(row.get('status') or 'sampled')}")
     lines += ['', '## Limits', '',
               'These are bounded observations of the listed checks only. A missing finding does not show that a',
-              'target is secure. Findings marked analyst\\_reported were written by the tester and not checked by',
+              'target is secure. Findings marked analyst_reported were written by the tester and not checked by',
               'Codelaboon. Judge severity in the deployment\'s context.', '']
     return '\n'.join(lines)
 
