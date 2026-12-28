@@ -97,7 +97,8 @@ def choose(arguments, rows, local_only):
 
 def launch(binary, arguments, profile, local_only, rows, url, token):
     if profile == 'security':
-        raise RuntimeError('The security profile is not supported with Grok Build yet')
+        from codelaboon.execution_policy import with_security_prompt
+        arguments = with_security_prompt('Grok Build', arguments, ('-p', '--print', '--prompt'))
     project = Path.cwd().resolve()
     default, command = choose(list(arguments), rows, local_only)
     if default == 'free' and not any(row['id'] == 'free' for row in rows):

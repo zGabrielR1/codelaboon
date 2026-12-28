@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from codelaboon import __version__, account_engines, antigravity_engine, engine_tasks, execution_policy, hermes_engine
+from codelaboon import __version__, account_engines, antigravity_engine, engine_tasks, execution_policy, grok_engine, hermes_engine
 from codelaboon import security_assessment, security_reports
 
 ROWS = [{'id': 'gemini/flash', 'name': 'Flash', 'api': 'google'}]
@@ -48,6 +48,14 @@ class GuidedEngineTests(Isolated):
             self.assertIn('You are Codelaboon Security', call.call_args.args[0][call.call_args.args[0].index('-z') + 1])
             with self.assertRaisesRegex(RuntimeError, 'one-off prompt'):
                 hermes_engine.launch('hermes', ['-m', 'nous/model'])
+
+    def test_grok_one_off_prompts_are_guided(self):
+        with patch.object(grok_engine.subprocess, 'call', return_value=0) as call:
+            grok_engine.launch('grok', ['-p', 'check the lab'], 'security', False, ROWS, 'http://127.0.0.1:1/v1', 'token')
+        command = call.call_args.args[0]
+        self.assertTrue(command[command.index('-p') + 1].startswith('You are Codelaboon Security'))
+        with self.assertRaisesRegex(RuntimeError, 'one-off prompt'):
+            grok_engine.launch('grok', [], 'security', False, ROWS, 'http://127.0.0.1:1/v1', 'token')
 
     def test_devin_tasks_get_the_instructions(self):
         prompt = self.root / 'task.md'
@@ -99,7 +107,7 @@ class FindingTests(Isolated):
             self.assertIn('--' + name, prompt)
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc146')
+        self.assertEqual(__version__, '1.0.0rc147')
 
 
 if __name__ == '__main__':

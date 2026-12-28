@@ -1,3 +1,8 @@
+## 1.0.0rc147
+
+- Grok Build accepts the security profile for one-off prompts and queued tasks.
+- Releases are also checked on an Intel macOS runner, as Apple silicon runners were often unavailable.
+
 ## 1.0.0rc146
 
 - The security profile now reaches Antigravity, Hermes and Devin, which ran without its instructions before.
