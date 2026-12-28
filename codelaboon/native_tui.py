@@ -300,6 +300,26 @@ def _binary_resolution(engine):
         return None
 
 
+# Anything else in first place is taken as the folder to open.
+_OPENCODE_1_COMMANDS = frozenset((
+    'acp', 'agent', 'attach', 'auth', 'completion', 'db', 'debug', 'export', 'github', 'import', 'mcp', 'models',
+    'plugin', 'pr', 'providers', 'run', 'serve', 'session', 'stats', 'uninstall', 'upgrade', 'web'))
+_OPENCODE_2_COMMANDS = frozenset((
+    'acp', 'api', 'auth', 'debug', 'machine', 'mcp', 'mini', 'models', 'pair', 'plugin', 'reload', 'run',
+    'serve', 'service', 'session', 'stats', 'uninstall', 'update', 'upgrade'))
+
+
+def _takes_private_server(args):
+    """Whether this OpenCode 2 subcommand accepts --standalone; it rejects the flag elsewhere."""
+    command, sub = args[0], args[1] if len(args) > 1 else ''
+    if command in ('acp', 'pair', 'serve', 'service', 'uninstall', 'update', 'upgrade'):
+        return False
+    if command in ('auth', 'debug', 'mcp', 'plugin', 'session'):
+        rejected = {'debug': ('heap-dump', 'paths'), 'mcp': ('add',), 'plugin': ('add', 'remove')}
+        return bool(sub) and not sub.startswith('-') and sub not in rejected.get(command, ())
+    return True
+
+
 def _opencode_binary_args(version, arguments, project):
     """Adapt Codelaboon's engine arguments to an installed OpenCode binary."""
     args = list(arguments)
@@ -309,8 +329,8 @@ def _opencode_binary_args(version, arguments, project):
     head = ["--standalone"] if modern else []
     if args and args[0] in ("import", "export"):
         return head + (["session", args[0], *args[1:]] if modern else args)
-    if args and args[0] in ("run", "session"):
-        return head + args
+    if args and args[0] in (_OPENCODE_2_COMMANDS if modern else _OPENCODE_1_COMMANDS):
+        return (head if modern and _takes_private_server(args) else []) + args
     if modern:
         # The 2.x TUI takes its model from configuration, not a --model flag.
         cleaned = []
@@ -454,7 +474,7 @@ def launch(engine="opencode", arguments=(), profile="coding", local_only=False, 
                 package = root / "packages/opencode"
                 command = [bun, "run", "--conditions=browser", "--preload",
                            str(root / "node_modules/@opentui/solid/scripts/preload.ts"), str(package / "src/index.ts")]
-                command.extend(arguments if arguments and arguments[0] in ("run", "export", "import", "session")
+                command.extend(arguments if arguments and arguments[0] in _OPENCODE_1_COMMANDS
                                else [str(project), *arguments])
             cwd = project
         else:

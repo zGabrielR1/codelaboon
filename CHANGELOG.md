@@ -1,3 +1,7 @@
+## 1.0.0rc151
+
+- OpenCode subcommands such as `mcp list` and `models` now work through `codelaboon tui`.
+
 ## 1.0.0rc150
 
 - `codelaboon mcp add|list|remove` gives remote MCP servers to OpenCode, Kilo, Claude Code and Codex.
