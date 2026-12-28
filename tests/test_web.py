@@ -73,7 +73,7 @@ class WebTests(unittest.TestCase):
     def test_runtime_status_requires_token_and_reports_receipt(self):
         url = self.url + '/api/runtime'
         self.assertEqual(requests.get(url).status_code, 403)
-        token = requests.get(self.url + '/api/session').json()['token']
+        token = requests.get(self.url + '/api/session', headers={'Cookie': self.server.session_cookie()}).json()['token']
         runtime = {'engine': 'opencode', 'state': 'ready'}
         receipt = {'version': 'test', 'success': True}
         with (

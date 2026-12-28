@@ -25,7 +25,7 @@ class TaskGui(unittest.TestCase):
         self.thread=threading.Thread(target=self.server.serve_forever,daemon=True);self.thread.start()
         self.url=f'http://127.0.0.1:{self.server.server_port}'
         self.client=requests.Session();self.client.trust_env=False;self.addCleanup(self.client.close)
-        self.token=self.client.get(self.url+'/api/session').json()['token']
+        self.token=self.client.get(self.url+'/api/session', headers={'Cookie': self.server.session_cookie()}).json()['token']
         self.headers={'X-Codelaboon-Token':self.token}
     def tearDown(self):
         self.server.shutdown();self.server.server_close();self.thread.join(3)

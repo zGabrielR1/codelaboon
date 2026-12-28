@@ -695,7 +695,7 @@ class ProviderDispatchTests(TempConfigTest):
         thread.start()
         try:
             url = f"http://127.0.0.1:{server.server_port}"
-            token = requests.get(url + "/api/session", timeout=5).json()["token"]
+            token = requests.get(url + "/api/session", timeout=5, headers={'Cookie': server.session_cookie()}).json()["token"]
             headers = {"X-Codelaboon-Token": token}
             setup = url + "/api/deepseek-browser/setup"
             test = url + "/api/deepseek-browser/test"
@@ -798,10 +798,10 @@ class ExtensionAndBundleTests(TempConfigTest):
         self.assertIn("dirtySince", patch_text)
 
     def test_version_and_release_notes(self):
-        self.assertEqual(__version__, "1.0.0rc143")
+        self.assertEqual(__version__, "1.0.0rc144")
         self.assertTrue((ROOT / "RELEASE-RC90.md").is_file())
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-        self.assertIn("## 1.0.0rc143", changelog)
+        self.assertIn("## 1.0.0rc144", changelog)
 
 
 if __name__ == "__main__":

@@ -40,6 +40,7 @@ def run():
                         page=browser.new_page(viewport={'width':1440,'height':900})
                         errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
                         base=f'http://127.0.0.1:{server.server_port}'
+                        page.goto(base+'/?key='+server.access_key)
                         page.goto(base+'/tasks')
                         expect(page.locator('.task-row')).to_be_visible()
                         page.locator('#new-task').click()

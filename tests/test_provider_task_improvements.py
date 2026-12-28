@@ -135,7 +135,7 @@ class KeyEndpoint(unittest.TestCase):
         server=create_server(0,cli);thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
         url='http://127.0.0.1:'+str(server.server_port)
         try:
-            token=requests.get(url+'/api/session').json()['token'];body={'provider':'howtofix','api_key':'fixture-key-secret'}
+            token=requests.get(url+'/api/session', headers={'Cookie': server.session_cookie()}).json()['token'];body={'provider':'howtofix','api_key':'fixture-key-secret'}
             self.assertEqual(requests.post(url+'/api/providers/configure',json=body).status_code,403)
             headers={'X-Codelaboon-Token':token}
             self.assertEqual(requests.post(url+'/api/providers/configure',headers=dict(headers,Origin='https://foreign.example'),json=body).status_code,403)

@@ -61,7 +61,7 @@ class ClaudeBrowserProviderTests(unittest.TestCase):
             thread.start()
             try:
                 url = f"http://127.0.0.1:{server.server_port}"
-                token = requests.get(url + "/api/session", timeout=5).json()["token"]
+                token = requests.get(url + "/api/session", timeout=5, headers={'Cookie': server.session_cookie()}).json()["token"]
                 headers = {"X-Codelaboon-Token": token}
                 setup = url + "/api/claude-browser/setup"
                 test = url + "/api/claude-browser/test"

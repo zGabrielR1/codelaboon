@@ -103,7 +103,7 @@ class VercelTests(unittest.TestCase):
             with requests.Session() as client,patch('config.providers.save_provider_config',return_value=True) as save:
                 client.trust_env=False
                 url='http://127.0.0.1:'+str(server.server_port)
-                token=client.get(url+'/api/session').json()['token']
+                token=client.get(url+'/api/session', headers={'Cookie': server.session_cookie()}).json()['token']
                 body={'provider':'vercel','api_key':'fixture-private-key'}
                 self.assertEqual(client.post(url+'/api/providers/configure',json=body).status_code,403)
                 result=client.post(url+'/api/providers/configure',headers={'X-Codelaboon-Token':token},json=body)

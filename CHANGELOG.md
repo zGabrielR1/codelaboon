@@ -1,3 +1,7 @@
+## 1.0.0rc144
+
+- Security: the web workspace only lets in a browser that opened the link it printed. Before, any account or program on the same computer could take control of it.
+
 ## 1.0.0rc143
 
 - The terminal task screen no longer lists a task twice, or fails when closed during a refresh.

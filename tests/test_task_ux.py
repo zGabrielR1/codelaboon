@@ -31,7 +31,7 @@ class TaskFixture(unittest.TestCase):
   self.addCleanup(self.thread.join,3);self.addCleanup(self.http.server_close);self.addCleanup(self.http.shutdown)
   self.url='http://127.0.0.1:'+str(self.http.server_port)
   self.client=requests.Session();self.client.trust_env=False;self.addCleanup(self.client.close)
-  self.token=self.client.get(self.url+'/api/session').json()['token']
+  self.token=self.client.get(self.url+'/api/session', headers={'Cookie': self.http.session_cookie()}).json()['token']
   self.headers={'X-Codelaboon-Token':self.token}
 
 

@@ -34,8 +34,8 @@ def start(server):
     return f"http://127.0.0.1:{server.server_port}"
 
 
-def check_web(url, page, task):
-    token = requests.get(url + "/api/session", timeout=5).json()["token"]
+def check_web(url, page, task, cookie):
+    token = requests.get(url + "/api/session", timeout=5, headers={'Cookie': cookie}).json()["token"]
     headers = {"X-Codelaboon-Token": token}
     assert requests.get(url + "/desktop", timeout=5).ok
     queue = requests.get(url + "/api/tasks", headers=headers, timeout=5).json()
@@ -100,7 +100,7 @@ if __name__ == "__main__":
         with ThreadingHTTPServer(("127.0.0.1", 0), Page) as site, create_server(0, Mock()) as web:
             page, workspace = start(site), start(web)
             try:
-                check_web(workspace, page, task)
+                check_web(workspace, page, task, web.session_cookie())
                 asyncio.run(check_mcp(page, task))
             finally:
                 web.shutdown()

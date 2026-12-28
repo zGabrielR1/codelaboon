@@ -1,16 +1,43 @@
 ﻿"""Loopback-only web workspace. Credentials remain in the provider adapters."""
 import json
 import hashlib
+import os
 import secrets
 import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit, parse_qs
+from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit
 
 from codelaboon.cli import CodelaboonCLI
+from codelaboon.paths import config_dir
 
 STATIC = Path(__file__).with_name("static")
+
+
+def saved_access_key():
+    """The key that lets a browser into the workspace, kept so that bookmarks keep working."""
+    path = config_dir() / "web-key"
+    for attempt in (1, 2):
+        try:
+            key = path.read_text(encoding="ascii").strip()
+            if len(key) >= 32:
+                return key
+            path.unlink()
+        except FileNotFoundError:
+            pass
+        except UnicodeError:
+            path.unlink()
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        try:
+            descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            continue  # Another server is writing it.
+        key = secrets.token_urlsafe(32)
+        with os.fdopen(descriptor, "w", encoding="ascii") as stream:
+            stream.write(key)
+        return key
+    raise OSError(f"{path} could not be created.")
 
 
 def create_server(port=8765, cli=None):
@@ -30,6 +57,16 @@ def create_server(port=8765, cli=None):
     desktop_browser = desktop.Browser()
 
     class WorkspaceServer(ThreadingHTTPServer):
+        def __init__(self, *args):
+            super().__init__(*args)
+            # Loopback is open to every account and process on the machine, so a browser
+            # has to show a key before it is given the token.
+            self.access_key = secrets.token_urlsafe(32)
+            self.one_time_keys = set()
+
+        def session_cookie(self):
+            return f"codelaboon_{self.server_port}={self.access_key}"
+
         def server_close(self):
             try:
                 desktop_browser.close()
@@ -128,6 +165,33 @@ def create_server(port=8765, cli=None):
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 pass  # The browser stopped waiting or closed the tab.
 
+        def admit(self, url):
+            """Swap the key in a link for a cookie, so it does not stay in the address bar."""
+            query = parse_qsl(url.query, keep_blank_values=True)
+            given = [value for name, value in query if name == "key"]
+            if not given or url.path.startswith("/api/"):
+                return False
+            key = given[0].encode()
+            used = next((one for one in list(self.server.one_time_keys) if secrets.compare_digest(one.encode(), key)), None)
+            if used:
+                self.server.one_time_keys.discard(used)
+            elif not secrets.compare_digest(self.server.access_key.encode(), key):
+                return False
+            rest = urlencode([(name, value) for name, value in query if name != "key"])
+            self.send_response(303)
+            self.send_header("Location", "/" + url.path.lstrip("/") + ("?" + rest if rest else ""))
+            self.send_header("Set-Cookie", self.server.session_cookie() + "; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return True
+
+        def admitted(self):
+            expected = self.server.session_cookie().encode()
+            return any(secrets.compare_digest(part.strip().encode(), expected)
+                       for part in self.headers.get("Cookie", "").split(";"))
+
         def trusted(self):
             expected = f"127.0.0.1:{self.server.server_port}"
             return self.headers.get("Host") == expected and self.headers.get("Origin", f"http://{expected}") == f"http://{expected}"
@@ -136,7 +200,11 @@ def create_server(port=8765, cli=None):
             if not self.trusted():
                 return self.respond(403, {"error": "Use the printed loopback URL"})
             url = urlsplit(self.path)
+            if self.admit(url):
+                return
             if url.path == '/api/session':
+                if not self.admitted():
+                    return self.respond(403, {'error': 'Open the link that codelaboon web printed in its terminal, then reload.'})
                 from codelaboon import __version__
                 import platform
                 return self.respond(200,{'token':token,'version':__version__,'workspace':str(Path.cwd().resolve()),'platform':platform.system()})
@@ -545,10 +613,16 @@ def create_server(port=8765, cli=None):
 
 def serve(port=8765, open_browser=True, start_path='/'):
     server = create_server(port)
+    server.access_key = saved_access_key()
     url = f"http://127.0.0.1:{server.server_port}"+start_path
-    print(f"codelaboon workspace: {url} (Ctrl+C to stop)", flush=True)
+    link = url + ("&" if "?" in url else "?") + "key="
+    print(f"codelaboon workspace: {link}{server.access_key} (Ctrl+C to stop)\n"
+          "Keep this link private: it gives control of the workspace.", flush=True)
     if open_browser:
-        webbrowser.open(url)
+        # Other accounts can read a browser's command line, so it gets a key that works once.
+        once = secrets.token_urlsafe(32)
+        server.one_time_keys.add(once)
+        webbrowser.open(link + once)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

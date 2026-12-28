@@ -32,7 +32,7 @@ def run():
                     browser=pw.chromium.launch(**options)
                     try:
                         page=browser.new_page(viewport={'width':1440,'height':1000});errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
-                        base='http://127.0.0.1:'+str(server.server_port);page.goto(base+'/tasks?task='+task)
+                        base='http://127.0.0.1:'+str(server.server_port);page.goto(base+'/?key='+server.access_key);page.goto(base+'/tasks?task='+task)
                         expect(page.locator('#task-retry')).to_be_enabled()
                         page.locator('#task-message').fill('Check only the regression fixture');page.reload();expect(page.locator('#task-message')).to_have_value('Check only the regression fixture')
                         page.locator('#task-message').press('Control+Enter');expect(page.locator('#task-message')).to_have_value('');expect(page.locator('#conversation-feed')).to_contain_text('Check only the regression fixture')

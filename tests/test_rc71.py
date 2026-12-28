@@ -298,7 +298,7 @@ class WebSettingsTests(TempConfigTest):
         self.thread.start()
         self.addCleanup(self._stop)
         self.url = f"http://127.0.0.1:{self.server.server_port}"
-        self.token = requests.get(self.url + "/api/session", timeout=10).json()["token"]
+        self.token = requests.get(self.url + "/api/session", timeout=10, headers={'Cookie': self.server.session_cookie()}).json()["token"]
 
     def _stop(self):
         self.server.shutdown()

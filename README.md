@@ -106,6 +106,11 @@ Run `codelaboon web` to start the optional web workspace and open your browser
 at `http://127.0.0.1:8765`. Use `--port 9000` to choose a port or `--no-open`
 to start without opening a browser. Stop the server with Ctrl+C.
 
+The terminal prints a link with a private access key. Open it once in each browser
+you use; after that the plain address and your bookmarks work. Keep the link to
+yourself, as it gives control of the workspace. To replace the key, stop the server,
+delete `web-key` in the Codelaboon configuration folder, and start it again.
+
 The web workspace includes provider/model discovery, multi-turn conversations,
 browser-local history, JSON export, code blocks, copy buttons, and light/dark themes.
 Provider credentials stay on the Python server. Messages go to the provider you select.
