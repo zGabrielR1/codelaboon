@@ -45,6 +45,20 @@ def create_scope(targets,checks=DEFAULT_CHECKS,max_requests=12,timeout=5):
     return {'format':1,'created':now,'expires':now+86400,'targets':entries,'checks':list(dict.fromkeys(checks)),'max_requests':max_requests,'timeout':timeout}
 
 
+def requests_needed(scope):
+    return sum(not (check=='tls' and urlsplit(entry['url']).scheme!='https') for entry in scope['targets'] for check in scope['checks'])
+
+
+def coverage_summary(report):
+    """How much was actually tested, so that no findings is not read as nothing wrong."""
+    missed={}
+    for row in report['checks']:
+        if row['status'] not in ('completed','not_applicable'):missed[row['status']]=missed.get(row['status'],0)+1
+    summary={'completed':sum(row['status']=='completed' for row in report['checks'])}
+    if missed:summary.update(not_tested=missed,warning='Some checks did not run or had no answer. Do not report those targets as passing.')
+    return summary
+
+
 def validate_scope(scope,approved):
     if not isinstance(scope,dict):raise ValueError('Invalid assessment scope')
     if identity(scope)!=approved or scope.get('format')!=1:raise ValueError('Scope changed or was not explicitly approved')
@@ -258,6 +272,7 @@ def main(arguments=None):
             from codelaboon.security_reports import read_report,compare
             report=compare(read_report(args.before),read_report(args.after));write_new(args.output,report)
             summary = {'report': args.output, 'new': len(report['new']),
+                       'persisting': len(report['persisting']),
                        'not_observed_on_retest': len(report['not_observed_on_retest'])}
             if 'inconclusive' in report:
                 summary['inconclusive'] = len(report['inconclusive'])
@@ -276,10 +291,18 @@ def main(arguments=None):
             return
         if args.action=='scope':
             scope=create_scope(args.target,args.check or DEFAULT_CHECKS,args.max_requests,args.timeout);write_new(args.output,scope)
-            print(json.dumps({'scope_id':identity(scope),'file':args.output,'targets':scope['targets']},indent=2));return
+            needed=requests_needed(scope)
+            summary={'scope_id':identity(scope),'file':args.output,'targets':scope['targets'],'checks':scope['checks'],
+                     'requests_needed':needed,'max_requests':scope['max_requests']}
+            if needed>scope['max_requests']:
+                summary['warning']='The budget does not cover every check. Make a new scope with --max-requests '+str(min(needed,100))+(' or fewer targets.' if needed>100 else '.')
+            print(json.dumps(summary,indent=2));return
         scope=json.loads(Path(args.scope).read_text())
         if args.action=='tool-case':
             case,path=nmap_case(scope,args.approve,args.target,args.scan);print(json.dumps({'case':case,'file':str(path)},indent=2));return
         report=assess(scope,args.approve) if args.action=='assess' else import_nmap(scope,args.approve,args.source)
-        write_new(args.output,report);print(json.dumps({'report':args.output,'findings':len(report['findings'])},indent=2))
+        write_new(args.output,report)
+        summary={'report':args.output,'findings':len(report['findings'])}
+        if args.action=='assess':summary.update(coverage_summary(report))
+        print(json.dumps(summary,indent=2))
     except (OSError,ValueError,KeyError,TypeError,ET.ParseError) as error:parser.exit(1,'Security assessment: '+str(error)+'\n')

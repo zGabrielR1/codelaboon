@@ -70,6 +70,9 @@ def markdown(report):
     lines = ['# Security assessment report', '', '## Summary', '']
     counts = [(level, sum(row.get('severity') == level for row in findings)) for level in order]
     lines += [f'- {level}: {count}' for level, count in counts if count] or ['- No findings were recorded.']
+    missed = sum(row.get('status') not in (None, 'completed', 'not_applicable') for row in report['checks'])
+    if missed:
+        lines += ['', f'**{missed} check(s) were not completed.** See Coverage; those targets were not shown to pass.']
     lines += ['', '## Findings', '']
     for number, row in enumerate(findings, 1):
         lines += [f"### {number}. {_plain(row.get('rule', 'finding'))} ({_plain(row.get('severity', 'unrated'))})", '',

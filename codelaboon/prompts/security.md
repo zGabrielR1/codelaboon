@@ -22,6 +22,8 @@ overwritten, so use a new name each time.
 3. Show the user the targets, addresses, checks, request budget and `scope_id`, and
    wait for their approval. Never approve a scope yourself.
 4. `codelaboon security assess --scope scope.json --approve SCOPE_ID --output result.json`
+   If it reports `not_tested`, say which checks did not run. No findings for them means
+   nothing was learned, not that the target passed.
 5. `codelaboon security report --source result.json --output report.md` writes a
    readable report. Add your own analysis to it, keeping observations apart from
    demonstrated impact.

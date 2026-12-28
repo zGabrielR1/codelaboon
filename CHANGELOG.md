@@ -1,3 +1,8 @@
+## 1.0.0rc148
+
+- Security assessments say which checks did not run, so an untested target no longer looks clean.
+- A scope warns when its request budget cannot cover its checks.
+
 ## 1.0.0rc147
 
 - Grok Build accepts the security profile for one-off prompts and queued tasks.
