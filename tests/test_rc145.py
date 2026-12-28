@@ -84,7 +84,7 @@ class RepositoryConfigTests(unittest.TestCase):
             self.assertIn('+TWO', task_changes.snapshot(self.project)['diff'])
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc151')
+        self.assertEqual(__version__, '1.0.0rc152')
 
 
 

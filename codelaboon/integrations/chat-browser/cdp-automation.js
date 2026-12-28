@@ -623,7 +623,9 @@
   const bare = text => String(text || "").replace(/[^\p{L}\p{N}]+/gu, "");
   const CHROME = 'nav,aside,header,footer,button,form,textarea,input,script,style,svg,[role="button"],' +
     '[role="navigation"],[role="alert"],[role="status"],[role="banner"],[role="complementary"],[role="dialog"]';
-  const PLACEHOLDER = /^(?:#+ )?(thinking|pensando|typing|digitando|generating|gerando|searching|working)[.\u2026 ]*$/i;
+  // A status label is not a reply. Pages that animate one can hold it twice ("PensandoPensando"),
+  // and a finished "thought for N seconds" heading can be all there is before the answer starts.
+  const PLACEHOLDER = /^(?:(?:#+ )?(?:thinking|pensando|typing|digitando|generating|gerando|searching|working|思考中|正在思考)[.\u2026\s]*)+$|^(?:#+ )?(?:thought for|reasoned for|pensou por|pensado (?:por|durante)|已思考)[^\n]{0,40}$/i;
   function remember(prompt) {
     seen = new WeakSet([...document.querySelectorAll("body *")].filter(el => squash(el.textContent)));
     sentPrompt = squash(prompt);
@@ -716,7 +718,7 @@
       const current = site();
       if (!current) return { ok: false, error: "Unsupported chat site." };
       const composer = findComposer();
-      const responses = responseNodes().map(nodeText).filter(Boolean);
+      const responses = responseNodes().map(nodeText).filter(text => text && !PLACEHOLDER.test(text));
       const url = location.href;
       return {
         ok: true,
@@ -753,7 +755,7 @@
         10000, `${current.label} chat did not open. Sign in through your browser and retry.`
       );
       await settle();
-      const before = responseNodes().map(nodeText).filter(Boolean);
+      const before = responseNodes().map(nodeText).filter(text => text && !PLACEHOLDER.test(text));
       remember(prompt);
       // Pages that are still loading can replace the chat box and drop the text,
       // so type until the page shows that it really took the message.

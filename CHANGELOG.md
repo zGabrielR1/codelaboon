@@ -1,3 +1,7 @@
+## 1.0.0rc152
+
+- Browser chat no longer returns a thinking label such as "PensandoPensando" as the reply.
+
 ## 1.0.0rc151
 
 - OpenCode subcommands such as `mcp list` and `models` now work through `codelaboon tui`.
