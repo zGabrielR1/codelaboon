@@ -356,6 +356,9 @@ class CookieImportTests(TempConfigTest):
         self.chromium_root.mkdir()
         os.environ["CODELABOON_FIREFOX_PROFILE_DIR"] = str(self.firefox_root)
         os.environ["CODELABOON_CHROMIUM_PROFILE_DIR"] = str(self.chromium_root)
+        # Never read the browser profiles of whoever runs the tests.
+        for name in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"):
+            os.environ[name] = str(self.root / "home")
 
     def test_parse_cookie_file_json_and_netscape(self):
         json_file = self.root / "cookies.json"
@@ -795,10 +798,10 @@ class ExtensionAndBundleTests(TempConfigTest):
         self.assertIn("dirtySince", patch_text)
 
     def test_version_and_release_notes(self):
-        self.assertEqual(__version__, "1.0.0rc141")
+        self.assertEqual(__version__, "1.0.0rc142")
         self.assertTrue((ROOT / "RELEASE-RC90.md").is_file())
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-        self.assertIn("## 1.0.0rc141", changelog)
+        self.assertIn("## 1.0.0rc142", changelog)
 
 
 if __name__ == "__main__":

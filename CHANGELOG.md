@@ -1,3 +1,7 @@
+## 1.0.0rc142
+
+- Models under a website's "More models" menu are listed and can be chosen.
+
 ## 1.0.0rc141
 
 - A chat website that keeps its old model is reported instead of answering with the wrong one.

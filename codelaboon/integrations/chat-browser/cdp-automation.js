@@ -480,6 +480,27 @@
     .filter(el => !el.getAttribute("aria-haspopup"));
   const menuItems = () => menuEntries().filter(visible);
   const itemName = item => ((item.innerText || item.textContent || "").trim().split("\n")[0] || "").trim();
+  // Only further menus named for models are opened; an effort level or a tools menu is left alone.
+  const MORE_MODELS = /\b(more|other|all|legacy|older)\b.*\bmodels?\b|\b(mais|outros|m\u00e1s|otros) modelos\b|\bmodelos (anteriores|antigos)\b|\u66f4\u591a\u6a21\u578b|\u5176\u4ed6\u6a21\u578b/i;
+  const moreEntries = () => [...document.querySelectorAll((site().modelItem || []).concat(MENU_ENTRY).join(", "))]
+    .filter(el => el.getAttribute("aria-haspopup") && el.getClientRects().length && !disabledItem(el) &&
+      MORE_MODELS.test(itemName(el)));
+  async function openMore() {
+    for (const entry of moreEntries()) {
+      const before = shownItems().map(itemName).join("\n");
+      const opened = () => shownItems().map(itemName).join("\n") !== before;
+      // Menus open these on hover, on click or with the right arrow key.
+      for (const open of [
+        () => entry.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" })),
+        () => entry.click(),
+        () => entry.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })),
+      ]) {
+        open();
+        await sleep(400);
+        if (opened()) break;
+      }
+    }
+  }
   async function openModelMenu() {
     const current = site();
     const button = pick((current && current.modelSwitcher) || []);
@@ -519,9 +540,25 @@
   async function selectModel(name) {
     const label = site().label;
     await openModelMenu();
-    const item = findItem(name);
+    let item = findItem(name);
+    let offered = shownItems().map(itemName);
+    let nested = false;
+    // A further menu can hold the exact name when the first one only has part of it.
+    if ((!item || itemName(item).toLowerCase() !== name.toLowerCase()) && moreEntries().length) {
+      const first = offered;
+      await openMore();
+      offered = [...new Set(first.concat(shownItems().map(itemName)))];
+      item = findItem(name);
+      nested = !!item && !first.includes(itemName(item));
+      // A menu that replaces its entries hides the first ones; go back for them.
+      if (!item) {
+        await closeMenu();
+        await openModelMenu();
+        item = findItem(name);
+      }
+    }
     if (!item) {
-      const offered = shownItems().map(itemName).filter(Boolean).join(", ");
+      offered = offered.filter(Boolean).join(", ");
       await closeMenu();
       throw new Error(`${label} has no single model named ${name}. Offered: ${offered}`);
     }
@@ -548,6 +585,8 @@
         return;  // The menu cannot be read again; the site gives no sign of a failure.
       }
     }
+    // A model from a further menu is only marked there, unless the first menu shows it.
+    if (nested && !shownItems().some(chosenItem)) await openMore();
     const other = () => {
       const chosen = shownItems().filter(chosenItem).map(itemName);
       return chosen.length && !chosen.includes(exact) ? chosen[0] : "";
@@ -565,7 +604,9 @@
   async function models() {
     try {
       await openModelMenu();
-      const names = [...new Set(menuItems().map(itemName).filter(Boolean))];
+      const first = menuItems().map(itemName);
+      await openMore();
+      const names = [...new Set(first.concat(menuItems().map(itemName)).filter(Boolean))];
       await closeMenu();
       return { ok: true, models: names };
     } catch (error) {
