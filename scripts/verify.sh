@@ -2,6 +2,8 @@
 # codelaboon structural verification script.
 set -euo pipefail
 PYTHON="${PYTHON:-python3}"
+# Windows consoles cannot print the check marks in their default encoding.
+export PYTHONIOENCODING=utf-8
 cd "$(dirname "$0")/.."
 
 echo "=== codelaboon Verification Script ==="

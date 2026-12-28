@@ -1,10 +1,12 @@
 """Engine-independent terminal task conversations (optional Textual extra)."""
+import asyncio
 import json
 import uuid
 from pathlib import Path
 from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical
+from textual.css.query import NoMatches
 from textual.widgets import Button, Checkbox, Footer, Input, Label, ListItem, ListView, RichLog, Static,Select,TextArea
 from textual.screen import ModalScreen
 from textual.containers import VerticalScroll
@@ -150,6 +152,7 @@ class TaskApp(App):
         self.signature=''
         self.message_id=None
         self.message_body=None
+        self.refreshing=asyncio.Lock()
 
     def compose(self) -> ComposeResult:
         with Horizontal(id='heading'):
@@ -180,6 +183,12 @@ class TaskApp(App):
         self.set_interval(2,self.action_refresh)
 
     async def action_refresh(self):
+        # The timer and a key or button can ask at once; two rebuilds would list tasks twice.
+        async with self.refreshing:
+            try:await self.refresh_tasks()
+            except NoMatches:pass  # The app closed while the list was being rebuilt.
+
+    async def refresh_tasks(self):
         if isinstance(self.screen,ModalScreen):return
         try:
             state=task_api.snapshot()

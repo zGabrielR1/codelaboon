@@ -1,3 +1,8 @@
+## 1.0.0rc143
+
+- The terminal task screen no longer lists a task twice, or fails when closed during a refresh.
+- `scripts/verify.sh` now finishes on Windows.
+
 ## 1.0.0rc142
 
 - Models under a website's "More models" menu are listed and can be chosen.
