@@ -1,3 +1,7 @@
+## 1.0.0rc154
+
+- Web Connections page: add and remove MCP servers, jump to a section, and aligned checkboxes.
+
 ## 1.0.0rc153
 
 - Web chat links to an OpenAI-compatible endpoint's settings, to change its URL or API key.

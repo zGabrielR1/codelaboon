@@ -63,6 +63,30 @@ def save(servers):
     os.replace(pending, path)
 
 
+def add(name, url, token_env=None):
+    servers = load()
+    server = {'url': url}
+    if token_env is not None:
+        server['token_env'] = token_env
+    _check(name, server)
+    servers[name] = server
+    save(servers)
+
+
+def remove(name):
+    servers = load()
+    if servers.pop(name, None) is None:
+        raise ValueError('There is no server with that name')
+    save(servers)
+
+
+def rows():
+    """For display: never the token, only whether its variable is set."""
+    return [{'name': name, 'url': server['url'], 'token_env': server.get('token_env'),
+             'token_set': bool(os.environ.get(server.get('token_env') or ''))}
+            for name, server in sorted(load().items())]
+
+
 def active(profile, local_only):
     """Servers for this launch. Like desktop tools, only the coding profile gets them."""
     if profile != 'coding' or local_only:
@@ -115,31 +139,26 @@ def main(arguments=None):
         prog='codelaboon mcp', description='Add remote MCP servers to the engines Codelaboon launches.',
         epilog='Given to ' + ', '.join(ENGINES) + ' in the coding profile.')
     commands = parser.add_subparsers(dest='action', required=True)
-    add = commands.add_parser('add', help='Add or replace a server')
-    add.add_argument('name')
-    add.add_argument('url')
-    add.add_argument('--token-env', help='Environment variable that holds the bearer token')
+    adding = commands.add_parser('add', help='Add or replace a server')
+    adding.add_argument('name')
+    adding.add_argument('url')
+    adding.add_argument('--token-env', help='Environment variable that holds the bearer token')
     commands.add_parser('list')
     commands.add_parser('remove').add_argument('name')
     args = parser.parse_args(arguments)
     try:
-        servers = load()
         if args.action == 'add':
-            server = {'url': args.url}
-            if args.token_env is not None:
-                server['token_env'] = args.token_env
-            _check(args.name, server)
-            servers[args.name] = server
-            save(servers)
+            add(args.name, args.url, args.token_env)
             print(f'Added {args.name}. Engines that get it: {", ".join(ENGINES)}.')
             if args.token_env and not os.environ.get(args.token_env):
                 print(f'Set {args.token_env} before launching; until then the server is skipped.')
-        elif args.action == 'remove':
-            if servers.pop(args.name, None) is None:
-                raise ValueError('There is no server with that name')
-            save(servers)
+            return 0
+        if args.action == 'remove':
+            remove(args.name)
             print(f'Removed {args.name}.')
-        elif not servers:
+            return 0
+        servers = load()
+        if not servers:
             print('No MCP servers added.')
         else:
             for name, server in sorted(servers.items()):

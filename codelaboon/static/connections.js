@@ -92,7 +92,20 @@ function renderCompatible(){
  const wanted=compatible.find(endpoint=>location.hash==='#compatible-'+endpoint.id);
  if(wanted){history.replaceState(null,'',location.pathname);openCompatible(wanted)}
 }
-async function refresh(){if(loading||!token)return;loading=true;try{const value=await request('/api/connections');error('');renderSites(value.browser_sites||[]);const next=JSON.stringify(value.connections);if(next!==JSON.stringify(connections)){connections=value.connections;render()}const nextCompatible=JSON.stringify(value.compatible||[]);if(nextCompatible!==JSON.stringify(compatible)){compatible=value.compatible||[];renderCompatible()}}catch(e){error(e.message)}finally{loading=false}}
+function renderMcp(servers){
+ const list=$('#mcp-servers');list.replaceChildren();
+ for(const server of servers){
+  const row=document.createElement('div');row.className='connection-row';
+  const name=document.createElement('span');name.className='connection-name';name.textContent=server.name;
+  const status=document.createElement('span');status.className='connection-status'+(!server.token_env||server.token_set?' connected':'');
+  status.textContent=server.url+(server.token_env?' · token from '+server.token_env+(server.token_set?'':' (not set where this workspace runs)'):'');
+  const button=document.createElement('button');button.textContent='Remove';
+  button.onclick=async()=>{if(!confirm('Remove server '+server.name+'?'))return;button.disabled=true;try{renderMcp((await request('/api/mcp/remove',{name:server.name})).mcp)}catch(e){error(e.message);button.disabled=false}};
+  row.append(name,status,button);list.append(row)
+ }
+}
+$('#mcp-form').onsubmit=async event=>{event.preventDefault();$('#save-mcp').disabled=true;$('#mcp-error').textContent='';try{const value=await request('/api/mcp',{name:$('#mcp-name').value,url:$('#mcp-url').value,token_env:$('#mcp-token-env').value.trim()});$('#mcp-form').reset();renderMcp(value.mcp)}catch(e){$('#mcp-error').textContent=e.message}finally{$('#save-mcp').disabled=false}};
+async function refresh(){if(loading||!token)return;loading=true;try{const value=await request('/api/connections');error('');renderSites(value.browser_sites||[]);renderMcp(value.mcp||[]);const next=JSON.stringify(value.connections);if(next!==JSON.stringify(connections)){connections=value.connections;render()}const nextCompatible=JSON.stringify(value.compatible||[]);if(nextCompatible!==JSON.stringify(compatible)){compatible=value.compatible||[];renderCompatible()}}catch(e){error(e.message)}finally{loading=false}}
 $('#refresh-connections').onclick=refresh;
 $('#cancel-connection-key').onclick=()=>{$('#connection-key-dialog').close();$('#connection-key').value=''};
 $('#connection-key-dialog').addEventListener('close',()=>{$('#connection-key').value=''});

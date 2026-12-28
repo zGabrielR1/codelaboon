@@ -150,6 +150,7 @@ main>.toolbar:not(#task-context) .divider{display:none}
 /* pages */
 .connections-main{max-width:1120px}
 .connections-title{padding-bottom:18px;border-bottom:1px solid var(--line)}.connections-title p{margin:0}
+.jump-links{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:14px}#mcp-form{margin-top:10px}
 .connections-main h2{font-size:16px;display:flex;align-items:center;gap:10px}
 .connections-main h2::before{content:"";width:4px;height:16px;border-radius:4px;background:var(--accent-fill)}
 .card,.connection-row,.news-card,.desktop-main section{box-shadow:var(--shadow)}

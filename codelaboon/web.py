@@ -271,7 +271,12 @@ def create_server(port=8765, cli=None):
                 except Exception:
                     compatible = []
                 sites = browser_rows()
-                return self.respond(200,{'connections':[{'id':name,'kind':'account' if name in auth_providers else 'key','configured':bool(cli.providers[name].validate_api_key()) if name in cli.providers else False,'login':dict(auth_states.get(name,{}))} for name in (*auth_providers,*KEY_PROVIDERS)],'shared':True,'compatible':compatible,
+                from codelaboon import mcp_servers
+                try:
+                    mcp = mcp_servers.rows()
+                except ValueError:
+                    mcp = []
+                return self.respond(200,{'mcp':mcp,'connections':[{'id':name,'kind':'account' if name in auth_providers else 'key','configured':bool(cli.providers[name].validate_api_key()) if name in cli.providers else False,'login':dict(auth_states.get(name,{}))} for name in (*auth_providers,*KEY_PROVIDERS)],'shared':True,'compatible':compatible,
                                          'browser_sites': sites,
                                          **{(row['id'] + '_browser'): {'enabled': row['enabled'], 'hint': row['hint']} for row in sites}})
             if url.path == '/api/news':
@@ -453,6 +458,19 @@ def create_server(port=8765, cli=None):
                     if not save_provider_config(name,existing):raise ValueError('Could not save provider settings')
                     changed();cli.load_providers();return self.respond(200,{'provider':name,'configured':True})
                 except (OSError,ValueError,TypeError,AttributeError):return self.respond(400,{'error':'Provider settings could not be saved. Check the provider and key.'})
+            if self.path in ('/api/mcp','/api/mcp/remove'):
+                from codelaboon import mcp_servers
+                try:
+                    length=int(self.headers.get('Content-Length','0'))
+                    if not 0<length<=4000:raise ValueError('Invalid server settings size')
+                    body=json.loads(self.rfile.read(length))
+                    if not isinstance(body,dict):raise ValueError('Invalid server settings')
+                    name=str(body.get('name') or '')
+                    if self.path.endswith('/remove'):mcp_servers.remove(name)
+                    else:mcp_servers.add(name,str(body.get('url') or ''),str(body.get('token_env') or '') or None)
+                    return self.respond(200,{'mcp':mcp_servers.rows()})
+                except (OSError,ValueError) as error:
+                    return self.respond(400,{'error':str(error)[:300]})
             if self.path in ('/api/compatible','/api/compatible/remove','/api/compatible/update','/api/compatible/detect'):
                 try:
                     length=int(self.headers.get('Content-Length','0'))
