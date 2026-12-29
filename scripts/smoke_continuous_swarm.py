@@ -21,7 +21,11 @@ job=work.add(root,'Verify two independent worker lanes',[check],config,options)
 run(config,once=True)
 state_path=root/'work-runtime/state.json'
 state=json.loads(state_path.read_text())
-assert state['cycles'][job]==1 and job not in state['done'], state
+if state.get('cycles', {}).get(job)!=1:  # Show why the cycle did not complete.
+    print(json.dumps(state)[-2000:], file=sys.stderr)
+    for log in sorted(root.rglob('*.log')):
+        print('---', log.name, log.read_text(errors='replace')[-2500:], file=sys.stderr)
+assert state.get('cycles', {}).get(job)==1 and job not in state['done'], state
 state['next_run'][job]=0
 state_path.write_text(json.dumps(state))
 # Reload configuration/state as a restarted supervisor does.
@@ -34,7 +38,7 @@ print('DURABLE_SWARM_CYCLES_VERIFIED')
     result = subprocess.run([sys.executable, '-c', driver, str(ROOT)], cwd=project, env=env,
                             capture_output=True, text=True, timeout=150)
     (ROOT/'.runtime/continuous-swarm-smoke.log').write_text(result.stdout+'\nSTDERR\n'+result.stderr)
-    assert result.returncode == 0, result.stderr[-2000:] + result.stdout[-2000:]
+    assert result.returncode == 0, result.stderr[-12000:] + result.stdout[-2000:]
     assert 'DURABLE_SWARM_CYCLES_VERIFIED' in result.stdout
     reads = [row for body in observed for row in body.get('messages', [])
              if row.get('role') == 'tool' and MARKER in str(row.get('content'))]

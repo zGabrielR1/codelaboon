@@ -56,7 +56,7 @@ with fixture(engine) as (project, env, observed):
         value = screen()
         (artifacts / (engine + '-vte-' + state + '.txt')).write_text(value, encoding='utf-8')
         if failure or time.monotonic() > deadline:
-            failure.append('VTE did not complete stage: ' + state)
+            failure.append('VTE did not complete stage: ' + state + '\nLast screen:\n' + value[-4000:])
             Gtk.main_quit()
             return False
         if engine == 'crush' and 'Yep!' in value and 'Nope' in value:
