@@ -1,3 +1,7 @@
+## 1.0.0rc168
+
+- A conversation that is too long for a model is compacted and sent again.
+
 ## 1.0.0rc167
 
 - Compaction follows each model's real context size when its provider reports one.

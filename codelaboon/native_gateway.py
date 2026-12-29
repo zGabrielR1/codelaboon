@@ -62,6 +62,9 @@ def _any_free_lane(providers):
     return any(is_free_lane(name, provider) for name, provider in providers.items())
 
 
+from codelaboon.context_window import too_long
+
+
 class FreeRoutingUnavailable(ValueError):
     def __init__(self,message,retry_after=60):
         super().__init__(message);self.retry_after=max(1,min(int(retry_after),3600))
@@ -523,6 +526,7 @@ class Gateway:
         if not routes:
             raise FreeRoutingUnavailable("No free coding model is currently ready. Configured free providers may be cooling down or unavailable; no paid fallback was used.")
         failures = []
+        overflowed = False
         for name, model in routes:
             if body.get("model")=="free" and self.cooldowns.get(name,0)>time.monotonic():
                 continue
@@ -636,6 +640,11 @@ class Gateway:
             if body.get('model')=='free' and 200<=response.status_code<300:
                 try:upstream_error=early_stream_error(response)
                 except requests.RequestException:upstream_error='upstream stream failed before a reply'
+                if upstream_error and too_long(200, upstream_error):
+                    overflowed = True
+                    failures.append(f'{name}: the conversation is too long')
+                    response.close()
+                    continue
                 if upstream_error:
                     # Account gates can arrive as successful HTTP responses with SSE errors.
                     # Never forward a billing gate as a model reply or repeat that account.
@@ -645,6 +654,16 @@ class Gateway:
                     if self.health_checks:
                         from codelaboon import model_health
                         model_health.defer(name,provider,delay)
+                    response.close()
+                    continue
+            if not 200 <= response.status_code < 300 and body.get("model") == "free":
+                # A conversation that does not fit says nothing about the provider's health:
+                # try a larger model, and report it if none takes it.
+                try:refusal=response.text
+                except (ValueError,requests.RequestException):refusal=''
+                if too_long(response.status_code,refusal):
+                    overflowed = True
+                    failures.append(f'{name}: the conversation is too long')
                     response.close()
                     continue
             if not 200 <= response.status_code < 300 and self.health_checks and self.health_applies(name,provider):
@@ -687,6 +706,10 @@ class Gateway:
                 return routing_metrics.MeasuredResponse(response,name,provider,model,category,started)
             return response
         waits=[max(1,int(until-time.monotonic())) for until in self.cooldowns.values() if until>time.monotonic()]
+        if overflowed:
+            # Worded so that engines recognise it and compact instead of retrying.
+            raise ValueError("prompt is too long: context_length_exceeded, the conversation is over the "
+                             "maximum context length of the available free models")
         raise FreeRoutingUnavailable("No free coding model answered. " + "; ".join(failures)+". The local gateway is running; upstream providers are unavailable. No paid fallback was used.",min(waits) if waits else 60)
 
 

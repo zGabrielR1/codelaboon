@@ -63,6 +63,16 @@ def provider_failure(error, provider=None):
     return f"The provider answered HTTP {status}: {detail}"
 
 
+def conversation_too_long(error):
+    """Whether a chat failed only because the conversation no longer fits the model."""
+    from codelaboon.context_window import too_long
+    response = getattr(error, "response", None)
+    status = getattr(response, "status_code", None)
+    if not isinstance(status, int):
+        return too_long(0, str(error))
+    return too_long(status, getattr(response, "text", None))
+
+
 def create_server(port=8765, cli=None):
     from codelaboon import desktop, free_auto, model_health
 
@@ -698,7 +708,8 @@ def create_server(port=8765, cli=None):
             except (KeyError, ValueError, TypeError):
                 return self.respond(400, {"error": "Invalid chat request"})
             except Exception as error:
-                return self.respond(502, {"error": provider_failure(error, locals().get("provider"))})
+                return self.respond(502, {"error": provider_failure(error, locals().get("provider")),
+                                          "overflow": conversation_too_long(error)})
 
     return WorkspaceServer(("127.0.0.1", port), Handler)
 

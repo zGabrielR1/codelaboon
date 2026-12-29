@@ -23,6 +23,18 @@ def window(row):
     return row.get('context') or (8192 if row['id'].startswith('local/') else 32768)
 
 
+# How providers word a refusal because the conversation does not fit.
+TOO_LONG = ('context length', 'context_length', 'maximum context', 'context window', 'prompt is too long',
+            'prompt is too large', 'too many tokens', 'reduce the length')
+
+
+def too_long(status, text):
+    """True when a failure says the request was larger than the model can read."""
+    if status == 413:
+        return True
+    return status in (0, 200, 400, 422) and isinstance(text, str) and any(mark in text.lower() for mark in TOO_LONG)
+
+
 def known(provider, model):
     """The extra field of a gateway model row, empty when the size is unknown."""
     value = sizes(provider).get(model)
