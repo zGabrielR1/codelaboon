@@ -285,9 +285,15 @@
       && !chat.messages.at(-1).content.includes('**Error:** ');
     if (!done) {
       failure = (chat.messages.at(-1)?.content.split('**Error:** ')[1] || $('#error').textContent
-        || 'The agent did not answer.').split('\n')[0].slice(0, 200);
-      // No session was made, so the chat is left as it was.
-      if (!chat.agent.session) { chat.messages.length = before; delete chat.agent; render(); }
+        || 'The agent did not answer.').split('\n')[0];
+      // A provider's error often arrives as a printed object; show its message alone.
+      failure = (failure.match(/['"]message['"]: ?(['"])(.*?)\1/)?.[2] || failure).slice(0, 200);
+      // Agents open a session before the model can refuse, so leave the chat as it was
+      // either way: it can then be converted again.
+      chat.messages.length = before;
+      delete chat.agent;
+      session.value = '';
+      render();
     }
     persist();
     return done;

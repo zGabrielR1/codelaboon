@@ -39,7 +39,7 @@ class ParallelToolTests(unittest.TestCase):
         self.assertNotIn('RELEASE-RC', manifest)
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc175')
+        self.assertEqual(__version__, '1.0.0rc176')
 
 
 if __name__ == '__main__':

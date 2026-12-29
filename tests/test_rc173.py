@@ -19,8 +19,10 @@ let sessions = [], fails = new Set(), asked = 0;
 async function work() {
   asked++;
   current.messages.push({ role: 'user', content: 'prompt' });
-  if (fails.has(current.title)) current.messages.push({ role: 'assistant', content: '**Error:** no credits' });
-  else { current.messages.push({ role: 'assistant', content: 'ok' }); current.agent.session = 'ses_' + asked; }
+  current.agent.session = 'ses_' + asked;  // Made before the model is asked.
+  if (fails.has(current.title)) current.messages.push({ role: 'assistant',
+    content: "**Error:** {'type': 'provider.auth', 'message': 'no credits', 'status': 401}" });
+  else current.messages.push({ role: 'assistant', content: 'ok' });
 }
 BLOCK
 const chats = names => names.split('').map(title => ({ title, messages: [{ role: 'user', content: 'hi' }] }));
@@ -29,7 +31,7 @@ async function run(names, failing) {
   const rows = chats(names);
   await convertAll(rows);
   return { asked, shown, label: fields['#compose-label'].textContent,
-    left: rows.filter(r => fails.has(r.title)).map(r => r.messages.length) };
+    left: rows.filter(r => fails.has(r.title)).map(r => r.agent ? 'kept a session' : r.messages.length) };
 }
 (async () => console.log(JSON.stringify([await run('abcd', 'b'), await run('abcdef', 'abcd')])))();
 '''
@@ -52,7 +54,7 @@ class ConvertAllTests(unittest.TestCase):
         self.assertEqual(many['left'], [1, 1, 1, 1])
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc175')
+        self.assertEqual(__version__, '1.0.0rc176')
 
 
 if __name__ == '__main__':

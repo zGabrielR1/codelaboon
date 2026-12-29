@@ -1,3 +1,7 @@
+## 1.0.0rc176
+
+- A chat that fails to turn into an agent session is left untouched and can be tried again.
+
 ## 1.0.0rc175
 
 - Codex's refusal to run outside a Git folder now says what to do.
