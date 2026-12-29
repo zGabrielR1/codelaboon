@@ -1,5 +1,6 @@
 import json
 import os
+import shlex
 import sys
 import tempfile
 import time
@@ -147,6 +148,11 @@ class EveryEngineTests(unittest.TestCase):
         self.assertEqual(path.read_text().count('mcp_servers:'), 1)
         agent_mcp.write_hermes_yaml(path, 'security', False)
         self.assertEqual(path.read_text(), 'model:\n  provider: nous\n')
+
+    def test_crush_takes_each_argument_after_its_own_flag(self):
+        words = shlex.split(agent_mcp.crush_line())
+        self.assertEqual([words[i + 1] for i, word in enumerate(words) if word == '--args'], agent_mcp.ARGS)
+        self.assertFalse([word for word in words if word.startswith('--args=')])
 
     def test_jcode_can_be_called(self):
         with patch('shutil.which', return_value='jcode-program'):

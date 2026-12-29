@@ -105,7 +105,7 @@ def server_ready(address):
     return bool(kernel.WaitNamedPipeW(pipe, 0)) or ctypes.get_last_error() in (121, 231)
 
 
-def run(binary, arguments, rows, url, token, workers=4, timeout=1800, home=None, interactive=False, profile=None):
+def run(binary, arguments, rows, url, token, workers=4, timeout=1800, home=None, interactive=False, profile=None, agent_tools=False):
     if not 1 <= workers <= 1000 or (timeout is None and not interactive) or (timeout is not None and timeout <= 0):
         raise ValueError('Workers must be 1–1000 and headless timeout must be positive')
     home = Path(home or data_dir() / 'jcode/runs' / uuid.uuid4().hex)
@@ -116,9 +116,10 @@ def run(binary, arguments, rows, url, token, workers=4, timeout=1800, home=None,
     prepare(rows, url, home)
     from codelaboon.execution_policy import profile as selected_profile
     prepare_profile(home,selected_profile(profile or "coding"))
-    from codelaboon import agent_mcp
-    agent_mcp.write_mcp_json(home / 'mcp.json', selected_profile(profile or "coding"),
-                             all(row['id'].startswith('local/') for row in rows))
+    if agent_tools:  # Not for a native swarm, which coordinates its own workers.
+        from codelaboon import agent_mcp
+        agent_mcp.write_mcp_json(home / 'mcp.json', selected_profile(profile or "coding"),
+                                 all(row['id'].startswith('local/') for row in rows))
     env = dict(os.environ, JCODE_HOME=str(home), CODELABOON_GATEWAY_TOKEN=token,
                JCODE_NO_TELEMETRY='1', JCODE_CHECK_UPDATES='false', JCODE_MEMORY_ENABLED='false',
                JCODE_OPENROUTER_MAX_TOKENS='4096', JCODE_SWARM_MAX_CONCURRENT_AGENTS=str(workers))
@@ -195,10 +196,10 @@ def launch(binary, arguments, profile, local_only, rows, url, token):
         key = hashlib.sha256(str(Path.cwd().resolve()).encode()).hexdigest()[:20]
         home = data_dir()/'jcode/projects'/key
         with profile_lock(home):
-            return run(binary, arguments, rows, url, token, timeout=None, home=home, interactive=True, profile=profile)
+            return run(binary, arguments, rows, url, token, timeout=None, home=home, interactive=True, profile=profile, agent_tools=True)
     if any(value=='--resume' or value.startswith('--resume=') for value in arguments):
         key = hashlib.sha256(str(Path.cwd().resolve()).encode()).hexdigest()[:20]
         home = data_dir()/'jcode/projects'/key
         with profile_lock(home):
-            return run(binary, arguments, rows, url, token, home=home, profile=profile)
-    return run(binary, arguments, rows, url, token, profile=profile)
+            return run(binary, arguments, rows, url, token, home=home, profile=profile, agent_tools=True)
+    return run(binary, arguments, rows, url, token, profile=profile, agent_tools=True)

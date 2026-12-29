@@ -199,7 +199,7 @@ def configure_opencode(config, profile, local_only):
 def crush_line():
     command, *arguments = [sys.executable, *ARGS]
     return shlex.join(["mcp", "add", NAME, "--type", "stdio", "--command", command,
-                       *[f"--args={argument}" for argument in arguments]])
+                       *[part for argument in arguments for part in ("--args", argument)]])
 
 
 def write_mcp_json(path, profile, local_only):

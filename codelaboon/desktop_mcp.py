@@ -51,7 +51,7 @@ def configure_opencode(config, profile):
 
 def crush_config():
     return shlex.join(["mcp", "add", NAME, "--type", "stdio", "--command", sys.executable,
-                       *[f"--args={arg}" for arg in server_args()]])
+                       *[part for arg in server_args() for part in ("--args", arg)]])
 
 
 def main(argv=None):
