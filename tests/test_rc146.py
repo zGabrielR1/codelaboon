@@ -107,7 +107,7 @@ class FindingTests(Isolated):
             self.assertIn('--' + name, prompt)
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc169')
+        self.assertEqual(__version__, '1.0.0rc170')
 
 
 if __name__ == '__main__':

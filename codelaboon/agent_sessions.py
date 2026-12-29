@@ -516,6 +516,7 @@ class CLIJob(Job):
         parse = {"codex": agent_cli.parse_codex, "omp": agent_cli.parse_omp, "claude": parse_claude,
                  "kilo": lambda line: (lambda s, e: (s, [e] if e else []))(*parse_event(line))}.get(engine)
         self.plain = parse is None
+        self.engine = engine
         super().__init__(command, message, project, session, env, parse, agent, stdin)
 
     def _read(self, message):
@@ -533,8 +534,11 @@ class CLIJob(Job):
                 text = (text + line)[-200_000:]
             status = self.process.wait()
             self.process.stdout.close()
+            if self.engine == "jcode":
+                session, reply = agent_cli.parse_jcode(text)
+                self.session, text = session or self.session, reply or text
             if text.strip():
-                self.events.append({"kind": "text", "text": text.strip()})
+                self.events.append({"kind": "text", "text": text.strip()[:MAX_TEXT]})
             if self.stopped:
                 self.events.append({"kind": "error", "text": "Stopped."})
             elif status != 0 or not self.events:

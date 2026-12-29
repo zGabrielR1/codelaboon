@@ -46,7 +46,7 @@ class ProviderFailureTests(unittest.TestCase):
         self.assertEqual(names, {'good': 'good (works)', 'paid': 'paid (needs credits)', 'down': 'down (not answering)'})
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc169')
+        self.assertEqual(__version__, '1.0.0rc170')
 
 
 if __name__ == '__main__':

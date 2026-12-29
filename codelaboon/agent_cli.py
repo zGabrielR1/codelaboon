@@ -19,7 +19,7 @@ OWN = ("codex", "crush", "omp", "hermes", "grok", "devin")
 LAUNCHED = ("claude", "codex", "crush", "kilo", "jcode", "omp", "antigravity", "hermes", "grok")
 # Run headless, these act without asking, so only the person may start them that way.
 NO_PROMPTS = ("crush", "hermes", "omp", "jcode")
-RESUMES = ("codex", "omp", "claude", "kilo")
+RESUMES = ("codex", "omp", "claude", "kilo", "jcode")
 PREFIX = "codelaboon-"
 _ARGUMENT_PROMPT = ("crush", "hermes", "grok", "omp", "antigravity", "jcode")
 _LIMIT = 30_000  # Windows limits how long a command line can be.
@@ -102,7 +102,16 @@ def _arguments(engine, launched, session, message, model, auto, folder):
                 *(["-m", model] if model and not launched else [])], ""
     if engine == "antigravity":
         return ["-p", text], ""
-    return ["run", text], ""  # jcode
+    return [*(["--resume", session] if session else []), "run", "--json", text], ""  # jcode
+
+
+def parse_jcode(output):
+    """``(session, reply)`` from ``jcode run --json``, or ``("", "")`` for anything else."""
+    try:
+        data = json.loads(output[output.index("{"):output.rindex("}") + 1])
+        return str(data.get("session_id") or ""), str(data.get("text") or "").strip()
+    except (ValueError, AttributeError):
+        return "", ""
 
 
 def prepare(name, session, message, model, auto, environment):

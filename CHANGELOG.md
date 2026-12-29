@@ -1,3 +1,7 @@
+## 1.0.0rc170
+
+- Jcode with Codelaboon's models now continues its session instead of starting over.
+
 ## 1.0.0rc169
 
 - Kilo with Codelaboon's models now uses the model you choose.

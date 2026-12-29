@@ -182,6 +182,16 @@ def run(binary, arguments, rows, url, token, workers=4, timeout=1800, home=None,
             signal.signal(signum, handler)
 
 
+def session_home(identity):
+    """The folder that holds a saved session, whichever run started it."""
+    if not identity or not all(ch.isascii() and (ch.isalnum() or ch in '-_') for ch in identity):
+        return None
+    for kind in ('runs', 'projects'):
+        for found in (data_dir()/'jcode'/kind).glob('*/sessions/' + identity + '.json'):
+            return found.parent.parent
+    return None
+
+
 def launch(binary, arguments, profile, local_only, rows, url, token):
     if os.environ.get('CODELABOON_TASK_CHAT_MODEL'):
         arguments=['--model',os.environ['CODELABOON_TASK_CHAT_MODEL'],*arguments]
@@ -198,9 +208,12 @@ def launch(binary, arguments, profile, local_only, rows, url, token):
         home = data_dir()/'jcode/projects'/key
         with profile_lock(home):
             return run(binary, arguments, rows, url, token, timeout=None, home=home, interactive=True, profile=profile, agent_tools=True)
-    if any(value=='--resume' or value.startswith('--resume=') for value in arguments):
+    resumed = next((value.partition('=')[2] or (arguments[index+1] if index+1 < len(arguments) else '')
+                    for index, value in enumerate(arguments)
+                    if value == '--resume' or value.startswith('--resume=')), None)
+    if resumed is not None:
         key = hashlib.sha256(str(Path.cwd().resolve()).encode()).hexdigest()[:20]
-        home = data_dir()/'jcode/projects'/key
+        home = session_home(resumed) or data_dir()/'jcode/projects'/key
         with profile_lock(home):
             return run(binary, arguments, rows, url, token, home=home, profile=profile, agent_tools=True)
     return run(binary, arguments, rows, url, token, profile=profile, agent_tools=True)

@@ -78,7 +78,7 @@ class FurtherModelMenuTests(unittest.TestCase):
             self.assertNotIn('Effort level', result['clicks'])
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc169')
+        self.assertEqual(__version__, '1.0.0rc170')
 
 
 if __name__ == '__main__':

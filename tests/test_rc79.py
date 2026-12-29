@@ -83,7 +83,7 @@ class DeepSeekBrowserTests(unittest.TestCase):
         self.assertIn("Browser", entry.display)
 
     def test_version_and_release_notes_exist(self):
-        self.assertEqual(__version__, "1.0.0rc169")
+        self.assertEqual(__version__, "1.0.0rc170")
         self.assertTrue((ROOT / "RELEASE-RC79.md").is_file())
 
 
