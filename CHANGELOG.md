@@ -1,3 +1,7 @@
+## 1.0.0rc160
+
+- Agent tools: a long call no longer holds up the others, run state is saved reliably, and a call to another agent shows who was asked to do what.
+
 ## 1.0.0rc159
 
 - Agents can see, read, call and stop one another across projects, from inside or outside Codelaboon (`codelaboon agent mcp`, `connect`, `activity`).

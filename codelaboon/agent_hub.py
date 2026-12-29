@@ -10,6 +10,7 @@ import json
 import os
 import re
 import sqlite3
+import threading
 import time
 from pathlib import Path
 
@@ -42,16 +43,27 @@ def write(record):
     """Save a run's state. Failing to is not a reason to fail the work."""
     try:
         path = _root() / f"{record['run']}.json"
-        temporary = path.with_suffix(f".{os.getpid()}.tmp")
+        temporary = path.with_suffix(f".{os.getpid()}-{threading.get_ident()}.tmp")
         temporary.write_text(json.dumps({**record, "beat": time.time()}), encoding="utf-8")
-        os.replace(temporary, path)
+        _retry(os.replace, temporary, path)
     except OSError:
         pass
 
 
+def _retry(action, *arguments):
+    """Windows refuses to replace or open a file for the instant another process holds it."""
+    for attempt in range(20):
+        try:
+            return action(*arguments)
+        except PermissionError:
+            if attempt == 19:
+                raise
+            time.sleep(0.02)
+
+
 def _read(path):
     try:
-        record = json.loads(path.read_text(encoding="utf-8"))
+        record = json.loads(_retry(lambda: path.read_text(encoding="utf-8")))
     except (OSError, ValueError):
         return None
     if not isinstance(record, dict):

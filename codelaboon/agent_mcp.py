@@ -8,6 +8,7 @@ import atexit
 import json
 import os
 import sys
+import threading
 import time
 
 from codelaboon import __version__, agent_hub
@@ -145,15 +146,35 @@ def serve(source=None, sink=None):
     source = source or sys.stdin.buffer
     sink = sink or sys.stdout.buffer
     atexit.register(sessions.stop_all)  # Work does not outlive the client that asked for it.
+    writing = threading.Lock()
+    calls = []
+
+    def answer(request):
+        reply = handle(request)
+        if reply:
+            with writing:
+                try:
+                    sink.write((json.dumps(reply) + "\n").encode())
+                    sink.flush()
+                except (OSError, ValueError):
+                    pass  # The client has gone.
+
     for line in source:
         try:
             request = json.loads(line)
         except ValueError:
             continue
-        reply = handle(request) if isinstance(request, dict) else None
-        if reply:
-            sink.write((json.dumps(reply) + "\n").encode())
-            sink.flush()
+        if not isinstance(request, dict):
+            continue
+        if request.get("method") != "tools/call":
+            answer(request)
+            continue
+        # A call can wait minutes for another agent; the others must not queue behind it.
+        calls = [thread for thread in calls if thread.is_alive()]
+        calls.append(threading.Thread(target=answer, args=(request,), daemon=True))
+        calls[-1].start()
+    for thread in calls:
+        thread.join(5)
     return 0
 
 

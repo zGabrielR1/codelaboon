@@ -75,7 +75,8 @@ class AgentHubTests(unittest.TestCase):
             self.assertIn('too deeply', tool('agent_send', agent='opencode', message='hi')['content'][0]['text'])
         for number in range(agent_hub.MAX_RUNNING):
             agent_hub.write({'run': f'{number:032x}', 'done': False, 'started': time.time()})
-        result = tool('agent_send', agent='opencode', message='hi', project=str(self.folder))
+        with self.script('quick.py'):  # Works on machines without OpenCode.
+            result = tool('agent_send', agent='opencode', message='hi', project=str(self.folder))
         self.assertIn('already working', result['content'][0]['text'])
 
     def test_only_the_person_can_allow_auto_approve(self):
@@ -123,7 +124,7 @@ class AgentHubTests(unittest.TestCase):
         self.assertFalse(agent_mcp.enabled())
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc159')
+        self.assertEqual(__version__, '1.0.0rc160')
 
 
 if __name__ == '__main__':

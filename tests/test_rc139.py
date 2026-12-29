@@ -35,7 +35,7 @@ class Isolated(unittest.TestCase):
             os.environ.pop(name, None)
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc159')
+        self.assertEqual(__version__, '1.0.0rc160')
 
 
 class NoBrowserLeftBehindTests(Isolated):

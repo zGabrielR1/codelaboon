@@ -163,6 +163,8 @@ def _tool_line(name, state):
     given = state.get("input") if isinstance(state.get("input"), dict) else {}
     detail = next((str(given[key]) for key in
                    ("command", "filePath", "path", "pattern", "url", "query", "description") if given.get(key)), "")
+    if str(name).endswith("agent_send"):  # Say who was asked to do what.
+        detail = f"{given.get('agent', '')}: {given.get('message', '')}"
     return {"kind": "tool", "name": str(name or "tool")[:60], "detail": detail.split("\n")[0][:200],
             "status": str(state.get("status") or "")[:20]}
 
@@ -396,6 +398,7 @@ class Job:
     def __init__(self, args, message, project, session, env=None, parse=None, agent=""):
         self.agent = agent
         self.task = message.strip().split("\n")[0][:200]
+        self._saving = threading.Lock()
         self.parse = parse or (lambda line: (lambda s, e: (s, [e] if e else []))(*parse_event(line)))
         self.id = uuid.uuid4().hex
         self.session = session
@@ -418,9 +421,10 @@ class Job:
         threading.Thread(target=self._report, daemon=True).start()
 
     def _save(self):
-        agent_hub.write({"run": self.id, "agent": self.agent, "session": self.session, "project": self.project,
-                         "task": self.task, "started": self.started, "done": self.done,
-                         "events": self.events[-200:]})
+        with self._saving:  # An older state must never be written over the finished one.
+            agent_hub.write({"run": self.id, "agent": self.agent, "session": self.session, "project": self.project,
+                             "task": self.task, "started": self.started, "done": self.done,
+                             "events": self.events[-200:]})
 
     def _report(self):
         """Keep the shared record current, and stop when another process asks."""
@@ -544,11 +548,11 @@ def send(agent, message, session="", project="", model="", auto=False):
     """Start work on ``message``; returns the job to poll."""
     if not isinstance(message, str) or not message.strip() or len(message) > MAX_MESSAGE:
         raise ValueError("Enter a message.")
+    if agent_hub.depth() >= agent_hub.MAX_DEPTH:
+        raise ValueError("Agents are already calling agents too deeply. Do this yourself.")
     session = session_id(session, agent)
     folder = _folder(project)
     args = command(agent, session, model, auto) if agent in AGENTS else agent_acp.command(agent)
-    if agent_hub.depth() >= agent_hub.MAX_DEPTH:
-        raise ValueError("Agents are already calling agents too deeply. Do this yourself.")
     with _lock:
         running = [record for record in agent_hub.runs() if not record.get("done")]
         if session and any(record.get("session") == session for record in running):
