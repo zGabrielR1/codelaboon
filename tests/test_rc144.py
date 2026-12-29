@@ -75,7 +75,7 @@ class WorkspaceAccessTests(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.directory, 'web-key')).st_mode), 0o600)
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc168')
+        self.assertEqual(__version__, '1.0.0rc169')
 
 
 if __name__ == '__main__':

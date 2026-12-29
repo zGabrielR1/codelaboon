@@ -60,7 +60,7 @@ class AgentCheckTests(unittest.TestCase):
         self.assertRegex(text, r'missing +crush \(needs --auto\)')
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc168')
+        self.assertEqual(__version__, '1.0.0rc169')
 
 
 if __name__ == '__main__':

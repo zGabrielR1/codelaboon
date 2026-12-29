@@ -1,3 +1,7 @@
+## 1.0.0rc169
+
+- Kilo with Codelaboon's models now uses the model you choose.
+
 ## 1.0.0rc168
 
 - A conversation that is too long for a model is compacted and sent again.

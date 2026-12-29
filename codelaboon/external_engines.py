@@ -422,6 +422,17 @@ def executable(engine):
     return str(setup(engine))
 
 
+def choose_model(config, rows, local_only):
+    """Point Kilo at the model this run asked for."""
+    wanted = os.environ.get("CODELABOON_TASK_CHAT_MODEL")
+    default = wanted or (rows[0]["id"] if local_only else "free")
+    config["model"] = config["small_model"] = "codelaboon/" + default
+    # A task conversation keeps its own history, so the engine must not rewrite it.
+    if default.startswith("task/"):
+        config["small_model"] = "codelaboon/free"
+        config["compaction"]["auto"] = False
+
+
 def requested_model(arguments):
     """The ``PROVIDER/MODEL`` named by --model or -m, without any gateway prefix."""
     arguments = list(arguments)
@@ -510,8 +521,7 @@ def launch(engine, arguments=(), profile="coding", local_only=False):
         mcp_servers.configure_opencode(config, profile, local_only)
         from codelaboon import agent_mcp
         agent_mcp.configure_opencode(config, profile, local_only)
-        default = rows[0]["id"] if local_only else "free"
-        config["model"] = config["small_model"] = "codelaboon/" + default
+        choose_model(config, rows, local_only)
         config["enabled_providers"] = list(config["provider"])
         if profile == "security":
             config["instructions"] = [str(Path(__file__).parent / "prompts/security.md")]
