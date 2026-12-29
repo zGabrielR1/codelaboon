@@ -1,3 +1,7 @@
+## 1.0.0rc162
+
+- Web agent mode lists tasks running elsewhere (other agents, tabs, the command line), with View and Stop.
+
 ## 1.0.0rc161
 
 - Fix the release build: the source package leaves out tests and release notes, which had pushed it over 1 MiB.

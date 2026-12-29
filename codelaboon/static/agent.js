@@ -23,26 +23,51 @@
   ];
   const others = make('select', { id: 'agent-busy', title: 'Sessions that are working now; pick one to read it' });
   others.hidden = true;
-  toolbar.append(modeLabel, ...fields, known, others);
+  const runs = make('div', { id: 'agent-runs' });
+  runs.hidden = true;
+  toolbar.append(modeLabel, ...fields, known, others, runs);
+  // Tasks handed out by other agents, other tabs or the command line.
+  function showRuns(running) {
+    const elsewhere = running.filter(row => row.run !== job);
+    runs.hidden = !elsewhere.length;
+    if (runs.contains(document.activeElement)) return;
+    runs.replaceChildren(...elsewhere.map(row => {
+      const line = make('div', { className: 'agent-run' });
+      const where = (row.project || '').split(/[\\/]/).filter(Boolean).pop() || '';
+      const text = make('span', { textContent: row.agent + ' in ' + where + ': ' + (row.task || ''), title: row.project || '' });
+      const view = make('button', { type: 'button', textContent: 'View', disabled: !row.session });
+      view.onclick = () => open(row);
+      const stop = make('button', { type: 'button', textContent: 'Stop' });
+      stop.onclick = async () => {
+        stop.disabled = true;
+        try { await post('/api/agent/stop', { id: row.run }); } catch (error) { showError(error.message); }
+      };
+      line.append(text, view, stop);
+      return line;
+    }));
+  }
+  function open(row) {
+    if (busy) return;
+    agent.value = row.agent;
+    session.value = row.session || row.id;
+    $('#chat-project').value = row.project;
+    show();
+    loadSession();
+  }
   let working = [];
   // Who else is busy, in any project, whether or not this page started it.
   async function activity() {
-    if (!mode.checked) { others.hidden = true; return; }
-    try { working = (await get('/api/agent/activity', {})).working; } catch { return; }
+    if (!mode.checked) { others.hidden = runs.hidden = true; return; }
+    let data;
+    try { data = await get('/api/agent/activity', {}); } catch { return; }
+    working = data.working;
+    showRuns(data.running);
     others.hidden = !working.length;
     if (document.activeElement === others) return;
     others.replaceChildren(new Option(working.length + ' working now', ''),
       ...working.map((row, index) => new Option(row.agent + ' · ' + (row.title || row.id).slice(0, 40), index)));
   }
-  others.onchange = () => {
-    const row = working[others.value];
-    if (!row || busy) return;
-    agent.value = row.agent;
-    session.value = row.id;
-    $('#chat-project').value = row.project;
-    show();
-    loadSession();
-  };
+  others.onchange = () => { if (working[others.value]) open(working[others.value]); };
   setInterval(activity, 5000);
   // Agents present on this computer, and the ones added with `codelaboon agent add`.
   async function listAgents() {

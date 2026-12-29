@@ -582,10 +582,12 @@ def poll(identity, after=0):
 
 
 def stop(identity):
+    """Stop a task, whether this process runs it or another one does."""
     job = _jobs.get(str(identity))
     if job:
         job.stop()
-    return {"stopped": bool(job)}
+        return {"stopped": True}
+    return {"stopped": agent_hub.ask_to_stop(str(identity))}
 
 
 def stop_all():

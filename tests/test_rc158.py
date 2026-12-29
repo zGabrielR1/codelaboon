@@ -98,7 +98,7 @@ class OutsideAgentTests(unittest.TestCase):
             a.send('fake', 'hi', project=str(self.folder))
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc161')
+        self.assertEqual(__version__, '1.0.0rc162')
 
 
 if __name__ == '__main__':
