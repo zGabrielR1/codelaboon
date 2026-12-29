@@ -4,7 +4,6 @@ include WATCH.md
 include CLOUD-WATCH.md
 include LICENSE
 include CHANGELOG.md
-include RELEASE-RC*.md
 include Makefile
 include CURRENTTASK
 recursive-include .github/workflows *.yml
@@ -15,7 +14,8 @@ recursive-include docs *.md *.json
 recursive-include examples *.json
 recursive-include scripts *.sh
 recursive-include scripts *.py *.ps1
-recursive-include tests *.py
+# Tests and release notes stay in the repository; the core package must stay under 1 MiB.
+prune tests
 global-exclude __pycache__
 global-exclude *.py[cod]
 

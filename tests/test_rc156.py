@@ -81,7 +81,7 @@ class WindowOnDemandTests(unittest.TestCase):
         self.assertEqual(Browser.opened, [(False, False)])
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc160')
+        self.assertEqual(__version__, '1.0.0rc161')
 
 
 if __name__ == '__main__':

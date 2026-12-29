@@ -33,3 +33,10 @@ jobs:
 
       - name: Run structural verification
         run: scripts/verify.sh
+
+      # The release build checks this too; here it fails before a tag is pushed.
+      - name: Check core package size
+        run: |
+          python -m pip install build
+          python -m build --outdir dist
+          python scripts/verify_core.py dist

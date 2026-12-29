@@ -3,6 +3,7 @@ import json
 import threading
 import time
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from codelaboon import __version__, agent_mcp, agent_sessions
@@ -32,8 +33,13 @@ class ParallelToolTests(unittest.TestCase):
                                          {'input': {'agent': 'kilo', 'message': 'run the tests\nthen report'}})
         self.assertEqual(line['detail'], 'kilo: run the tests')
 
+    def test_the_source_package_leaves_out_tests_and_old_notes(self):
+        manifest = (Path(__file__).parents[1] / 'MANIFEST.in').read_text(encoding='utf-8')
+        self.assertIn('prune tests', manifest)
+        self.assertNotIn('RELEASE-RC', manifest)
+
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc160')
+        self.assertEqual(__version__, '1.0.0rc161')
 
 
 if __name__ == '__main__':
