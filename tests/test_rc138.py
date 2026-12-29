@@ -34,7 +34,7 @@ class RestingMissionTests(unittest.TestCase):
         self.addCleanup(environment.stop)
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc164')
+        self.assertEqual(__version__, '1.0.0rc165')
 
     def test_counting_offers_never_waits_for_a_crawl(self):
         with patch.object(news, 'fetch_all', side_effect=AssertionError('crawled')) as crawl, \

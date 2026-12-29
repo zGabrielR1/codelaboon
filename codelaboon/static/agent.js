@@ -249,6 +249,54 @@
   session.onchange = loadSession;
   $('#chat-project').addEventListener('change', () => { if (mode.checked) listSessions(); });
   $('#stop').addEventListener('click', () => { if (job) post('/api/agent/stop', { id: job }).catch(e => showError(e.message)); });
+  // Makes a saved chat into an agent session now, without typing a message for it.
+  let stopped = false;
+  async function convert(chat) {
+    mode.checked = true;
+    agent.value = 'codelaboon';
+    current = chat;
+    $('#provider').value = chat.provider;
+    await loadModels(chat.model);
+    $('#chat-project').value = chat.project || project();
+    chat.agent = { kind: agent.value, session: '' };
+    delete chat.seen;
+    session.value = '';
+    show();
+    render();
+    const draft = $('#prompt').value;
+    const before = chat.messages.length;
+    await work('Reply with one line on where this conversation stands. Do not use any tools.');
+    $('#prompt').value = draft;
+    const done = chat.messages.length > before && !!chat.agent.session
+      && !chat.messages.at(-1).content.includes('**Error:** ');
+    if (!done && !chat.agent.session) delete chat.agent;
+    persist();
+    return done;
+  }
+  const waiting = () => sessions.filter(s => !s.taskId && !s.archived && !s.agent?.session && s.messages?.length);
+  async function convertAll(chats) {
+    if (busy || !chats.length) return showError(chats.length ? '' : 'There is no chat to turn into an agent session.');
+    stopped = false;
+    let made = 0;
+    for (const chat of chats) {
+      if (!await convert(chat) || stopped) break;
+      made++;
+    }
+    if (chats.length > 1) $('#compose-label').textContent = 'Turned ' + made + ' of ' + chats.length + ' chats into agent sessions';
+  }
+  const action = (id, text, chosen) => {
+    const button = make('button', { type: 'button', id, textContent: text });
+    button.onclick = () => { button.closest('details').open = false; chosen(); };
+    document.querySelector('.action-menu').append(button);
+  };
+  action('to-agent', 'Turn into agent session', () => convertAll(waiting().filter(s => s === current)));
+  action('all-to-agent', 'Turn all chats into agent sessions', () => {
+    const chats = waiting();
+    if (!chats.length || confirm('Turn ' + chats.length + ' chats into agent sessions? Each sends one short prompt '
+      + 'with the chat to its model, which uses quota or credits.')) convertAll(chats);
+  });
+  $('#stop').addEventListener('click', () => { stopped = true; });
+
   // Before the chat's own handlers, which send to a model without tools.
   $('#composer').addEventListener('submit', event => {
     if (!mode.checked) return;

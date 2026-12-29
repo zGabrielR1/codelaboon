@@ -1,3 +1,7 @@
+## 1.0.0rc165
+
+- Turn one saved web chat, or all of them, into agent sessions from Conversation actions.
+
 ## 1.0.0rc164
 
 - Ticking Agent in web chat keeps the conversation and hands it to the agent.

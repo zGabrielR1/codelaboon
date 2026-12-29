@@ -29,7 +29,7 @@ class ConnectionsPageTests(unittest.TestCase):
             self.assertIn(f'<label class="check-label"><input id="{name}"', page)
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc164')
+        self.assertEqual(__version__, '1.0.0rc165')
 
 
 class McpApiTests(unittest.TestCase):
