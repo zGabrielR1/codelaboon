@@ -49,7 +49,7 @@ class CoverageTests(unittest.TestCase):
         self.assertNotIn('not completed', text)
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc170')
+        self.assertEqual(__version__, '1.0.0rc171')
 
 
 if __name__ == '__main__':

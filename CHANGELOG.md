@@ -1,3 +1,7 @@
+## 1.0.0rc171
+
+- The web chat says when an update needs `codelaboon web` to be restarted.
+
 ## 1.0.0rc170
 
 - Jcode with Codelaboon's models now continues its session instead of starting over.

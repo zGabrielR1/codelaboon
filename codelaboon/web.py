@@ -73,6 +73,19 @@ def conversation_too_long(error):
     return too_long(status, getattr(response, "text", None))
 
 
+def newer_install():
+    """The version now on disk, when this server is still running a different one."""
+    import re
+
+    import codelaboon
+    try:
+        text = Path(codelaboon.__file__).read_text(encoding="utf-8")
+    except OSError:
+        return ""  # In the middle of being replaced; ask again later.
+    found = re.search(r'__version__ = "([^"]+)"', text)
+    return found.group(1) if found and found.group(1) != codelaboon.__version__ else ""
+
+
 def create_server(port=8765, cli=None):
     from codelaboon import desktop, free_auto, model_health
 
@@ -343,6 +356,8 @@ def create_server(port=8765, cli=None):
                 if provider not in auth_providers:
                     return self.respond(404, {"error": "Unknown sign-in provider"})
                 return self.respond(200, auth_states[provider])
+            if url.path == "/api/version":
+                return self.respond(200, {"updated": newer_install()})
             if url.path == "/api/providers":
                 providers = [{"name": n, "configured": p.validate_api_key(), "keyless": p.keyless,
                               "label": getattr(type(p), "display_name", n),

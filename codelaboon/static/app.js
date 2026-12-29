@@ -170,3 +170,15 @@ document.addEventListener('task-deleted',event=>{
  taskPendingMessages.delete(identity);if(current?.taskId===identity){current=null;taskState=null;newChat()}refreshTaskChats();showError('')
 });
 document.addEventListener('task-opened',event=>{showError('');const note=document.createElement('p');note.className='task-action-notice';note.setAttribute('role','status');note.textContent=event.detail.message;$('#task-context')?.append(note);setTimeout(()=>note.remove(),6000)});
+
+// An update replaces the files on disk, but the running server stays as it was.
+async function checkVersion(){
+ try{
+  const data=await api('/api/version');
+  if(!data.updated)return;
+  let note=$('#restart-note');
+  if(!note){note=document.createElement('p');note.id='restart-note';note.setAttribute('role','status');$('#error').before(note)}
+  note.textContent='Codelaboon '+data.updated+' is installed, but this server is still the old version. Stop codelaboon web with Ctrl+C, start it again, then reload this page.';
+ }catch{} // The server may be restarting.
+}
+checkVersion();setInterval(checkVersion,60000);
