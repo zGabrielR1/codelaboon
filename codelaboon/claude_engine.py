@@ -30,11 +30,13 @@ def prepare_profile(directory):
     return directory
 
 
-def context_tokens(model):
+def context_tokens(model, size=None):
     """What Claude Code may fill before it compacts. Its own prompt is already about 24,000 tokens."""
     chosen = os.environ.get('CODELABOON_CLAUDE_CONTEXT_TOKENS', '')
     if chosen.isdigit():
         return int(chosen)
+    if size:
+        return max(32_000, size)
     name = model.partition('/')[0]
     from providers.browser_sites import SITES
     for site in SITES.values():
@@ -61,7 +63,8 @@ def launch(binary, arguments, profile, local_only, rows, url, token):
                CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL='1',
                CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY='1', CLAUDE_CODE_DISABLE_1M_CONTEXT='1',
                ENABLE_TOOL_SEARCH='false', MAX_THINKING_TOKENS='0',
-               CLAUDE_CODE_MAX_CONTEXT_TOKENS=str(context_tokens(shown)))
+               CLAUDE_CODE_MAX_CONTEXT_TOKENS=str(context_tokens(
+                   shown, next((row.get('context') for row in rows if row['id'] == shown), None))))
     settings = {'enforceAvailableModels': True, 'availableModels': [row['id'] for row in rows],
                 'modelPicker': {'replaceBuiltInOptions': True, 'options': [
                     {'model': row['id'], 'label': row['name'], 'description': row.get('description', row['id'])} for row in rows]}}

@@ -239,6 +239,7 @@ def install_omp_native(root):
 
 
 def opencode_config(rows, url, token):
+    from codelaboon.context_window import window
     from codelaboon.desktop_mcp import vision_model
     providers = {}
     for api, identifier, package in (("chat", "codelaboon", "@ai-sdk/openai-compatible"),
@@ -248,7 +249,7 @@ def opencode_config(rows, url, token):
         models = {row["id"]: {"name": row["name"], "tool_call": True,
                               **({"attachment": True, "modalities": {"input": ["text", "image"], "output": ["text"]}}
                                  if vision_model(row["id"]) else {}),
-                              "limit": {"context": 8192 if row["id"].startswith("local/") else 32768, "output": 4096}}
+                              "limit": {"context": window(row), "output": 4096}}
                   for row in rows if row["api"] == api}
         if models:
             providers[identifier] = {"npm": package, "name": {"chat": "codelaboon", "responses": "ChatGPT",
@@ -262,6 +263,7 @@ def opencode_config(rows, url, token):
 
 
 def omp_config(rows, url):
+    from codelaboon.context_window import window
     return {"providers": {"codelaboon": {
         "baseUrl": url, "apiKey": "CODELABOON_GATEWAY_TOKEN", "authHeader": True,
         "models": [{"id": row["id"], "name": row["name"],
@@ -269,7 +271,7 @@ def omp_config(rows, url):
                             "google": "google-generative-ai"}.get(row["api"], "openai-completions"),
                     "reasoning": False, "input": ["text"],
                     "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
-                    "contextWindow": 8192 if row["id"].startswith("local/") else 32768, "maxTokens": 4096} for row in rows]
+                    "contextWindow": window(row), "maxTokens": 4096} for row in rows]
     }}}
 
 

@@ -20,7 +20,7 @@ function fillProviders(selected){
  picker.replaceChildren(...providers.map(p=>new Option((p.label||p.name)+(p.keyless?' · keyless':p.configured?'':browserSites[p.name]?' · setup required':' · needs key'),p.name)));
  if(providers.some(p=>p.name===selected))picker.value=selected;
 }
-async function loadModels(preferred){const version=++discovery;const provider=$('#provider').value;$('#qoder-alert').hidden=provider!=='qoder';const browserSite=browserSites[provider];const endpoint=providers.find(p=>p.name===provider)?.endpoint;$('#claude-browser-link').hidden=!browserSite&&!endpoint;if(endpoint){$('#claude-browser-link').href='/connections#compatible-'+provider;$('#claude-browser-link').textContent='Change URL or API key'}if(browserSite){$('#claude-browser-link').href='/connections#'+browserSite+'-browser';$('#claude-browser-link').textContent=(providers.find(p=>p.name===provider)?.label||provider).replace(' (Browser)','')+' browser setup'}$('#model').replaceChildren(new Option('Loading models…',''));$('#send').disabled=true;showError('');try{const data=await api('/api/models?provider='+encodeURIComponent(provider));if(version!==discovery)return;$('#model').replaceChildren(...data.models.map(m=>new Option(data.names?.[m]||m,m)));if(!data.models.length)$('#model').append(new Option('No models available',''));if(data.models.includes(preferred))$('#model').value=preferred;const p=providers.find(p=>p.name===provider);$('#connection').textContent=provider==='free'?'Routes across available free models':browserSite?(data.models.length?'Signed-in website · chats are kept between messages':'Setup required'):p?.keyless?'No key required':p?.configured?'Provider configured':'API key needed';if(!data.models.length&&!browserSite)showError('No models found. Configure this provider or refresh the catalogue.')}catch(e){if(version===discovery)showError(e.message)}finally{if(version===discovery)$('#send').disabled=busy||!$('#model').value}}
+async function loadModels(preferred){const version=++discovery;const provider=$('#provider').value;$('#qoder-alert').hidden=provider!=='qoder';const browserSite=browserSites[provider];const endpoint=providers.find(p=>p.name===provider)?.endpoint;$('#claude-browser-link').hidden=!browserSite&&!endpoint;if(endpoint){$('#claude-browser-link').href='/connections#compatible-'+provider;$('#claude-browser-link').textContent='Change URL or API key'}if(browserSite){$('#claude-browser-link').href='/connections#'+browserSite+'-browser';$('#claude-browser-link').textContent=(providers.find(p=>p.name===provider)?.label||provider).replace(' (Browser)','')+' browser setup'}$('#model').replaceChildren(new Option('Loading models…',''));$('#send').disabled=true;showError('');try{const data=await api('/api/models?provider='+encodeURIComponent(provider));if(version!==discovery)return;contextSizes[provider]=data.context||{};$('#model').replaceChildren(...data.models.map(m=>new Option(data.names?.[m]||m,m)));if(!data.models.length)$('#model').append(new Option('No models available',''));if(data.models.includes(preferred))$('#model').value=preferred;const p=providers.find(p=>p.name===provider);$('#connection').textContent=provider==='free'?'Routes across available free models':browserSite?(data.models.length?'Signed-in website · chats are kept between messages':'Setup required'):p?.keyless?'No key required':p?.configured?'Provider configured':'API key needed';if(!data.models.length&&!browserSite)showError('No models found. Configure this provider or refresh the catalogue.')}catch(e){if(version===discovery)showError(e.message)}finally{if(version===discovery)$('#send').disabled=busy||!$('#model').value}}
 $('#provider').onchange=()=>{if(current?.messages.length)newChat();loadModels()};$('#refresh').onclick=()=>loadModels($('#model').value);$('#new').onclick=newChat;$('#menu').onclick=()=>{document.body.classList.toggle(innerWidth<=800?'show-sidebar':'hide-sidebar')};
 for(const b of document.querySelectorAll('[data-prompt]'))b.onclick=()=>{$('#prompt').value=b.dataset.prompt;$('#prompt').focus()};
 $('#prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('#composer').requestSubmit()}};document.addEventListener('keydown',e=>{if(e.altKey&&e.key.toLowerCase()==='n'){e.preventDefault();newChat()}});
@@ -28,18 +28,25 @@ $('#composer').onsubmit=async e=>{e.preventDefault();const text=$('#prompt').val
 // Auto compaction: a long chat keeps every message on screen, but the model is given
 // a summary of the older ones and the recent ones word for word.
 const COMPACT_CHARS=60000,KEEP_CHARS=20000;
+// Tokens each model can read, where its provider says. A token is about four characters,
+// so a small model is compacted at about half its window.
+const contextSizes={};
+function compactLimit(chat){
+ const size=contextSizes[chat.provider]?.[chat.model]||(chat.provider==='local'?8192:0);
+ return size?Math.min(COMPACT_CHARS,Math.max(8000,size*2)):COMPACT_CHARS;
+}
 const chatSize=rows=>rows.reduce((total,m)=>total+m.content.length,0);
-async function summarize(provider,model,earlier,messages,signal){
- let transcript=messages.map(m=>(m.role==='user'?'User: ':'Assistant: ')+m.content).join('\n\n').slice(-100000);
+async function summarize(provider,model,earlier,messages,signal,limit=100000){
+ let transcript=messages.map(m=>(m.role==='user'?'User: ':'Assistant: ')+m.content).join('\n\n').slice(-limit);
  if(earlier)transcript='Summary of what came before:\n'+earlier+'\n\n'+transcript;
  const request='Summarise this conversation so it can be continued without the original. Keep goals, decisions, facts, file and code names, and open questions. Under 1500 words. Reply with the summary only.\n\n<conversation>\n'+transcript+'\n</conversation>';
  try{const data=await api('/api/chat',{signal,method:'POST',headers:{'Content-Type':'application/json','X-Codelaboon-Token':token},body:JSON.stringify({provider,model,messages:[{role:'user',content:request}]})});return (data.reply||'').slice(0,12000)}
  catch(error){if(error.name==='AbortError')throw error;return ''}
 }
 // Where the messages that stay word for word begin: a user message near the end.
-function keepFrom(messages,from){
+function keepFrom(messages,from,most=KEEP_CHARS){
  let keep=messages.length-1;
- while(keep>from&&messages.length-keep<12&&chatSize(messages.slice(keep-1))<=KEEP_CHARS)keep--;
+ while(keep>from&&messages.length-keep<12&&chatSize(messages.slice(keep-1))<=most)keep--;
  while(keep<messages.length-1&&messages[keep].role!=='user')keep++;
  return keep;
 }
@@ -49,11 +56,12 @@ async function compacted(chat,messages,signal){
  let summary=chat.summary&&chat.summary.upto<messages.length?chat.summary:null;
  const view=()=>[...(summary?[{role:'user',content:'Summary of our conversation so far:\n'+summary.text},{role:'assistant',content:'Understood.'}]:[]),...messages.slice(summary?.upto||0).map(({role,content})=>({role,content}))];
  let rows=view();
- if(chatSize(rows)<=COMPACT_CHARS&&rows.length<=150)return rows;
- const from=summary?.upto||0,keep=keepFrom(messages,from);
+ const limit=compactLimit(chat);
+ if(chatSize(rows)<=limit&&rows.length<=150)return rows;
+ const from=summary?.upto||0,keep=keepFrom(messages,from,Math.min(KEEP_CHARS,limit/3));
  if(keep>from){
   $('#compose-label').textContent='Summarising earlier messages…';
-  const text=await summarize(chat.provider,chat.model,summary?.text,messages.slice(from,keep),signal);
+  const text=await summarize(chat.provider,chat.model,summary?.text,messages.slice(from,keep),signal,Math.min(100000,limit));
   if(text){summary=chat.summary={upto:keep,text};rows=view()}
  }
  return rows.slice(-190); // The server takes at most 200.

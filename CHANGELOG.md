@@ -1,3 +1,7 @@
+## 1.0.0rc167
+
+- Compaction follows each model's real context size when its provider reports one.
+
 ## 1.0.0rc166
 
 - Long web chats are compacted automatically, including when handed to an agent.

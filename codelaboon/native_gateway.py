@@ -372,7 +372,8 @@ class Gateway:
             except Exception:
                 continue
             labels = getattr(provider, "model_names", {})
-            rows.extend({"id": f"{name}/{model}", "name": labels.get(model, model),
+            from codelaboon.context_window import known
+            rows.extend({**known(provider, model), "id": f"{name}/{model}", "name": labels.get(model, model),
                          "api": {"claude": "anthropic", "gemini": "google"}.get(name,
                              "responses" if subscription else "chat")} for model in models)
         self.catalog = rows
@@ -425,7 +426,8 @@ class Gateway:
                     models = model_health.discover(name,provider) if self.health_applies(name,provider) else provider.list_models()
                     self.schedule_checks(name,provider,models)
                     labels = getattr(provider, "model_names", {})
-                    rows = [{"id": name + "/" + model, "name": labels.get(model, model), "api": api}
+                    from codelaboon.context_window import known
+                    rows = [{**known(provider, model), "id": name + "/" + model, "name": labels.get(model, model), "api": api}
                             for model in models if isinstance(model, str)]
                     with lock:
                         if generation!=self.provider_generation:return

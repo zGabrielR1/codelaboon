@@ -74,7 +74,7 @@ def settings(rows, default, url):
     for row in rows:
         lines += [f'[model.{json.dumps(PREFIX + row["id"])}]', f'model = {json.dumps(row["id"])}',
                   f'base_url = {json.dumps(url)}', f'name = {json.dumps(row.get("name") or row["id"])}',
-                  f'env_key = "{TOKEN_VARIABLE}"', 'api_backend = "chat_completions"', 'context_window = 128000', '']
+                  f'env_key = "{TOKEN_VARIABLE}"', 'api_backend = "chat_completions"', f'context_window = {row.get("context") or 128000}', '']
     return '\n'.join(lines)
 
 

@@ -30,7 +30,7 @@ class ThinkingLabelTests(unittest.TestCase):
         self.assertEqual(matched_replies, [False] * len(replies))
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc166')
+        self.assertEqual(__version__, '1.0.0rc167')
 
 
 if __name__ == '__main__':

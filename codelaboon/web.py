@@ -357,7 +357,9 @@ def create_server(port=8765, cli=None):
                     if getattr(cli.providers[name], "compatible_endpoint", False) is True:
                         models, seen = model_health.describe(name, cli.providers[name], models)
                         names.update(seen)
-                    return self.respond(200, {"models": models, "names": names})
+                    from codelaboon.context_window import sizes
+                    return self.respond(200, {"models": models, "names": names,
+                                              "context": sizes(cli.providers[name])})
                 except Exception:
                     return self.respond(502, {"error": "Model discovery failed. Check provider configuration and retry."})
             assets = {"/": ("index.html", "text/html; charset=utf-8"), "/app.js": ("app.js", "text/javascript; charset=utf-8"), "/style.css": ("style.css", "text/css"), "/logo.svg": ("logo.svg", "image/svg+xml"),
