@@ -264,6 +264,7 @@
   $('#stop').addEventListener('click', () => { if (job) post('/api/agent/stop', { id: job }).catch(e => showError(e.message)); });
   // Makes a saved chat into an agent session now, without typing a message for it.
   let stopped = false;
+  let failure = '';
   async function convert(chat) {
     mode.checked = true;
     agent.value = 'codelaboon';
@@ -282,7 +283,12 @@
     $('#prompt').value = draft;
     const done = chat.messages.length > before && !!chat.agent.session
       && !chat.messages.at(-1).content.includes('**Error:** ');
-    if (!done && !chat.agent.session) delete chat.agent;
+    if (!done) {
+      failure = (chat.messages.at(-1)?.content.split('**Error:** ')[1] || $('#error').textContent
+        || 'The agent did not answer.').split('\n')[0].slice(0, 200);
+      // No session was made, so the chat is left as it was.
+      if (!chat.agent.session) { chat.messages.length = before; delete chat.agent; render(); }
+    }
     persist();
     return done;
   }
@@ -291,11 +297,19 @@
     if (busy || !chats.length) return showError(chats.length ? '' : 'There is no chat to turn into an agent session.');
     stopped = false;
     let made = 0;
+    let inARow = 0;
+    const missed = [];
     for (const chat of chats) {
-      if (!await convert(chat) || stopped) break;
-      made++;
+      const done = await convert(chat);
+      if (done) { made++; inARow = 0; }
+      if (stopped) break;
+      if (done) continue;
+      missed.push(chat.title);
+      if (++inARow === 3) break; // The model or provider is down; do not spend more on it.
     }
     if (chats.length > 1) $('#compose-label').textContent = 'Turned ' + made + ' of ' + chats.length + ' chats into agent sessions';
+    if (missed.length) showError('Not converted: ' + missed.join(', ') + '. ' + failure
+      + (inARow === 3 && made + missed.length < chats.length ? ' Stopped after three failures in a row.' : ''));
   }
   const action = (id, text, chosen) => {
     const button = make('button', { type: 'button', id, textContent: text });

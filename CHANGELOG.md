@@ -1,3 +1,7 @@
+## 1.0.0rc173
+
+- Turning all chats into agent sessions carries on past one that fails.
+
 ## 1.0.0rc172
 
 - A Kilo turn that compacted and answered is no longer reported as failed.
