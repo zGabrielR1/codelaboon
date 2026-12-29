@@ -24,7 +24,40 @@ async function loadModels(preferred){const version=++discovery;const provider=$(
 $('#provider').onchange=()=>{if(current?.messages.length)newChat();loadModels()};$('#refresh').onclick=()=>loadModels($('#model').value);$('#new').onclick=newChat;$('#menu').onclick=()=>{document.body.classList.toggle(innerWidth<=800?'show-sidebar':'hide-sidebar')};
 for(const b of document.querySelectorAll('[data-prompt]'))b.onclick=()=>{$('#prompt').value=b.dataset.prompt;$('#prompt').focus()};
 $('#prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('#composer').requestSubmit()}};document.addEventListener('keydown',e=>{if(e.altKey&&e.key.toLowerCase()==='n'){e.preventDefault();newChat()}});
-$('#composer').onsubmit=async e=>{e.preventDefault();const text=$('#prompt').value.trim();if(busy||!text||!$('#model').value)return;if(!current)newChat();const chat=current;chat.provider=$('#provider').value;chat.model=$('#model').value;const messages=[...chat.messages,{role:'user',content:text}];busy=true;$('#send').disabled=true;$('#provider').disabled=true;$('#model').disabled=true;$('#refresh').disabled=true;$('#compose-label').textContent='Waiting for '+(providers.find(p=>p.name===chat.provider)?.label||chat.provider)+'…';showError('');try{chat.messages=messages;render();$('#thread').scrollTop=$('#thread').scrollHeight;controller=new AbortController();$('#stop').hidden=false;sending=text;$('#prompt').value='';showPending(chat.provider);const data=await api('/api/chat',{signal:controller.signal,method:'POST',headers:{'Content-Type':'application/json','X-Codelaboon-Token':token},body:JSON.stringify({provider:chat.provider,model:chat.model,messages})});chat.messages.push({role:'assistant',content:data.reply,route:data.route});if(!sessions.includes(chat)){chat.title=text.slice(0,45);sessions.unshift(chat)}persist();sending='';saveDraft();render();$('#thread').scrollTop=$('#thread').scrollHeight}catch(err){chat.messages=messages.slice(0,-1);if(!$('#prompt').value)$('#prompt').value=text;sending='';saveDraft();render();showError(err.name==='AbortError'?browserSites[chat.provider]?'Stopped waiting. The website may still finish the reply.':chat.provider==='free'?'Stopped waiting. The selected provider may still finish.':'Stopped waiting. The provider may still finish and bill the request.':err.message)}finally{clearInterval(pendingTimer);sending='';$('#stop').hidden=true;controller=null;busy=false;$('#send').disabled=!$('#model').value;$('#provider').disabled=false;$('#model').disabled=false;$('#refresh').disabled=false;$('#compose-label').textContent='History is saved in this browser';$('#prompt').focus()}};
+$('#composer').onsubmit=async e=>{e.preventDefault();const text=$('#prompt').value.trim();if(busy||!text||!$('#model').value)return;if(!current)newChat();const chat=current;chat.provider=$('#provider').value;chat.model=$('#model').value;const messages=[...chat.messages,{role:'user',content:text}];busy=true;$('#send').disabled=true;$('#provider').disabled=true;$('#model').disabled=true;$('#refresh').disabled=true;$('#compose-label').textContent='Waiting for '+(providers.find(p=>p.name===chat.provider)?.label||chat.provider)+'…';showError('');try{chat.messages=messages;render();$('#thread').scrollTop=$('#thread').scrollHeight;controller=new AbortController();$('#stop').hidden=false;sending=text;$('#prompt').value='';showPending(chat.provider);const data=await api('/api/chat',{signal:controller.signal,method:'POST',headers:{'Content-Type':'application/json','X-Codelaboon-Token':token},body:JSON.stringify({provider:chat.provider,model:chat.model,messages:await compacted(chat,messages,controller.signal)})});chat.messages.push({role:'assistant',content:data.reply,route:data.route});if(!sessions.includes(chat)){chat.title=text.slice(0,45);sessions.unshift(chat)}persist();sending='';saveDraft();render();$('#thread').scrollTop=$('#thread').scrollHeight}catch(err){chat.messages=messages.slice(0,-1);if(!$('#prompt').value)$('#prompt').value=text;sending='';saveDraft();render();showError(err.name==='AbortError'?browserSites[chat.provider]?'Stopped waiting. The website may still finish the reply.':chat.provider==='free'?'Stopped waiting. The selected provider may still finish.':'Stopped waiting. The provider may still finish and bill the request.':err.message)}finally{clearInterval(pendingTimer);sending='';$('#stop').hidden=true;controller=null;busy=false;$('#send').disabled=!$('#model').value;$('#provider').disabled=false;$('#model').disabled=false;$('#refresh').disabled=false;$('#compose-label').textContent=chat.summary?'History is saved in this browser · the model gets a summary of earlier messages':'History is saved in this browser';$('#prompt').focus()}};
+// Auto compaction: a long chat keeps every message on screen, but the model is given
+// a summary of the older ones and the recent ones word for word.
+const COMPACT_CHARS=60000,KEEP_CHARS=20000;
+const chatSize=rows=>rows.reduce((total,m)=>total+m.content.length,0);
+async function summarize(provider,model,earlier,messages,signal){
+ let transcript=messages.map(m=>(m.role==='user'?'User: ':'Assistant: ')+m.content).join('\n\n').slice(-100000);
+ if(earlier)transcript='Summary of what came before:\n'+earlier+'\n\n'+transcript;
+ const request='Summarise this conversation so it can be continued without the original. Keep goals, decisions, facts, file and code names, and open questions. Under 1500 words. Reply with the summary only.\n\n<conversation>\n'+transcript+'\n</conversation>';
+ try{const data=await api('/api/chat',{signal,method:'POST',headers:{'Content-Type':'application/json','X-Codelaboon-Token':token},body:JSON.stringify({provider,model,messages:[{role:'user',content:request}]})});return (data.reply||'').slice(0,12000)}
+ catch(error){if(error.name==='AbortError')throw error;return ''}
+}
+// Where the messages that stay word for word begin: a user message near the end.
+function keepFrom(messages,from){
+ let keep=messages.length-1;
+ while(keep>from&&messages.length-keep<12&&chatSize(messages.slice(keep-1))<=KEEP_CHARS)keep--;
+ while(keep<messages.length-1&&messages[keep].role!=='user')keep++;
+ return keep;
+}
+async function compacted(chat,messages,signal){
+ // The signed-in websites keep their own chat and summarise it themselves.
+ if(browserSites[chat.provider])return messages;
+ let summary=chat.summary&&chat.summary.upto<messages.length?chat.summary:null;
+ const view=()=>[...(summary?[{role:'user',content:'Summary of our conversation so far:\n'+summary.text},{role:'assistant',content:'Understood.'}]:[]),...messages.slice(summary?.upto||0).map(({role,content})=>({role,content}))];
+ let rows=view();
+ if(chatSize(rows)<=COMPACT_CHARS&&rows.length<=150)return rows;
+ const from=summary?.upto||0,keep=keepFrom(messages,from);
+ if(keep>from){
+  $('#compose-label').textContent='Summarising earlier messages…';
+  const text=await summarize(chat.provider,chat.model,summary?.text,messages.slice(from,keep),signal);
+  if(text){summary=chat.summary={upto:keep,text};rows=view()}
+ }
+ return rows.slice(-190); // The server takes at most 200.
+}
 $('#export').onclick=()=>{if(!current?.messages.length){showError('Start a conversation before exporting.');return}const blob=new Blob([JSON.stringify(current,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='codelaboon-chat.json';a.click();URL.revokeObjectURL(url)};
 (async()=>{try{const data=await api('/api/providers');token=data.token;providers=data.providers;fillProviders('free');newChat();try{const draft=JSON.parse(localStorage.getItem('codelaboon.activeDraft')||'null');if(draft?.chat&&providers.some(p=>p.name===draft.chat.provider)&&Array.isArray(draft.chat.messages)&&typeof draft.text==='string'){current=sessions.find(s=>s.id===draft.chat.id)||draft.chat;$('#provider').value=current.provider;$('#chat-project').value=current.project||'';$('#prompt').value=draft.text;render()}}catch{}if(browserSites[requestedProvider]&&providers.some(p=>p.name===requestedProvider)){$('#provider').value=requestedProvider;newChat()}await loadModels(current?.model);await refreshTaskChats(true)}catch(e){showError(e.message)}})();
 

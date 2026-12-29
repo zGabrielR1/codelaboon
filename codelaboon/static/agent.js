@@ -135,12 +135,25 @@
         : '**Error:** ' + event.text).join('\n\n');
 
   // The message, with whatever this agent's session has not seen of the conversation.
-  function handover(chat, text) {
+  async function handover(chat, text) {
     const seen = chat.seen ?? (chat.agent?.session ? chat.messages.length : 0);
     const unseen = chat.messages.slice(seen);
     if (!unseen.length) return text;
-    let transcript = unseen.map(m => (m.role === 'user' ? 'User: ' : 'Assistant: ') + m.content).join('\n\n');
-    if (transcript.length > 24000) transcript = '[earlier part left out]\n' + transcript.slice(-24000);
+    const written = rows => rows.map(m => (m.role === 'user' ? 'User: ' : 'Assistant: ') + m.content).join('\n\n');
+    let transcript = written(unseen);
+    if (transcript.length > 24000) {
+      // Summarised by the chat's model, only when that is also the model the agent uses.
+      const keep = keepFrom(chat.messages, seen);
+      let summary = chat.summary && chat.summary.upto > seen && chat.summary.upto <= chat.messages.length ? chat.summary : null;
+      if (!summary && keep > seen && agent.value.startsWith('codelaboon')) {
+        $('#compose-label').textContent = 'Summarising earlier messages…';
+        const made = await summarize($('#provider').value, $('#model').value, chat.summary?.text, chat.messages.slice(seen, keep));
+        if (made) summary = chat.summary = { upto: keep, text: made };
+      }
+      transcript = summary
+        ? 'Summary of the earlier messages:\n' + summary.text + '\n\n' + written(chat.messages.slice(summary.upto)).slice(-12000)
+        : '[earlier part left out]\n' + transcript.slice(-24000);
+    }
     return 'This conversation started in Codelaboon web chat. Use it as context.\n\n<conversation>\n'
       + transcript + '\n</conversation>\n\n' + text;
   }
@@ -148,9 +161,9 @@
   async function work(text) {
     if (!current || current.taskId) newChat();
     const chat = current;
-    const message = handover(chat, text);
     busy = true;
     $('#send').disabled = true;
+    const message = await handover(chat, text);
     $('#stop').hidden = false;
     $('#prompt').value = '';
     showError('');

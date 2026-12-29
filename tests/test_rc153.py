@@ -16,7 +16,7 @@ class EndpointSettingsLinkTests(unittest.TestCase):
         self.assertIn("location.hash==='#compatible-'+endpoint.id", connections)
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc165')
+        self.assertEqual(__version__, '1.0.0rc166')
 
 
 if __name__ == '__main__':

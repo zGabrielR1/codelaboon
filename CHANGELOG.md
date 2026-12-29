@@ -1,3 +1,7 @@
+## 1.0.0rc166
+
+- Long web chats are compacted automatically, including when handed to an agent.
+
 ## 1.0.0rc165
 
 - Turn one saved web chat, or all of them, into agent sessions from Conversation actions.
