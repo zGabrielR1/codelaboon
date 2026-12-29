@@ -692,6 +692,10 @@ def main(argv=None):
             action.add_argument("--model", default="")
             action.add_argument("--auto", action="store_true", help="approve what the agent's settings do not deny")
     actions.add_parser("list", help="list the agents you can use")
+    checking = actions.add_parser("check", help="see which agents work: check [NAME ...]")
+    checking.add_argument("names", nargs="*", help="omit to see what is installed without sending anything")
+    checking.add_argument("--auto", action="store_true", help="needed for agents that never ask before acting")
+    checking.add_argument("--timeout", type=int, default=180, help="seconds to wait for each")
     adding = actions.add_parser("add", help="add an ACP agent: add NAME -- command ...")
     adding.add_argument("name")
     adding.add_argument("command", nargs=argparse.REMAINDER)
@@ -720,6 +724,9 @@ def main(argv=None):
             if agent_hub.ask_to_stop(args.run):
                 return 0
             raise ValueError("That run is not working.")
+        if args.action == "check":
+            from codelaboon import agent_check
+            return agent_check.report(args.names, args.auto, args.timeout)
         if args.action == "list":
             for name, label in agents().items():
                 print(f"{name:14} {label}")

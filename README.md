@@ -634,6 +634,10 @@ Crush, Hermes, OMP and Jcode act without asking when run this way, so they need
 working in any project, read sessions and hand work to other agents; Devin needs the
 settings from `agent connect`. Several of these connections are written from each
 engine's documented options and have not been run against it.
+
+To find out what works on your computer, run `codelaboon agent check` (lists what is
+installed), then `codelaboon agent check NAME ...`, which sends each a one-word prompt
+in an empty folder and shows the reply or the error.
 Turn this off in the web workspace settings. To give the same tools to apps
 Codelaboon did not launch, run `codelaboon agent connect` and copy the settings it
 prints. `codelaboon agent activity` shows what is running, `agent stop RUN` ends it.

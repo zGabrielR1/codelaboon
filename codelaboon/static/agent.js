@@ -115,7 +115,7 @@
       const existing = sessions.find(s => s.id === id);
       current = Object.assign(existing || { id }, {
         title: data.title, provider: $('#provider').value, model: $('#model').value,
-        project: data.project, messages: data.messages,
+        project: data.project, messages: data.messages, seen: data.messages.length,
         agent: { kind: agent.value, session: data.session },
       });
       if (!existing) sessions.unshift(current);
@@ -134,9 +134,21 @@
       : event.kind === 'tool' ? '> `' + event.name + '` ' + event.detail + (event.status === 'error' ? ' (failed)' : '')
         : '**Error:** ' + event.text).join('\n\n');
 
+  // The message, with whatever this agent's session has not seen of the conversation.
+  function handover(chat, text) {
+    const seen = chat.seen ?? (chat.agent?.session ? chat.messages.length : 0);
+    const unseen = chat.messages.slice(seen);
+    if (!unseen.length) return text;
+    let transcript = unseen.map(m => (m.role === 'user' ? 'User: ' : 'Assistant: ') + m.content).join('\n\n');
+    if (transcript.length > 24000) transcript = '[earlier part left out]\n' + transcript.slice(-24000);
+    return 'This conversation started in Codelaboon web chat. Use it as context.\n\n<conversation>\n'
+      + transcript + '\n</conversation>\n\n' + text;
+  }
+
   async function work(text) {
-    if (!current || (current.messages.length && !current.agent)) newChat();
+    if (!current || current.taskId) newChat();
     const chat = current;
+    const message = handover(chat, text);
     busy = true;
     $('#send').disabled = true;
     $('#stop').hidden = false;
@@ -166,7 +178,7 @@
         model = 'codelaboon/' + (provider === 'free' ? 'free' : provider + '/' + $('#model').value);
       }
       let state = await post('/api/agent/send', {
-        agent: agent.value, message: text, session: chat.agent.session,
+        agent: agent.value, message, session: chat.agent.session,
         project: chat.project, model, auto: auto.checked,
       });
       job = state.job;
@@ -183,6 +195,8 @@
         await new Promise(resolve => setTimeout(resolve, 1000));
         state = await get('/api/agent/job', { id: job, after: events.length });
       }
+      // An agent without sessions starts fresh each time, so it is told everything again.
+      chat.seen = chat.agent.session ? chat.messages.length : 0;
       if (current === chat) session.value = chat.agent.session;
     } catch (error) {
       if (!events.length) {
@@ -202,9 +216,25 @@
     }
   }
 
-  mode.onchange = async () => {
-    newChat();
+  // Keeps the conversation when what answers it changes.
+  function carry() {
     session.value = '';
+    if (!current || current.taskId) return newChat();
+    delete current.agent;
+    delete current.seen;
+    if (mode.checked && current.messages.length) {
+      current.agent = { kind: agent.value, session: '' };
+      $('#compose-label').textContent = 'The agent gets this conversation with your next message';
+    } else {
+      $('#compose-label').textContent = 'History is saved in this browser';
+    }
+    if (sessions.includes(current)) persist();
+  }
+
+  mode.onchange = async () => {
+    // A conversation goes on with the model it was using.
+    if (mode.checked && current?.messages.length && !current.taskId) agent.value = 'codelaboon';
+    carry();
     show();
     if (!mode.checked) return;
     try { await listAgents(); } catch (error) { showError(error.message); }
@@ -212,7 +242,10 @@
     listSessions();
     activity();
   };
-  agent.onchange = () => { session.value = ''; newChat(); show(); listSessions(); };
+  agent.onchange = () => { carry(); show(); listSessions(); };
+  // Another model for an agent carries on the same conversation.
+  const plainProvider = $('#provider').onchange;
+  $('#provider').onchange = () => (mode.checked ? loadModels() : plainProvider());
   session.onchange = loadSession;
   $('#chat-project').addEventListener('change', () => { if (mode.checked) listSessions(); });
   $('#stop').addEventListener('click', () => { if (job) post('/api/agent/stop', { id: job }).catch(e => showError(e.message)); });

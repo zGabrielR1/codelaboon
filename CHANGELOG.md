@@ -1,3 +1,8 @@
+## 1.0.0rc164
+
+- Ticking Agent in web chat keeps the conversation and hands it to the agent.
+- `codelaboon agent check` shows which agents are installed and tries the ones you name.
+
 ## 1.0.0rc163
 
 - Every engine can be called, with your account or on Codelaboon's providers, and launched engines get the agent tools. Several are untested against the real program.
