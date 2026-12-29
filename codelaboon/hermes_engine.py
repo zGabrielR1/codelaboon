@@ -125,6 +125,8 @@ def launch(binary, arguments, profile_name='coding', local_only=False):
             'Hermes engine needs a concrete model: set the task model to a Nous model '
             '(e.g. hermes/<model>) or configure a default with `hermes model`.')
     _seed_config(profile, model)
+    from codelaboon import agent_mcp
+    agent_mcp.write_hermes_yaml(profile / 'config.yaml', task_profile(profile_name), local_only)
     env = dict(os.environ, HERMES_HOME=str(profile))
     command = [binary]
     if not any(value in ('-m', '--model') for value in arguments):

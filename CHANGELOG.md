@@ -1,3 +1,7 @@
+## 1.0.0rc163
+
+- Every engine can be called, with your account or on Codelaboon's providers, and launched engines get the agent tools. Several are untested against the real program.
+
 ## 1.0.0rc162
 
 - Web agent mode lists tasks running elsewhere (other agents, tabs, the command line), with View and Stop.

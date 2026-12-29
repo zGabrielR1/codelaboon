@@ -7,6 +7,7 @@ Any MCP client can use it, whether or not Codelaboon launched it:
 import atexit
 import json
 import os
+import shlex
 import sys
 import threading
 import time
@@ -45,7 +46,8 @@ TOOLS = [
           "conversation, so say everything it needs. Returns its reply, or a run ID if it is still working. "
           "Check its result yourself before relying on it.",
           {"agent": _AGENT, "message": {"type": "string"}, "project": _PROJECT,
-           "session": {"type": "string", "description": "Omit to start a new session"}, "wait_seconds": _WAIT},
+           "session": {"type": "string", "description": "Omit to start a new session"}, "wait_seconds": _WAIT,
+           "model": {"type": "string", "description": "For codelaboon agents only: provider/model; omit for free"}},
           ["agent", "message"]),
     _tool("run_status", "Progress and reply of work another agent is doing.",
           {"run": {"type": "string"}, "wait_seconds": _WAIT}, ["run"]),
@@ -108,7 +110,8 @@ def call(name, given):
             project = sessions.history(agent, session, os.getcwd())["project"]
         # Only the person, in this server's settings, can let called agents skip their prompts.
         auto = os.environ.get("CODELABOON_AGENT_AUTO") == "1"
-        view = sessions.send(agent, given.get("message"), session, project, auto=auto)
+        view = sessions.send(agent, given.get("message"), session, project,
+                             str(given.get("model") or ""), auto=auto)
         return _wait(view["job"], _seconds(given.get("wait_seconds")))
     if name == "run_status":
         return _wait(str(given.get("run")), _seconds(given.get("wait_seconds")))
@@ -191,6 +194,51 @@ def stdio():
 def configure_opencode(config, profile, local_only):
     if enabled(profile, local_only):
         config.setdefault("mcp", {})[NAME] = {"type": "local", "command": [sys.executable, *ARGS]}
+
+
+def crush_line():
+    command, *arguments = [sys.executable, *ARGS]
+    return shlex.join(["mcp", "add", NAME, "--type", "stdio", "--command", command,
+                       *[f"--args={argument}" for argument in arguments]])
+
+
+def write_mcp_json(path, profile, local_only):
+    """Add or remove these tools in an ``mcpServers`` file, keeping the other servers."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        servers = data["mcpServers"]
+    except FileNotFoundError:
+        data, servers = {}, {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return  # Not a file this code wrote or understands: leave it.
+    if not isinstance(servers, dict):
+        return
+    if enabled(profile, local_only):
+        servers[NAME] = stdio()
+    elif servers.pop(NAME, None) is None:
+        return
+    path.write_text(json.dumps({**data, "mcpServers": servers}, indent=2), encoding="utf-8")
+
+
+def write_hermes_yaml(path, profile, local_only):
+    """Keep a marked block in Codelaboon's private Hermes settings."""
+    begin, end = "# codelaboon-agents:start", "# codelaboon-agents:end"
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    if begin in text and end in text:
+        text = text[:text.index(begin)] + text[text.index(end) + len(end):].lstrip("\n")
+    if enabled(profile, local_only) and not any(line.startswith("mcp_servers:") for line in text.splitlines()):
+        server = stdio()
+        text = (text.rstrip("\n") + f"\n{begin}\nmcp_servers:\n  {NAME}:\n"
+                f"    command: {json.dumps(server['command'])}\n    args: {json.dumps(server['args'])}\n{end}\n")
+    path.write_text(text, encoding="utf-8")
+
+
+def grok_toml(profile, local_only):
+    if not enabled(profile, local_only):
+        return ""
+    server = stdio()
+    return (f"\n[mcp_servers.{NAME}]\ncommand = {json.dumps(server['command'])}\n"
+            f"args = {json.dumps(server['args'])}\n")
 
 
 def connect_text():

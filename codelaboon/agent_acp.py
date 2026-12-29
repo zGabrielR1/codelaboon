@@ -12,7 +12,8 @@ import threading
 
 from codelaboon.paths import config_dir
 
-BUILTIN = {"kilo": "Kilo (your setup)", "antigravity": "Antigravity (your setup)"}
+BUILTIN = {"kilo": "Kilo (your setup)", "antigravity": "Antigravity (your setup)",
+           "jcode": "Jcode (your setup)"}
 _NAME = re.compile(r"^[a-z][a-z0-9-]{0,29}$")
 
 
@@ -56,11 +57,11 @@ def remove(name):
 
 
 def _find(name):
-    if name == "kilo":
-        found = shutil.which("kilo")
+    if name in ("kilo", "jcode"):
+        found = shutil.which(name)
         if not found:
             from codelaboon.external_engines import managed_executable
-            found = managed_executable("kilo")
+            found = managed_executable(name)
     else:
         found = shutil.which("agy")
         if not found:

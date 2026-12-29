@@ -495,6 +495,9 @@ def launch(engine="opencode", arguments=(), profile="coding", local_only=False, 
             native_themes.install(engine, state)
             env["PI_CONFIG_DIR"] = str(state)
             env["PI_CODING_AGENT_DIR"] = str(state)
+            from codelaboon import agent_mcp
+            state.mkdir(parents=True, exist_ok=True)
+            agent_mcp.write_mcp_json(state / "mcp.json", profile, local_only)
             if profile == "security":
                 command.extend(["--append-system-prompt", str(Path(__file__).parent / "prompts/security.md")])
             cwd = project

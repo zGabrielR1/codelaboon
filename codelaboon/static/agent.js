@@ -87,7 +87,7 @@
     const on = mode.checked;
     for (const field of fields) field.hidden = !on;
     // Your own agents pick their model from their own settings.
-    const own = on && agent.value !== 'codelaboon';
+    const own = on && !agent.value.startsWith('codelaboon');
     $('#provider').closest('label').hidden = own;
     $('#model').closest('label').hidden = own;
     $('#connection').hidden = own;
@@ -161,7 +161,7 @@
     const started = Date.now();
     try {
       let model = '';
-      if (agent.value === 'codelaboon') {
+      if (agent.value.startsWith('codelaboon')) {
         const provider = $('#provider').value;
         model = 'codelaboon/' + (provider === 'free' ? 'free' : provider + '/' + $('#model').value);
       }

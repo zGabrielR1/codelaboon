@@ -625,8 +625,15 @@ an action the agent asks permission for is refused unless you turn on Auto-appro
 
 #### Agents calling agents
 
-Engines that Codelaboon launches (OpenCode, Kilo, Claude Code, Codex) get tools to
-see who is working in any project, read sessions, and hand work to other agents.
+Every engine can be called: by its own name it uses your installation and account
+(`codex`, `crush`, `omp`, `hermes`, `grok`, `devin`, and the ones above), and as
+`codelaboon-ENGINE` it runs on Codelaboon's providers, for example
+`codelaboon agent send --agent codelaboon-codex --model PROVIDER/MODEL "..."`.
+Crush, Hermes, OMP and Jcode act without asking when run this way, so they need
+`--auto` (Auto-approve). Engines that Codelaboon launches get tools to see who is
+working in any project, read sessions and hand work to other agents; Devin needs the
+settings from `agent connect`. Several of these connections are written from each
+engine's documented options and have not been run against it.
 Turn this off in the web workspace settings. To give the same tools to apps
 Codelaboon did not launch, run `codelaboon agent connect` and copy the settings it
 prints. `codelaboon agent activity` shows what is running, `agent stop RUN` ends it.

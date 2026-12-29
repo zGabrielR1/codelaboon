@@ -19,7 +19,7 @@ import uuid
 from collections import OrderedDict
 from pathlib import Path
 
-from codelaboon import agent_acp, agent_hub
+from codelaboon import agent_acp, agent_cli, agent_hub
 
 AGENTS = {"opencode": "OpenCode (your setup)", "codelaboon": "OpenCode with Codelaboon's models",
           "claude": "Claude Code (your setup)"}
@@ -38,7 +38,7 @@ _lock = threading.Lock()
 
 def agents():
     """Every agent that can be used here: ``{name: label}``."""
-    return {**AGENTS, **agent_acp.available()}
+    return {**AGENTS, **agent_acp.available(), **agent_cli.available()}
 
 
 def session_id(text, agent="opencode"):
@@ -97,6 +97,12 @@ def environment(agent):
         for name in list(env):
             if name.startswith(("ANTHROPIC_", "CLAUDE_")):
                 del env[name]
+    if env.get("CODELABOON_GATEWAY_TOKEN") and not agent.startswith("codelaboon"):
+        # Your own agent must not be pointed at the private folders of the engine around it.
+        for name in ("CODEX_HOME", "GROK_HOME", "GROK_DEFAULT_MODEL", "GROK_MODELS_BASE_URL", "GROK_XAI_API_BASE_URL",
+                     "XAI_API_KEY", "HERMES_HOME", "PI_CODING_AGENT_DIR", "PI_CONFIG_DIR", "JCODE_HOME",
+                     "GOOGLE_GEMINI_BASE_URL", "GEMINI_API_KEY"):
+            env.pop(name, None)
     env["CODELABOON_AGENT_DEPTH"] = str(agent_hub.depth() + 1)
     return env
 
@@ -250,11 +256,28 @@ def _claude_messages(path):
     return folder, messages[-200:]
 
 
+def _recorded(agent, session):
+    """For engines whose saved sessions are not read: what was asked and done through here."""
+    runs = [run for run in agent_hub.runs() if run.get("agent") == agent and run.get("session") == session]
+    if not runs:
+        raise ValueError("Nothing was done in that session through Codelaboon.")
+    messages = []
+    for run in reversed(runs):
+        done = "\n\n".join(event.get("text") or f"> `{event.get('name')}` {event.get('detail')}".rstrip()
+                             for event in run.get("events") or [])
+        messages += [{"role": "user", "content": str(run.get("message") or run.get("task") or "")},
+                     {"role": "assistant", "content": done}]
+    return {"session": session, "title": str(runs[-1].get("task") or session)[:100],
+            "project": str(runs[0].get("project") or ""), "messages": messages}
+
+
 def history(agent, session, project=""):
     """The session's folder and conversation, as chat messages."""
     session = session_id(session, agent)
     if not session:
         raise ValueError("Enter a session ID.")
+    if agent_cli.known(agent):
+        return _recorded(agent, session)
     if agent not in AGENTS:
         return _acp_history(agent, session, _folder(project))
     if agent == "claude":
@@ -302,6 +325,13 @@ def history(agent, session, project=""):
 
 def sessions(agent, project=""):
     """Recent sessions of the project folder."""
+    if agent_cli.known(agent):
+        wanted, found = os.path.normcase(_folder(project)), {}
+        for run in agent_hub.runs():
+            if (run.get("agent") == agent and run.get("session")
+                    and os.path.normcase(str(run.get("project"))) == wanted):
+                found[run["session"]] = str(run.get("task") or "")[:100]
+        return [{"id": identity, "title": title} for identity, title in found.items()]
     if agent not in AGENTS:
         return _acp_sessions(agent, _folder(project))
     if agent == "claude":
@@ -395,8 +425,9 @@ def _end(process):
 class Job:
     """One message being worked on."""
 
-    def __init__(self, args, message, project, session, env=None, parse=None, agent=""):
+    def __init__(self, args, message, project, session, env=None, parse=None, agent="", stdin=None):
         self.agent = agent
+        self.message = message[:4000]
         self.task = message.strip().split("\n")[0][:200]
         self._saving = threading.Lock()
         self.parse = parse or (lambda line: (lambda s, e: (s, [e] if e else []))(*parse_event(line)))
@@ -417,13 +448,13 @@ class Job:
         self.errors = []
         self._save()
         threading.Thread(target=self._read_errors, daemon=True).start()
-        threading.Thread(target=self._read, args=(message,), daemon=True).start()
+        threading.Thread(target=self._read, args=(message if stdin is None else stdin,), daemon=True).start()
         threading.Thread(target=self._report, daemon=True).start()
 
     def _save(self):
         with self._saving:  # An older state must never be written over the finished one.
             agent_hub.write({"run": self.id, "agent": self.agent, "session": self.session, "project": self.project,
-                             "task": self.task, "started": self.started, "done": self.done,
+                             "task": self.task, "message": self.message, "started": self.started, "done": self.done,
                              "events": self.events[-200:]})
 
     def _report(self):
@@ -473,6 +504,47 @@ class Job:
         done = self.done  # Read first, so a finished job never loses its last events.
         return {"job": self.id, "session": self.session, "project": self.project,
                 "events": self.events[max(0, after):], "done": done}
+
+
+class CLIJob(Job):
+    """An engine that answers in plain text, or in its own kind of event lines."""
+
+    def __init__(self, agent, message, project, session, auto, model):
+        command, stdin, env, self.folder = agent_cli.prepare(
+            agent, session, message, model, auto, environment(agent))
+        engine = agent_cli.engine_of(agent)
+        parse = {"codex": agent_cli.parse_codex, "omp": agent_cli.parse_omp, "claude": parse_claude,
+                 "kilo": lambda line: (lambda s, e: (s, [e] if e else []))(*parse_event(line))}.get(engine)
+        self.plain = parse is None
+        super().__init__(command, message, project, session, env, parse, agent, stdin)
+
+    def _read(self, message):
+        try:
+            if not self.plain:
+                super()._read(message)
+                return
+            try:
+                self.process.stdin.write(message)
+                self.process.stdin.close()
+            except OSError:
+                pass
+            text = ""
+            for line in self.process.stdout:
+                text = (text + line)[-200_000:]
+            status = self.process.wait()
+            self.process.stdout.close()
+            if text.strip():
+                self.events.append({"kind": "text", "text": text.strip()})
+            if self.stopped:
+                self.events.append({"kind": "error", "text": "Stopped."})
+            elif status != 0 or not self.events:
+                reason = "".join(self.errors).strip()[-600:]
+                self.events.append({"kind": "error", "text": reason or f"The agent exited with status {status}."})
+            self.done = True
+            self._save()
+        finally:
+            if self.folder:
+                shutil.rmtree(self.folder, ignore_errors=True)
 
 
 class ACPJob(Job):
@@ -552,7 +624,12 @@ def send(agent, message, session="", project="", model="", auto=False):
         raise ValueError("Agents are already calling agents too deeply. Do this yourself.")
     session = session_id(session, agent)
     folder = _folder(project)
-    args = command(agent, session, model, auto) if agent in AGENTS else agent_acp.command(agent)
+    other = agent_cli.known(agent)
+    args = None
+    if agent in AGENTS:
+        args = command(agent, session, model, auto)
+    elif not other:
+        agent_acp.command(agent)  # Say what is wrong before anything is counted.
     with _lock:
         running = [record for record in agent_hub.runs() if not record.get("done")]
         if session and any(record.get("session") == session for record in running):
@@ -565,6 +642,8 @@ def send(agent, message, session="", project="", model="", auto=False):
         if agent in AGENTS:
             job = Job(args, message, folder, session, environment(agent),
                       parse_claude if agent == "claude" else None, agent)
+        elif other:
+            job = CLIJob(agent, message, folder, session, auto, model)
         else:
             job = ACPJob(agent, message, folder, session, auto)
         _jobs[job.id] = job
@@ -646,7 +725,8 @@ def main(argv=None):
                 print(f"{name:14} {label}")
             return 0
         if args.action == "add":
-            agent_acp.add(args.name, args.command[1:] if args.command[:1] == ["--"] else args.command, AGENTS)
+            agent_acp.add(args.name, args.command[1:] if args.command[:1] == ["--"] else args.command,
+                          [*AGENTS, *agent_cli.names()])
             print(f"Added {args.name}. It must speak the Agent Client Protocol on standard input and output.")
             return 0
         if args.action == "remove":

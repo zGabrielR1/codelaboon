@@ -124,7 +124,7 @@ class AgentHubTests(unittest.TestCase):
         self.assertFalse(agent_mcp.enabled())
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc162')
+        self.assertEqual(__version__, '1.0.0rc163')
 
 
 if __name__ == '__main__':
