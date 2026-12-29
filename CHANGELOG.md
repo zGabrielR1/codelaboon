@@ -1,3 +1,7 @@
+## 1.0.0rc172
+
+- A Kilo turn that compacted and answered is no longer reported as failed.
+
 ## 1.0.0rc171
 
 - The web chat says when an update needs `codelaboon web` to be restarted.

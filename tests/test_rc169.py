@@ -25,7 +25,7 @@ class KiloModelTests(unittest.TestCase):
         self.assertEqual(picked('task/abc'), ('codelaboon/task/abc', 'codelaboon/free', False))
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc171')
+        self.assertEqual(__version__, '1.0.0rc172')
 
 
 if __name__ == '__main__':

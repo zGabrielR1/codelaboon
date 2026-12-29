@@ -29,7 +29,7 @@ class OpenCodeSubcommandTests(unittest.TestCase):
         self.assertEqual(adapt(['--continue']), ['--standalone', 'project', '--continue'])
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc171')
+        self.assertEqual(__version__, '1.0.0rc172')
 
 
 if __name__ == '__main__':

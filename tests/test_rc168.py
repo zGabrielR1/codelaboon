@@ -89,7 +89,7 @@ const long = n => Array.from({ length: n }, (_, i) => ({ role: i % 2 ? 'assistan
         self.assertEqual((alone, out['single']), (30000, 'too long'))
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc171')
+        self.assertEqual(__version__, '1.0.0rc172')
 
 
 if __name__ == '__main__':

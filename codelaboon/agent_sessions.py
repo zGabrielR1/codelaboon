@@ -20,6 +20,7 @@ from collections import OrderedDict
 from pathlib import Path
 
 from codelaboon import agent_acp, agent_cli, agent_hub
+from codelaboon.context_window import too_long
 
 AGENTS = {"opencode": "OpenCode (your setup)", "codelaboon": "OpenCode with Codelaboon's models",
           "claude": "Claude Code (your setup)"}
@@ -485,6 +486,7 @@ class Job:
             self.events.extend(events[:max(0, MAX_EVENTS - len(self.events))])
         status = self.process.wait()
         self.process.stdout.close()
+        status = self._settle(status)
         if self.stopped:
             self.events.append({"kind": "error", "text": "Stopped."})
         elif status != 0 or not self.events:
@@ -493,6 +495,10 @@ class Job:
                 self.events.append({"kind": "error", "text": reason or f"The agent exited with status {status}."})
         self.done = True
         self._save()
+
+    def _settle(self, status):
+        """Last word on the exit status, once all output is read."""
+        return status
 
     def stop(self):
         if self.process.poll() is not None:
@@ -506,6 +512,40 @@ class Job:
                 "events": self.events[max(0, after):], "done": done}
 
 
+class OverflowRecovery:
+    """Kilo reports a too-long conversation, compacts, answers, and still exits as failed.
+
+    The report and the summary that follows it are held back until it is known whether an
+    answer came. Events already shown are never taken back, so pollers keep their place.
+    """
+
+    def __init__(self, parse):
+        self.inner = parse
+        self.held = []
+        self.recovered = False
+
+    def parse(self, line):
+        session, events = self.inner(line)
+        shown = []
+        for event in events:
+            if not self.held and event["kind"] == "error" and too_long(0, event["text"]):
+                self.held.append(event)
+            elif len(self.held) == 1 and event["kind"] == "text":
+                self.held.append(event)  # The compaction summary, not an answer.
+            else:
+                self.recovered = self.recovered or bool(self.held) and event["kind"] == "text"
+                shown.append(event)
+        return session, shown
+
+    def settle(self, status):
+        """``(events still to show, exit status)`` once the run has ended."""
+        if not self.held:
+            return [], status
+        if self.recovered:
+            return [], 0
+        return list(reversed(self.held)), status
+
+
 class CLIJob(Job):
     """An engine that answers in plain text, or in its own kind of event lines."""
 
@@ -517,7 +557,17 @@ class CLIJob(Job):
                  "kilo": lambda line: (lambda s, e: (s, [e] if e else []))(*parse_event(line))}.get(engine)
         self.plain = parse is None
         self.engine = engine
+        if engine == "kilo":
+            self.overflow = OverflowRecovery(parse)
+            parse = self.overflow.parse
         super().__init__(command, message, project, session, env, parse, agent, stdin)
+
+    def _settle(self, status):
+        if self.engine != "kilo":
+            return status
+        events, status = self.overflow.settle(status)
+        self.events.extend(events)
+        return status
 
     def _read(self, message):
         try:
