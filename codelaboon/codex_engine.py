@@ -44,7 +44,8 @@ def launch(binary,arguments,profile,local_only,rows,url,token):
     # editor context, permission and MCP flags. Never change the user's Codex home.
     from codelaboon.execution_policy import full_access
     command=[binary,*arguments]
-    if full_access():command.append('--dangerously-bypass-approvals-and-sandbox')
+    bypass='--dangerously-bypass-approvals-and-sandbox'
+    if full_access() and bypass not in command:command.append(bypass)  # Codex refuses it twice.
     for key,value in settings.items(): command.extend(['-c',key+'='+json.dumps(value)])
     try:
         process=subprocess.Popen(command,env=env,start_new_session=os.name!='nt')

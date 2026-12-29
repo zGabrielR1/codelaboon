@@ -1,3 +1,8 @@
+## 1.0.0rc174
+
+- Codex on Codelaboon's models gets the agent tools and your MCP servers again.
+- Fixes every auto-approved message to Codex on Codelaboon's models failing.
+
 ## 1.0.0rc173
 
 - Turning all chats into agent sessions carries on past one that fails.

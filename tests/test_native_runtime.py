@@ -30,6 +30,14 @@ class Provider:
 
 
 class GatewayTests(unittest.TestCase):
+    def setUp(self):
+        # The catalogue lists saved task conversations, so these must not see real ones.
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(folder.cleanup)
+        isolated = patch.dict(os.environ, CODELABOON_CONFIG_DIR=folder.name, CODELABOON_DATA_DIR=folder.name)
+        isolated.start()
+        self.addCleanup(isolated.stop)
+
     def test_startup_uses_cached_models_while_discovery_stalls(self):
         release = threading.Event()
         provider = Provider()

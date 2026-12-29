@@ -1,7 +1,31 @@
 """Responses protocol for native Codex clients over free chat providers."""
+import hashlib
 import json
 import secrets
 import time
+
+
+def flat_name(namespace,name):
+    """One function name for a namespaced tool; chat providers have no namespaces."""
+    if not namespace:return name
+    flat=namespace+'__'+name
+    if len(flat)<=64:return flat  # The usual provider limit for a function name.
+    return flat[:55]+'_'+hashlib.sha256(flat.encode()).hexdigest()[:8]
+
+
+def _declared(body):
+    """Every tool Codex offers as (chat name, namespace, tool). It groups MCP tools in namespaces."""
+    for tool in body.get('tools',[]):
+        if tool.get('type')=='namespace':
+            for inner in tool.get('tools',[]):
+                yield flat_name(tool.get('name'),inner['name']),tool.get('name'),inner
+        elif tool.get('type') in ('function','custom'):
+            yield tool['name'],None,tool
+
+
+def _named(body):
+    """How a chat tool name is given back to Codex."""
+    return {flat:{'namespace':namespace,'name':tool['name']} for flat,namespace,tool in _declared(body) if namespace}
 
 
 def to_chat(body):
@@ -21,15 +45,14 @@ def to_chat(body):
         elif kind in ('function_call','custom_tool_call'):
             arguments=item.get('arguments') if kind=='function_call' else json.dumps({'input':item.get('input','')})
             messages.append({'role':'assistant','content':None,'tool_calls':[{'id':item['call_id'],'type':'function',
-                             'function':{'name':item['name'],'arguments':arguments or '{}'}}]})
+                             'function':{'name':flat_name(item.get('namespace'),item['name']),'arguments':arguments or '{}'}}]})
         elif kind in ('function_call_output','custom_tool_call_output'):
             output=item.get('output','')
             messages.append({'role':'tool','tool_call_id':item['call_id'],'content':output if isinstance(output,str) else json.dumps(output)})
     tools=[]
-    for tool in body.get('tools',[]):
-        if tool['type'] in ('function','custom'):
-            parameters=tool.get('parameters',{'type':'object','properties':{'input':{'type':'string'}},'required':['input']})
-            tools.append({'type':'function','function':{'name':tool['name'],'description':tool.get('description',''), 'parameters':parameters}})
+    for flat,_,tool in _declared(body):
+        parameters=tool.get('parameters',{'type':'object','properties':{'input':{'type':'string'}},'required':['input']})
+        tools.append({'type':'function','function':{'name':flat,'description':tool.get('description',''), 'parameters':parameters}})
     # Preserve the client's streaming request: the upstream reply is then
     # translated delta-by-delta instead of buffered to a single document.
     result={'model':body['model'],'messages':messages,'stream':bool(body.get('stream')),'max_tokens':body.get('max_output_tokens',4096)}
@@ -67,7 +90,8 @@ class ResponsesResponse:
         if message.get('content'):
             output.append({'id':'msg_'+secrets.token_hex(8),'type':'message','role':'assistant','status':'completed',
                            'content':[{'type':'output_text','text':message['content'],'annotations':[]}]})
-        custom={tool['name'] for tool in self.body.get('tools',[]) if tool['type']=='custom'}
+        custom={flat for flat,_,tool in _declared(self.body) if tool['type']=='custom'}
+        named=_named(self.body)
         for call in message.get('tool_calls',[]):
             function=call['function'];item={'id':'fc_'+secrets.token_hex(8),'call_id':call['id'],'status':'completed','name':function['name']}
             if function['name'] in custom:
@@ -77,6 +101,7 @@ class ResponsesResponse:
                     parsed=function['arguments']
                 item.update(type='custom_tool_call',input=parsed)
             else:item.update(type='function_call',arguments=function['arguments'])
+            item.update(named.get(function['name'],{}))
             output.append(item)
         return {'id':'resp_'+secrets.token_hex(8),'object':'response','created_at':int(time.time()),'status':'completed',
                 'model':self.body['model'],'output':output,'usage':_usage(data)}
@@ -121,7 +146,8 @@ class ResponsesResponse:
         text_open=False;text_parts=[];message_item=None;message_index=None
         tools={};tool_order=[];next_index=0
         usage={};finish=None;done_seen=False;consumed=False
-        custom={tool['name'] for tool in self.body.get('tools',[]) if tool.get('type')=='custom'}
+        custom={flat for flat,_,tool in _declared(self.body) if tool['type']=='custom'}
+        named=_named(self.body)
 
         def opened():
             nonlocal created
@@ -196,6 +222,7 @@ class ResponsesResponse:
                                 placeholder={'id':slot['item_id'],'type':'custom_tool_call','call_id':slot['id'],'name':slot['name'],'input':'','status':'in_progress'}
                             else:
                                 placeholder={'id':slot['item_id'],'type':'function_call','call_id':slot['id'],'name':slot['name'],'arguments':'','status':'in_progress'}
+                            placeholder.update(named.get(slot['name'],{}))
                             slot['placeholder']=placeholder
                             yield event('response.output_item.added',output_index=slot['index'],item=placeholder)
                         if fragment and slot['name'] not in custom:
@@ -243,8 +270,9 @@ class ResponsesResponse:
             else:
                 item={'id':slot.get('item_id','fc_'+secrets.token_hex(8)),'type':'function_call','call_id':slot['id'],
                       'name':slot['name'],'arguments':slot['arguments'],'status':'completed'}
+                item.update(named.get(slot['name'],{}))
                 yield event('response.function_call_arguments.done',output_index=slot['index'],item_id=item['id'],
-                            name=slot['name'],arguments=slot['arguments'])
+                            name=item['name'],arguments=slot['arguments'])
             yield event('response.output_item.done',output_index=slot['index'],item=item)
             output.append((slot['index'],item))
         document={'id':response_id,'object':'response','created_at':int(time.time()),'status':'completed',
