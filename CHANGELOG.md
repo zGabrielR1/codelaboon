@@ -1,3 +1,7 @@
+## 1.0.0rc159
+
+- Agents can see, read, call and stop one another across projects, from inside or outside Codelaboon (`codelaboon agent mcp`, `connect`, `activity`).
+
 ## 1.0.0rc158
 
 - Agent mode and `codelaboon agent` work with Kilo, Antigravity and any agent that speaks the Agent Client Protocol.

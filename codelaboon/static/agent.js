@@ -21,7 +21,29 @@
     labelled('Session', session),
     labelled('Auto-approve', auto, 'Run actions without asking, except ones your settings deny'),
   ];
-  toolbar.append(modeLabel, ...fields, known);
+  const others = make('select', { id: 'agent-busy', title: 'Sessions that are working now; pick one to read it' });
+  others.hidden = true;
+  toolbar.append(modeLabel, ...fields, known, others);
+  let working = [];
+  // Who else is busy, in any project, whether or not this page started it.
+  async function activity() {
+    if (!mode.checked) { others.hidden = true; return; }
+    try { working = (await get('/api/agent/activity', {})).working; } catch { return; }
+    others.hidden = !working.length;
+    if (document.activeElement === others) return;
+    others.replaceChildren(new Option(working.length + ' working now', ''),
+      ...working.map((row, index) => new Option(row.agent + ' · ' + (row.title || row.id).slice(0, 40), index)));
+  }
+  others.onchange = () => {
+    const row = working[others.value];
+    if (!row || busy) return;
+    agent.value = row.agent;
+    session.value = row.id;
+    $('#chat-project').value = row.project;
+    show();
+    loadSession();
+  };
+  setInterval(activity, 5000);
   // Agents present on this computer, and the ones added with `codelaboon agent add`.
   async function listAgents() {
     const data = await get('/api/agent/list', {});
@@ -163,6 +185,7 @@
     try { await listAgents(); } catch (error) { showError(error.message); }
     show();
     listSessions();
+    activity();
   };
   agent.onchange = () => { session.value = ''; newChat(); show(); listSessions(); };
   session.onchange = loadSession;

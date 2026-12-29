@@ -623,6 +623,16 @@ Kilo and Antigravity appear when installed. Any agent that speaks the Agent Clie
 Protocol can be added: `codelaboon agent add NAME -- command --acp-flag`. For these,
 an action the agent asks permission for is refused unless you turn on Auto-approve.
 
+#### Agents calling agents
+
+Engines that Codelaboon launches (OpenCode, Kilo, Claude Code, Codex) get tools to
+see who is working in any project, read sessions, and hand work to other agents.
+Turn this off in the web workspace settings. To give the same tools to apps
+Codelaboon did not launch, run `codelaboon agent connect` and copy the settings it
+prints. `codelaboon agent activity` shows what is running, `agent stop RUN` ends it.
+At most six handed-out tasks run at once, three agents deep. Called agents keep
+their own permission settings; only you can set `CODELABOON_AGENT_AUTO=1`.
+
 ### Browser chat free lanes (Kimi, DeepSeek, GLM)
 
 Kimi, DeepSeek, and GLM (Z.ai) can also answer through their signed-in

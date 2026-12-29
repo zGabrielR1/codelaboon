@@ -508,6 +508,8 @@ def launch(engine, arguments=(), profile="coding", local_only=False):
         configure_opencode(config, profile)
         from codelaboon import mcp_servers
         mcp_servers.configure_opencode(config, profile, local_only)
+        from codelaboon import agent_mcp
+        agent_mcp.configure_opencode(config, profile, local_only)
         default = rows[0]["id"] if local_only else "free"
         config["model"] = config["small_model"] = "codelaboon/" + default
         config["enabled_providers"] = list(config["provider"])

@@ -49,6 +49,11 @@ Add `--agent claude` for a Claude Code session (its ID is a UUID).
 `codelaboon agent list` shows the other agents available, such as `kilo` and
 `antigravity`; pass the name to `--agent`, with `--project` for its folder.
 
+If you have the `codelaboon-agents` tools, use those instead of the commands:
+`agents_activity` shows who is working where, `agent_send` gives another agent
+work (several at once, in different projects, if their files do not overlap),
+`run_status` collects it, and `session_read` shows what an agent did.
+
 Send a self-contained message: that agent has not seen this conversation. Check
 its result yourself before reporting it. Add `--auto` only if the user told you
 to let it run without asking. Do not edit the same files while it is working.

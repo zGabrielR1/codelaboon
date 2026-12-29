@@ -24,6 +24,9 @@ def launch(binary,arguments,profile,local_only,rows,url,token):
         settings.update({f"mcp_servers.{NAME}.{key}": value for key, value in stdio().items()})
     from codelaboon.mcp_servers import codex_settings
     settings.update(codex_settings(profile,local_only))
+    from codelaboon import agent_mcp
+    if agent_mcp.enabled(profile, local_only):
+        settings.update({f"mcp_servers.{agent_mcp.NAME}.{key}": value for key, value in agent_mcp.stdio().items()})
     models=[{'slug':row['id'],'display_name':row['name'],'description':row.get('description','Codelaboon verified route'),
              'base_instructions':'You are a coding agent. Use the available tools to complete the user request. Respect tool permissions and report results accurately.',
              'supported_reasoning_levels':[],'shell_type':'unified_exec','visibility':'list','supported_in_api':True,

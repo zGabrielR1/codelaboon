@@ -19,7 +19,7 @@ import uuid
 from collections import OrderedDict
 from pathlib import Path
 
-from codelaboon import agent_acp
+from codelaboon import agent_acp, agent_hub
 
 AGENTS = {"opencode": "OpenCode (your setup)", "codelaboon": "OpenCode with Codelaboon's models",
           "claude": "Claude Code (your setup)"}
@@ -83,10 +83,10 @@ def _own_claude():
 
 
 def _claude_home():
-    return Path(_environment("claude").get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
+    return Path(environment("claude").get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
 
 
-def _environment(agent):
+def environment(agent):
     """An engine that Codelaboon launched has private OpenCode folders; yours are elsewhere."""
     env = os.environ.copy()
     if agent not in ("codelaboon", "claude") and env.get("CODELABOON_GATEWAY_TOKEN"):
@@ -97,6 +97,7 @@ def _environment(agent):
         for name in list(env):
             if name.startswith(("ANTHROPIC_", "CLAUDE_")):
                 del env[name]
+    env["CODELABOON_AGENT_DEPTH"] = str(agent_hub.depth() + 1)
     return env
 
 
@@ -261,7 +262,7 @@ def history(agent, session, project=""):
         folder, messages = _claude_messages(saved)
         title = next((m["content"].split("\n")[0][:100] for m in messages if m["role"] == "user"), session)
         return {"session": session, "title": title, "project": folder, "messages": messages}
-    output, errors = _capture([*_prefix(agent), "session", "export", session], _folder(project), _environment(agent))
+    output, errors = _capture([*_prefix(agent), "session", "export", session], _folder(project), environment(agent))
     try:
         data = _json_in(output, "{")
         rows = data["messages"]
@@ -311,7 +312,7 @@ def sessions(agent, project=""):
             found.append({"id": path.stem, "title": title})
         return found
     output, _errors = _capture([*_prefix(agent), "session", "list", "--format", "json"], _folder(project),
-                               _environment(agent))
+                               environment(agent))
     if "[" not in output:
         return []
     return [{"id": row.get("id"), "title": str(row.get("title") or "")[:100]}
@@ -321,7 +322,7 @@ def sessions(agent, project=""):
 def _acp_start(agent, folder):
     try:
         return subprocess.Popen(
-            agent_acp.command(agent), cwd=folder, env=_environment(agent), stdin=subprocess.PIPE,
+            agent_acp.command(agent), cwd=folder, env=environment(agent), stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8", errors="replace",
             **({} if os.name == "nt" else {"start_new_session": True}))
     except OSError as error:
@@ -392,7 +393,9 @@ def _end(process):
 class Job:
     """One message being worked on."""
 
-    def __init__(self, args, message, project, session, env=None, parse=None):
+    def __init__(self, args, message, project, session, env=None, parse=None, agent=""):
+        self.agent = agent
+        self.task = message.strip().split("\n")[0][:200]
         self.parse = parse or (lambda line: (lambda s, e: (s, [e] if e else []))(*parse_event(line)))
         self.id = uuid.uuid4().hex
         self.session = session
@@ -409,8 +412,27 @@ class Job:
         except OSError as error:
             raise ValueError(f"Could not start the agent: {error}") from None
         self.errors = []
+        self._save()
         threading.Thread(target=self._read_errors, daemon=True).start()
         threading.Thread(target=self._read, args=(message,), daemon=True).start()
+        threading.Thread(target=self._report, daemon=True).start()
+
+    def _save(self):
+        agent_hub.write({"run": self.id, "agent": self.agent, "session": self.session, "project": self.project,
+                         "task": self.task, "started": self.started, "done": self.done,
+                         "events": self.events[-200:]})
+
+    def _report(self):
+        """Keep the shared record current, and stop when another process asks."""
+        last = time.monotonic()
+        while not self.done:
+            time.sleep(0.25)
+            if agent_hub.stop_wanted(self.id):
+                self.stop()
+            if time.monotonic() - last >= agent_hub.HEARTBEAT:
+                self._save()
+                last = time.monotonic()
+        self._save()
 
     def _read_errors(self):
         for line in self.process.stderr:
@@ -435,6 +457,7 @@ class Job:
             if status != 0 or reason:
                 self.events.append({"kind": "error", "text": reason or f"The agent exited with status {status}."})
         self.done = True
+        self._save()
 
     def stop(self):
         if self.process.poll() is not None:
@@ -455,7 +478,7 @@ class ACPJob(Job):
         self.auto = auto
         self.buffer = ""
         self.calls = {}
-        super().__init__([*agent_acp.command(agent)], message, project, session, _environment(agent))
+        super().__init__([*agent_acp.command(agent)], message, project, session, environment(agent), agent=agent)
 
     def _add(self, event):
         if len(self.events) < MAX_EVENTS:
@@ -514,6 +537,7 @@ class ACPJob(Job):
             for pipe in (self.process.stdin, self.process.stdout):
                 pipe.close()
             self.done = True
+            self._save()
 
 
 def send(agent, message, session="", project="", model="", auto=False):
@@ -523,15 +547,24 @@ def send(agent, message, session="", project="", model="", auto=False):
     session = session_id(session, agent)
     folder = _folder(project)
     args = command(agent, session, model, auto) if agent in AGENTS else agent_acp.command(agent)
+    if agent_hub.depth() >= agent_hub.MAX_DEPTH:
+        raise ValueError("Agents are already calling agents too deeply. Do this yourself.")
     with _lock:
-        if session and any(job.session == session and not job.done for job in _jobs.values()):
+        running = [record for record in agent_hub.runs() if not record.get("done")]
+        if session and any(record.get("session") == session for record in running):
             raise ValueError("This session is still working on the previous message.")
+        if len(running) >= agent_hub.MAX_RUNNING:
+            raise ValueError(f"{len(running)} agents are already working. Wait for one to finish.")
+        if session and any(row["id"] == session and row["working"] and row["agent"] == agent
+                           for row in agent_hub.saved_sessions(environment, 50) if agent == "opencode"):
+            raise ValueError("That session is busy in another window. Wait for it to finish.")
         if agent in AGENTS:
-            job = Job(args, message, folder, session, _environment(agent),
-                      parse_claude if agent == "claude" else None)
+            job = Job(args, message, folder, session, environment(agent),
+                      parse_claude if agent == "claude" else None, agent)
         else:
             job = ACPJob(agent, message, folder, session, auto)
         _jobs[job.id] = job
+        agent_hub.prune()
         for key in [key for key, old in _jobs.items() if old.done][:max(0, len(_jobs) - MAX_JOBS)]:
             del _jobs[key]
     return job.view()
@@ -578,8 +611,30 @@ def main(argv=None):
     adding.add_argument("name")
     adding.add_argument("command", nargs=argparse.REMAINDER)
     actions.add_parser("remove", help="remove an agent you added").add_argument("name")
+    actions.add_parser("activity", help="what agents are doing now, in every project")
+    actions.add_parser("mcp", help="serve these as tools to an MCP client (stdio)")
+    actions.add_parser("connect", help="print the settings that give other apps these tools")
+    actions.add_parser("stop", help="stop a running task").add_argument("run")
     args = parser.parse_args(argv)
     try:
+        if args.action in ("mcp", "connect"):
+            from codelaboon import agent_mcp
+            if args.action == "mcp":
+                return agent_mcp.serve()
+            print(agent_mcp.connect_text())
+            return 0
+        if args.action == "activity":
+            running = [record for record in agent_hub.runs() if not record.get("done")]
+            for record in running:
+                print(f"running  {record['run']}  {record['agent']}  {record['project']}  {record['task']}")
+            for row in agent_hub.saved_sessions(environment):
+                state = "working" if row["working"] else "idle"
+                print(f"{state:8} {row['agent']}  {row['id']}  {row['project']}  {row['title']}")
+            return 0
+        if args.action == "stop":
+            if agent_hub.ask_to_stop(args.run):
+                return 0
+            raise ValueError("That run is not working.")
         if args.action == "list":
             for name, label in agents().items():
                 print(f"{name:14} {label}")

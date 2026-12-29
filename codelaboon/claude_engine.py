@@ -83,6 +83,9 @@ def launch(binary, arguments, profile, local_only, rows, url, token):
     servers = claude_servers(profile, local_only)
     if enabled(profile):
         servers[NAME] = stdio()
+    from codelaboon import agent_mcp
+    if agent_mcp.enabled(profile, local_only):
+        servers[agent_mcp.NAME] = agent_mcp.stdio()
     if servers:
         command.extend(["--mcp-config", json.dumps({"mcpServers": servers})])
     if full_access():command.append('--dangerously-skip-permissions')

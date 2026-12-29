@@ -9,6 +9,7 @@
     + '<label class="check-label"><input id="gs-full" type="checkbox"> Full tool permissions by default for new launches</label>'
     + '<label class="check-label"><input id="gs-updates" type="checkbox"> Check for Codelaboon updates on launch</label>'
     + '<label class="check-label"><input id="gs-watch" type="checkbox"> Show the browser window while website models work, so you can watch</label>'
+    + '<label class="check-label"><input id="gs-agent-tools" type="checkbox"> Give launched engines tools to call and inspect other agents</label>'
     + '<label>Default project folder<input id="gs-project" type="text" maxlength="4096" placeholder="Used when creating tasks"></label>'
     + '<p class="field-note">Environment variables CODELABOON_MODEL_CHECKS, CODELABOON_METRICS, CODELABOON_WORK_PERMISSIONS and CODELABOON_UPDATE_CHECK override these values when set.</p>'
     + '<p id="gs-error" role="alert"></p><p id="gs-note" role="status"></p>'
@@ -43,6 +44,7 @@
     $('#gs-full').checked = values.full_access_default === true;
     $('#gs-updates').checked = values.update_checks !== false;
     $('#gs-watch').checked = values.browser_watch !== false;
+    $('#gs-agent-tools').checked = values.agent_tools !== false;
     $('#gs-project').value = values.default_project || '';
   }
   async function open() {
@@ -79,6 +81,7 @@
         full_access_default: $('#gs-full').checked,
         update_checks: $('#gs-updates').checked,
         browser_watch: $('#gs-watch').checked,
+        agent_tools: $('#gs-agent-tools').checked,
         default_project: $('#gs-project').value
       });
       fill(saved);

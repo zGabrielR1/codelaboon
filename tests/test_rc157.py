@@ -58,7 +58,7 @@ class AgentSessionTests(unittest.TestCase):
     def test_a_launched_engine_reaches_your_own_sessions(self):
         inside = {'CODELABOON_GATEWAY_TOKEN': 't', 'XDG_DATA_HOME': 'private', 'OPENCODE_CONFIG_CONTENT': '{}'}
         with patch.dict(os.environ, inside):
-            env = a._environment('opencode')
+            env = a.environment('opencode')
         self.assertNotIn('XDG_DATA_HOME', env)
         self.assertNotIn('OPENCODE_CONFIG_CONTENT', env)
 

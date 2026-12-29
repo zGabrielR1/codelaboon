@@ -20,6 +20,7 @@ DEFAULTS = {
     "full_access_default": False,
     "update_checks": True,
     "browser_watch": True,
+    "agent_tools": True,
     "default_project": "",
 }
 
@@ -37,7 +38,7 @@ def _valid(values):
         return result
     if values.get("routing_preset") in ("fast", "balanced", "deep"):
         result["routing_preset"] = values["routing_preset"]
-    for key in ("model_checks", "routing_metrics", "full_access_default", "update_checks", "browser_watch"):
+    for key in ("model_checks", "routing_metrics", "full_access_default", "update_checks", "browser_watch", "agent_tools"):
         if isinstance(values.get(key), bool):
             result[key] = values[key]
     if isinstance(values.get("default_project"), str) and len(values["default_project"]) <= 4096 \
@@ -79,7 +80,7 @@ def save(values):
     for key, value in values.items():
         if key == "routing_preset" and value not in ("fast", "balanced", "deep"):
             raise ValueError("Routing preset must be fast, balanced or deep")
-        if key in ("model_checks", "routing_metrics", "full_access_default", "update_checks", "browser_watch") \
+        if key in ("model_checks", "routing_metrics", "full_access_default", "update_checks", "browser_watch", "agent_tools") \
                 and not isinstance(value, bool):
             raise ValueError(f"Setting {key} must be true or false")
         if key == "default_project" and (not isinstance(value, str) or len(value) > 4096 or "\0" in value):
