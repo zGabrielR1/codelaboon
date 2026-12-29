@@ -265,6 +265,7 @@
   // Makes a saved chat into an agent session now, without typing a message for it.
   let stopped = false;
   let failure = '';
+  const ASK = 'Reply with one line on where this conversation stands. Do not use any tools.';
   async function convert(chat) {
     mode.checked = true;
     agent.value = 'codelaboon';
@@ -279,7 +280,7 @@
     render();
     const draft = $('#prompt').value;
     const before = chat.messages.length;
-    await work('Reply with one line on where this conversation stands. Do not use any tools.');
+    await work(ASK);
     $('#prompt').value = draft;
     const done = chat.messages.length > before && !!chat.agent.session
       && !chat.messages.at(-1).content.includes('**Error:** ');
@@ -298,7 +299,19 @@
     persist();
     return done;
   }
-  const waiting = () => sessions.filter(s => !s.taskId && !s.archived && !s.agent?.session && s.messages?.length);
+  // Before rc.176 a failed conversion kept its prompt, error and empty session.
+  function repair() {
+    const stuck = sessions.filter(s => !s.taskId && s.messages?.at(-2)?.content === ASK
+      && s.messages.at(-1).content.includes('**Error:** '));
+    if (!stuck.length) return;
+    for (const chat of stuck) { chat.messages.length -= 2; delete chat.agent; delete chat.seen; }
+    if (stuck.includes(current)) { session.value = ''; render(); }
+    persist();
+  }
+  const waiting = () => {
+    repair();
+    return sessions.filter(s => !s.taskId && !s.archived && !s.agent?.session && s.messages?.length);
+  };
   async function convertAll(chats) {
     if (busy || !chats.length) return showError(chats.length ? '' : 'There is no chat to turn into an agent session.');
     stopped = false;

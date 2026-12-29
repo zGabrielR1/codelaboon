@@ -1,3 +1,7 @@
+## 1.0.0rc177
+
+- Chats left half-converted by rc.173 to rc.175 can be turned into agent sessions again.
+
 ## 1.0.0rc176
 
 - A chat that fails to turn into an agent session is left untouched and can be tried again.
