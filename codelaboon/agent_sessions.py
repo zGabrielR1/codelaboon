@@ -563,6 +563,9 @@ class CLIJob(Job):
         super().__init__(command, message, project, session, env, parse, agent, stdin)
 
     def _settle(self, status):
+        if self.engine == "codex" and status != 0 and "--skip-git-repo-check" in "".join(self.errors):
+            self.errors = ["Codex only works outside a Git folder with auto-approve on. "
+                           "Turn on Auto-approve (--auto), or choose a Git folder."]
         if self.engine != "kilo":
             return status
         events, status = self.overflow.settle(status)

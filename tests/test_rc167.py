@@ -59,7 +59,7 @@ console.log(JSON.stringify(['small', 'large', 'other'].map(model => compactLimit
         self.assertEqual(json.loads(done.stdout), [16384, 60000, 60000, 16384])
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc174')
+        self.assertEqual(__version__, '1.0.0rc175')
 
 
 if __name__ == '__main__':

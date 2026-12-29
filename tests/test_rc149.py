@@ -55,7 +55,7 @@ class RetestTests(unittest.TestCase):
         self.assertEqual(self.notes.read_text(encoding='utf-8'), before)
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc174')
+        self.assertEqual(__version__, '1.0.0rc175')
 
 
 if __name__ == '__main__':

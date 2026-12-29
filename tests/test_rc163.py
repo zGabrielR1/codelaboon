@@ -160,7 +160,7 @@ class EveryEngineTests(unittest.TestCase):
             self.assertIn('jcode', agent_acp.available())
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc174')
+        self.assertEqual(__version__, '1.0.0rc175')
 
 
 if __name__ == '__main__':

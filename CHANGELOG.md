@@ -1,3 +1,7 @@
+## 1.0.0rc175
+
+- Codex's refusal to run outside a Git folder now says what to do.
+
 ## 1.0.0rc174
 
 - Codex on Codelaboon's models gets the agent tools and your MCP servers again.
