@@ -35,7 +35,10 @@ def configuration(rows, default, profile='coding'):
     if enabled(profile):
         lines.append(crush_config())
     from codelaboon import agent_mcp
-    if agent_mcp.enabled(profile, all(row['id'].startswith('local/') for row in rows)):
+    local_only = all(row['id'].startswith('local/') for row in rows)
+    from codelaboon.mcp_servers import crush_lines
+    lines.extend(crush_lines(profile, local_only))
+    if agent_mcp.enabled(profile, local_only):
         lines.append(agent_mcp.crush_line())
     return '\n'.join(lines) + '\n'
 

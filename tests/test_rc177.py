@@ -37,7 +37,7 @@ class RepairTests(unittest.TestCase):
         self.assertEqual(result['rows'], [[1, False], [4, True], [3, True]])
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc179')
+        self.assertEqual(__version__, '1.0.0rc180')
 
 
 if __name__ == '__main__':

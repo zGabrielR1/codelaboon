@@ -40,7 +40,7 @@ class JcodeServerTests(unittest.TestCase):
         self.assertFalse(self.path.exists())
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc179')
+        self.assertEqual(__version__, '1.0.0rc180')
 
 
 if __name__ == '__main__':

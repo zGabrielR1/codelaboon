@@ -9,13 +9,14 @@ import argparse
 import json
 import os
 import re
+import shlex
 import sys
 from urllib.parse import urlsplit
 
 from codelaboon.paths import config_dir
 
 # Engines that are given these servers. The others start without them.
-ENGINES = ('opencode', 'kilo', 'claude', 'codex', 'jcode')
+ENGINES = ('opencode', 'kilo', 'claude', 'codex', 'jcode', 'crush')
 _NAME = re.compile(r'[a-z0-9][a-z0-9_-]{0,39}')
 _VARIABLE = re.compile(r'[A-Za-z_][A-Za-z0-9_]{0,127}')
 
@@ -156,6 +157,18 @@ def write_jcode(path, profile, local_only):
     data['mcpServers'] = servers
     path.write_text(json.dumps(data, indent=2), encoding='utf-8')
     note.write_text(json.dumps(sorted(ready)), encoding='utf-8')
+
+
+def crush_lines(profile, local_only):
+    """Crush's configuration is shell syntax, so it fills in "$NAME" when it loads."""
+    lines = []
+    for name, server in active(profile, local_only).items():
+        line = shlex.join(['mcp', 'add', name, '--type', 'http', '--url', server['url']])
+        if variable := server.get('token_env'):
+            # Double quotes so the variable is expanded; its name was checked when added.
+            line += ' --header Authorization "Bearer $' + variable + '"'
+        lines.append(line)
+    return lines
 
 
 def codex_settings(profile, local_only):

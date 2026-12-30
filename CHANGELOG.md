@@ -1,3 +1,7 @@
+## 1.0.0rc180
+
+- MCP servers you add are passed to Crush too.
+
 ## 1.0.0rc179
 
 - MCP servers you add now reach Jcode too.
