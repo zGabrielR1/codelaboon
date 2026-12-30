@@ -1,3 +1,7 @@
+## 1.0.0rc184
+
+- Auto-approve now reaches Antigravity on Codelaboon's providers.
+
 ## 1.0.0rc183
 
 - Fixed `codelaboon antigravity` failing to start on Codelaboon's providers.

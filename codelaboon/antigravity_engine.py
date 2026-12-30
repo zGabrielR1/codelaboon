@@ -84,5 +84,10 @@ def launch(binary, arguments, profile, local_only, rows, url, token):
     override.write_text(json.dumps(settings(rows, default), indent=2) + '\n', encoding='utf-8')
     env = dict(os.environ, GEMINI_API_KEY=token,
                GOOGLE_GEMINI_BASE_URL=url[:-3] if url.endswith('/v1') else url)
-    command = [binary, '--settings', str(override), '--model', 'codelaboon/' + default, *arguments]
+    command = [binary, '--settings', str(override), '--model', 'codelaboon/' + default]
+    from codelaboon.execution_policy import full_access
+    # Without it, agy running one prompt refuses every command: it has nobody to ask.
+    if full_access() and '--dangerously-skip-permissions' not in arguments:
+        command.append('--dangerously-skip-permissions')
+    command += arguments
     return subprocess.call(command, cwd=project, env=env)
