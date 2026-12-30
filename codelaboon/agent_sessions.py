@@ -591,6 +591,11 @@ class CLIJob(Job):
             if self.engine == "jcode":
                 session, reply = agent_cli.parse_jcode(text)
                 self.session, text = session or self.session, reply or text
+            parsed = agent_cli.parse_grok(text) if self.engine == "grok" else None
+            if parsed:
+                session, text, failed = parsed
+                self.session = session or self.session
+                status = status or int(failed)
             if self.engine == "crush":
                 noted = re.search(r"(?m)^" + SESSION_NOTE + r"([\w-]+)\s*$", "".join(self.errors))
                 if noted:

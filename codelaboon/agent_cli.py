@@ -19,7 +19,7 @@ OWN = ("codex", "crush", "omp", "hermes", "grok", "devin")
 LAUNCHED = ("claude", "codex", "crush", "kilo", "jcode", "omp", "antigravity", "hermes", "grok")
 # Run headless, these act without asking, so only the person may start them that way.
 NO_PROMPTS = ("crush", "hermes", "omp", "jcode")
-RESUMES = ("codex", "omp", "claude", "kilo", "jcode", "crush")
+RESUMES = ("codex", "omp", "claude", "kilo", "jcode", "crush", "grok")
 PREFIX = "codelaboon-"
 _ARGUMENT_PROMPT = ("crush", "hermes", "grok", "omp", "antigravity", "jcode")
 _LIMIT = 30_000  # Windows limits how long a command line can be.
@@ -98,7 +98,9 @@ def _arguments(engine, launched, session, message, model, auto, folder):
     if engine == "hermes":
         return ["-z", text], ""
     if engine == "grok":
-        return ["-p", text, "--no-auto-update", *(["--always-approve"] if auto and not launched else []),
+        return ["-p", text, "--no-auto-update", "--output-format", "json",
+                *(["--resume", session] if session else []),
+                *(["--always-approve"] if auto and not launched else []),
                 *(["-m", model] if model and not launched else [])], ""
     if engine == "antigravity":
         return ["-p", text], ""
@@ -112,6 +114,17 @@ def parse_jcode(output):
         return str(data.get("session_id") or ""), str(data.get("text") or "").strip()
     except (ValueError, AttributeError):
         return "", ""
+
+
+def parse_grok(output):
+    """``(session, reply, failed)`` from Grok's JSON result, or None for anything else."""
+    try:
+        data = json.loads(output[output.index("{"):output.rindex("}") + 1])
+        if data.get("type") == "error":
+            return "", "", True
+        return str(data["sessionId"]), str(data.get("text") or "").strip(), bool(data.get("is_error"))
+    except (ValueError, KeyError, AttributeError):
+        return None
 
 
 def prepare(name, session, message, model, auto, environment):
