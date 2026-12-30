@@ -226,10 +226,15 @@ def write_hermes_yaml(path, profile, local_only):
     text = path.read_text(encoding="utf-8") if path.exists() else ""
     if begin in text and end in text:
         text = text[:text.index(begin)] + text[text.index(end) + len(end):].lstrip("\n")
-    if enabled(profile, local_only) and not any(line.startswith("mcp_servers:") for line in text.splitlines()):
+    from codelaboon.mcp_servers import hermes_lines
+    entries = hermes_lines(profile, local_only)
+    if enabled(profile, local_only):
         server = stdio()
-        text = (text.rstrip("\n") + f"\n{begin}\nmcp_servers:\n  {NAME}:\n"
-                f"    command: {json.dumps(server['command'])}\n    args: {json.dumps(server['args'])}\n{end}\n")
+        entries += [f"  {NAME}:", f"    command: {json.dumps(server['command'])}",
+                    f"    args: {json.dumps(server['args'])}"]
+    # A second "mcp_servers" key would replace the one already there.
+    if entries and not any(line.startswith("mcp_servers:") for line in text.splitlines()):
+        text = "\n".join([text.rstrip("\n"), begin, "mcp_servers:", *entries, end, ""])
     path.write_text(text, encoding="utf-8")
 
 

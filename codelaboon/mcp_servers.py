@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 from codelaboon.paths import config_dir
 
 # Engines that are given these servers. The others start without them.
-ENGINES = ('opencode', 'kilo', 'claude', 'codex', 'jcode', 'crush', 'omp', 'grok')
+ENGINES = ('opencode', 'kilo', 'claude', 'codex', 'jcode', 'crush', 'omp', 'grok', 'hermes')
 _NAME = re.compile(r'[a-z0-9][a-z0-9_-]{0,39}')
 _VARIABLE = re.compile(r'[A-Za-z_][A-Za-z0-9_]{0,127}')
 
@@ -179,6 +179,16 @@ def grok_toml(profile, local_only):
         if variable := server.get('token_env'):
             lines.append('bearer_token_env_var = ' + json.dumps(variable))
     return '\n'.join(lines) + '\n' if lines else ''
+
+
+def hermes_lines(profile, local_only):
+    """Entries for Hermes' ``mcp_servers``; Hermes fills in ${NAME} itself."""
+    lines = []
+    for name, server in active(profile, local_only).items():
+        lines += [f'  {json.dumps(name)}:', f'    url: {json.dumps(server["url"])}']
+        if variable := server.get('token_env'):
+            lines += ['    headers:', f'      Authorization: {json.dumps("Bearer ${" + variable + "}")}']
+    return lines
 
 
 def codex_settings(profile, local_only):
