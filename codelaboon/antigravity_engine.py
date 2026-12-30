@@ -79,11 +79,9 @@ def launch(binary, arguments, profile, local_only, rows, url, token):
     directory = home() / '.gemini' / 'antigravity-cli'
     directory.mkdir(parents=True, exist_ok=True)
     override = directory / 'codelaboon-settings.json'
-    chosen = settings(rows, default)
-    from codelaboon import agent_mcp
-    if agent_mcp.enabled(profile, local_only):
-        chosen['mcpServers'] = {agent_mcp.NAME: agent_mcp.stdio()}
-    override.write_text(json.dumps(chosen, indent=2) + '\n', encoding='utf-8')
+    # agy refuses to start on "mcpServers" here; it reads MCP servers from its own
+    # mcp_config.json, which belongs to the user.
+    override.write_text(json.dumps(settings(rows, default), indent=2) + '\n', encoding='utf-8')
     env = dict(os.environ, GEMINI_API_KEY=token,
                GOOGLE_GEMINI_BASE_URL=url[:-3] if url.endswith('/v1') else url)
     command = [binary, '--settings', str(override), '--model', 'codelaboon/' + default, *arguments]

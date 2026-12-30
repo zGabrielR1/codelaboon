@@ -1,3 +1,7 @@
+## 1.0.0rc183
+
+- Fixed `codelaboon antigravity` failing to start on Codelaboon's providers.
+
 ## 1.0.0rc182
 
 - MCP servers you add are passed to Hermes too.
