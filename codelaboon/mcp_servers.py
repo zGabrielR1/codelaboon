@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 from codelaboon.paths import config_dir
 
 # Engines that are given these servers. The others start without them.
-ENGINES = ('opencode', 'kilo', 'claude', 'codex', 'jcode', 'crush')
+ENGINES = ('opencode', 'kilo', 'claude', 'codex', 'jcode', 'crush', 'omp', 'grok')
 _NAME = re.compile(r'[a-z0-9][a-z0-9_-]{0,39}')
 _VARIABLE = re.compile(r'[A-Za-z_][A-Za-z0-9_]{0,127}')
 
@@ -126,8 +126,8 @@ def claude_servers(profile, local_only):
     return result
 
 
-def write_jcode(path, profile, local_only):
-    """Jcode reads a file in its own home and fills in ${NAME} itself.
+def write_file(path, profile, local_only, typed=False):
+    """Jcode and OMP read a file in their own home and fill in ${NAME} themselves.
 
     What was added is remembered beside it, so a removed server goes away and
     anything else in the file stays.
@@ -151,7 +151,7 @@ def write_jcode(path, profile, local_only):
         return
     for name in added if isinstance(added, list) else []:
         servers.pop(name, None)
-    ready = {name: {key: value for key, value in server.items() if key != 'type'}
+    ready = {name: {key: value for key, value in server.items() if typed or key != 'type'}
              for name, server in ready.items() if name not in servers}
     servers.update(ready)
     data['mcpServers'] = servers
@@ -169,6 +169,16 @@ def crush_lines(profile, local_only):
             line += ' --header Authorization "Bearer $' + variable + '"'
         lines.append(line)
     return lines
+
+
+def grok_toml(profile, local_only):
+    """Grok reads the token from the named variable itself."""
+    lines = []
+    for name, server in active(profile, local_only).items():
+        lines += ['', f'[mcp_servers.{name}]', 'url = ' + json.dumps(server['url'])]
+        if variable := server.get('token_env'):
+            lines.append('bearer_token_env_var = ' + json.dumps(variable))
+    return '\n'.join(lines) + '\n' if lines else ''
 
 
 def codex_settings(profile, local_only):

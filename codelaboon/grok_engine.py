@@ -105,9 +105,10 @@ def launch(binary, arguments, profile, local_only, rows, url, token):
         rows = [{'id': 'free', 'name': 'Free (Auto)'}, *rows]
     directory = config_dir() / 'grok'
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-    from codelaboon import agent_mcp
+    from codelaboon import agent_mcp, mcp_servers
     (directory / 'config.toml').write_text(
-        settings(rows, default, url) + agent_mcp.grok_toml(profile, local_only), encoding='utf-8')
+        settings(rows, default, url) + agent_mcp.grok_toml(profile, local_only)
+        + mcp_servers.grok_toml(profile, local_only), encoding='utf-8')
     env = dict(os.environ, GROK_HOME=str(directory), GROK_DEFAULT_MODEL=PREFIX + default,
                GROK_MODELS_BASE_URL=url, GROK_XAI_API_BASE_URL=url, XAI_API_KEY=token, **{TOKEN_VARIABLE: token})
     extra = list(permissions())

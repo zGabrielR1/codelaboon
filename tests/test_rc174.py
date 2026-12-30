@@ -44,7 +44,7 @@ class NamespacedToolTests(unittest.TestCase):
         self.assertEqual([(i['namespace'], i['name']) for i in items], [('mcp__agents', 'agents_list')] * 2)
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc180')
+        self.assertEqual(__version__, '1.0.0rc181')
 
 
 if __name__ == '__main__':

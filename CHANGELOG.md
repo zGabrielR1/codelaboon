@@ -1,3 +1,7 @@
+## 1.0.0rc181
+
+- MCP servers you add are passed to OMP and Grok too.
+
 ## 1.0.0rc180
 
 - MCP servers you add are passed to Crush too.
