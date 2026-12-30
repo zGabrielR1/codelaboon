@@ -31,7 +31,7 @@ class KiloOverflowTests(unittest.TestCase):
         self.assertEqual(run(text('a'), other), ([text('a'), other], 1))
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc178')
+        self.assertEqual(__version__, '1.0.0rc179')
 
 
 if __name__ == '__main__':

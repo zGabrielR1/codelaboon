@@ -598,7 +598,7 @@ the local gateway.
 ### MCP servers
 
 Add a remote MCP server once and Codelaboon hands it to OpenCode, Kilo, Claude
-Code and Codex when it launches them:
+Code, Codex and Jcode when it launches them:
 
 ```bash
 codelaboon mcp add treg https://treg.to/mcp/ --token-env TREG_TOKEN

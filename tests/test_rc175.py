@@ -23,7 +23,7 @@ class CodexFolderTests(unittest.TestCase):
         self.assertEqual(settled('omp', 1, REFUSAL)[1], REFUSAL)
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc178')
+        self.assertEqual(__version__, '1.0.0rc179')
 
 
 if __name__ == '__main__':

@@ -119,8 +119,10 @@ def run(binary, arguments, rows, url, token, workers=4, timeout=1800, home=None,
     prepare_profile(home,selected_profile(profile or "coding"))
     if agent_tools:  # Not for a native swarm, which coordinates its own workers.
         from codelaboon import agent_mcp
-        agent_mcp.write_mcp_json(home / 'mcp.json', selected_profile(profile or "coding"),
-                                 all(row['id'].startswith('local/') for row in rows))
+        from codelaboon.mcp_servers import write_jcode
+        local_only = all(row['id'].startswith('local/') for row in rows)
+        agent_mcp.write_mcp_json(home / 'mcp.json', selected_profile(profile or "coding"), local_only)
+        write_jcode(home / 'mcp.json', selected_profile(profile or "coding"), local_only)
     env = dict(os.environ, JCODE_HOME=str(home), CODELABOON_GATEWAY_TOKEN=token,
                JCODE_NO_TELEMETRY='1', JCODE_CHECK_UPDATES='false', JCODE_MEMORY_ENABLED='false',
                JCODE_OPENROUTER_MAX_TOKENS='4096', JCODE_SWARM_MAX_CONCURRENT_AGENTS=str(workers))

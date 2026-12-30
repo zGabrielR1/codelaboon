@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 from codelaboon.paths import config_dir
 
 # Engines that are given these servers. The others start without them.
-ENGINES = ('opencode', 'kilo', 'claude', 'codex')
+ENGINES = ('opencode', 'kilo', 'claude', 'codex', 'jcode')
 _NAME = re.compile(r'[a-z0-9][a-z0-9_-]{0,39}')
 _VARIABLE = re.compile(r'[A-Za-z_][A-Za-z0-9_]{0,127}')
 
@@ -123,6 +123,39 @@ def claude_servers(profile, local_only):
         if variable := server.get('token_env'):
             result[name]['headers'] = {'Authorization': 'Bearer ${' + variable + '}'}
     return result
+
+
+def write_jcode(path, profile, local_only):
+    """Jcode reads a file in its own home and fills in ${NAME} itself.
+
+    What was added is remembered beside it, so a removed server goes away and
+    anything else in the file stays.
+    """
+    note = path.with_name('mcp-added.json')
+    try:
+        added = json.loads(note.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        added = []
+    ready = claude_servers(profile, local_only)  # The same shape and ${NAME} form.
+    if not ready and not added:
+        return
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+        servers = data['mcpServers']
+    except FileNotFoundError:
+        data, servers = {}, {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return  # Not a file this code wrote or understands: leave it.
+    if not isinstance(servers, dict):
+        return
+    for name in added if isinstance(added, list) else []:
+        servers.pop(name, None)
+    ready = {name: {key: value for key, value in server.items() if key != 'type'}
+             for name, server in ready.items() if name not in servers}
+    servers.update(ready)
+    data['mcpServers'] = servers
+    path.write_text(json.dumps(data, indent=2), encoding='utf-8')
+    note.write_text(json.dumps(sorted(ready)), encoding='utf-8')
 
 
 def codex_settings(profile, local_only):

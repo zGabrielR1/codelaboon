@@ -1,3 +1,7 @@
+## 1.0.0rc179
+
+- MCP servers you add now reach Jcode too.
+
 ## 1.0.0rc178
 
 - The README covers agent sessions from web chats, compaction and finding retests.
