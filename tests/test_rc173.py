@@ -54,7 +54,7 @@ class ConvertAllTests(unittest.TestCase):
         self.assertEqual(many['left'], [1, 1, 1, 1])
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc177')
+        self.assertEqual(__version__, '1.0.0rc178')
 
 
 if __name__ == '__main__':

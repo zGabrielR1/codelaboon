@@ -1,3 +1,7 @@
+## 1.0.0rc178
+
+- The README covers agent sessions from web chats, compaction and finding retests.
+
 ## 1.0.0rc177
 
 - Chats left half-converted by rc.173 to rc.175 can be turned into agent sessions again.

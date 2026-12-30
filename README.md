@@ -623,6 +623,27 @@ Kilo and Antigravity appear when installed. Any agent that speaks the Agent Clie
 Protocol can be added: `codelaboon agent add NAME -- command --acp-flag`. For these,
 an action the agent asks permission for is refused unless you turn on Auto-approve.
 
+#### Turning web chats into agent sessions
+
+Open **Conversation actions** and choose **Turn into agent session**, or **Turn
+all chats into agent sessions**. Each chat keeps its history, folder and model and
+gets a session ID that other agents can use. Each one sends a short prompt to its
+model, which uses quota or credits. A chat that fails is left as it was; three
+failures in a row stop the run.
+
+#### Long conversations
+
+The web chat summarises older messages once a chat grows past about 60,000
+characters, or sooner for a model that reports a small context window. The chat on
+screen keeps everything. If a model refuses a chat as too long, it is compacted
+further and sent once more. Website models summarise within their own chat.
+
+Engines compact with their own mechanism. OpenCode, Kilo, Codex, OMP, Crush,
+Jcode, Claude Code and Grok are given the model's context size when the provider
+reports one; without it, Claude Code and Grok usually assume 128,000 tokens, so a
+smaller model can refuse before they compact. Agents run with your own setup keep
+your settings.
+
 #### Agents calling agents
 
 Every engine can be called: by its own name it uses your installation and account
@@ -1053,7 +1074,13 @@ and the [full changelog](CHANGELOG.md).
 
 Since rc.145, `codelaboon security report --source result.json --output report.md`
 writes a readable report, and agents in the security profile are told how to use these
-commands.
+commands. After a fix, record whether a finding you wrote yourself is still there; the
+report then shows it:
+
+```bash
+codelaboon security retest --notes NOTES --finding NUMBER \
+  --outcome still_present|not_reproduced|inconclusive --observed "what you saw"
+```
 
 ### What changed in RC21
 
