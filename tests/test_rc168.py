@@ -12,6 +12,7 @@ from codelaboon.context_window import too_long
 from codelaboon.native_gateway import FreeRoutingUnavailable, Gateway
 from codelaboon.web import conversation_too_long
 from tests.test_native_runtime import Provider
+from tests.release_version import VERSION
 
 STATIC = Path(__file__).resolve().parent.parent / 'codelaboon' / 'static'
 REFUSAL = "This model's maximum context length is 8192 tokens."
@@ -89,7 +90,7 @@ const long = n => Array.from({ length: n }, (_, i) => ({ role: i % 2 ? 'assistan
         self.assertEqual((alone, out['single']), (30000, 'too long'))
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc181')
+        self.assertEqual(__version__, VERSION)
 
 
 if __name__ == '__main__':

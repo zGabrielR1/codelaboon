@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 from codelaboon import (__version__, regression, security_assessment, security_checks, security_reports,
                         supervision, task_changes)
+from tests.release_version import VERSION
 
 
 @unittest.skipUnless(shutil.which('git'), 'git is not installed')
@@ -84,7 +85,7 @@ class RepositoryConfigTests(unittest.TestCase):
             self.assertIn('+TWO', task_changes.snapshot(self.project)['diff'])
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc181')
+        self.assertEqual(__version__, VERSION)
 
 
 

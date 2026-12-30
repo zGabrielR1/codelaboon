@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from codelaboon import __version__, agent_acp, agent_cli, agent_hub, agent_mcp, crush_engine
 from codelaboon import agent_sessions as a
+from tests.release_version import VERSION
 
 
 # Answers the way each engine's headless mode does.
@@ -160,7 +161,7 @@ class EveryEngineTests(unittest.TestCase):
             self.assertIn('jcode', agent_acp.available())
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc181')
+        self.assertEqual(__version__, VERSION)
 
 
 if __name__ == '__main__':

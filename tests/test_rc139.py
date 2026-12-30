@@ -16,6 +16,7 @@ from codelaboon import __version__, autonomy, engine_tasks, limits, native_gatew
 from providers import browser_headless as headless
 from providers import browser_process, browser_protocol, browser_sessions
 from providers.browser_chat import KimiProvider
+from tests.release_version import VERSION
 
 ROOT = Path(__file__).resolve().parent.parent
 SLEEP = [sys.executable, '-c', 'import time; time.sleep(90)']
@@ -35,7 +36,7 @@ class Isolated(unittest.TestCase):
             os.environ.pop(name, None)
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc181')
+        self.assertEqual(__version__, VERSION)
 
 
 class NoBrowserLeftBehindTests(Isolated):

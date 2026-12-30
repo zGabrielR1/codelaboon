@@ -4,11 +4,12 @@ from pathlib import Path
 from unittest import mock
 
 from codelaboon import __version__, limits, team
+from tests.release_version import VERSION
 
 
 class AccountLimits(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc181')
+        self.assertEqual(__version__, VERSION)
 
     def run_team(self, replies, task='do it', members=(('grok', 'default'), ('claude', 'free'))):
         directory = tempfile.TemporaryDirectory()

@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from codelaboon import __version__, agent_check, agent_cli
 from codelaboon import agent_sessions as a
+from tests.release_version import VERSION
 
 STAND_IN = """import sys
 sys.stdin.read()
@@ -60,7 +61,7 @@ class AgentCheckTests(unittest.TestCase):
         self.assertRegex(text, r'missing +crush \(needs --auto\)')
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc181')
+        self.assertEqual(__version__, VERSION)
 
 
 if __name__ == '__main__':

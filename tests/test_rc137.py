@@ -2,6 +2,7 @@ import unittest
 from pathlib import Path
 
 from codelaboon import __version__
+from tests.release_version import VERSION
 
 SCRIPT = (Path(__file__).resolve().parent.parent
           / 'codelaboon/integrations/chat-browser/cdp-automation.js').read_text(encoding='utf-8')
@@ -9,7 +10,7 @@ SCRIPT = (Path(__file__).resolve().parent.parent
 
 class GrokWebsite(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc181')
+        self.assertEqual(__version__, VERSION)
 
     def test_it_is_registered_apart_from_the_engine(self):
         from codelaboon import free_auto, model_health

@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from codelaboon import __version__, mcp_servers
 from codelaboon.crush_engine import configuration
+from tests.release_version import VERSION
 
 ROWS = [{'id': 'mock/m', 'name': 'm', 'api': 'chat'}]
 
@@ -30,7 +31,7 @@ class CrushServerTests(unittest.TestCase):
         self.assertNotIn('mcp add probe', configuration(ROWS, 'mock/m', 'security'))
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc181')
+        self.assertEqual(__version__, VERSION)
 
 
 if __name__ == '__main__':

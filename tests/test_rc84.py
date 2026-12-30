@@ -3,6 +3,7 @@ import unittest
 from unittest import mock
 
 from codelaboon import __version__
+from tests.release_version import VERSION
 
 
 class RenderDifferenceEchoGuardTests(unittest.TestCase):
@@ -49,7 +50,7 @@ class VersionTests(unittest.TestCase):
     def test_version(self):
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
-        self.assertEqual(__version__, "1.0.0rc181")
+        self.assertEqual(__version__, VERSION)
         self.assertTrue((root / "RELEASE-RC90.md").is_file())
 
 

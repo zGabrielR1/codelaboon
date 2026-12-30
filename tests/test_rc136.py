@@ -5,6 +5,7 @@ from unittest import mock
 
 from codelaboon import __version__, autonomy, engine_tasks, limits, task_settings, team
 from codelaboon.work_queue import validate_swarm
+from tests.release_version import VERSION
 
 
 def options(**extra):
@@ -25,7 +26,7 @@ class OwnAccountTasks(unittest.TestCase):
         return {'id': 't', 'prompt': 'x', 'swarm': options(**extra)}
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc181')
+        self.assertEqual(__version__, VERSION)
 
     def test_default_is_only_for_engines_with_an_account(self):
         validate_swarm(options())

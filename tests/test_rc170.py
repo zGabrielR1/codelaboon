@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from codelaboon import __version__, agent_cli, jcode_engine
+from tests.release_version import VERSION
 
 
 class JcodeSessionTests(unittest.TestCase):
@@ -31,7 +32,7 @@ class JcodeSessionTests(unittest.TestCase):
                 self.assertIsNone(jcode_engine.session_home('../*'))
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc181')
+        self.assertEqual(__version__, VERSION)
 
 
 if __name__ == '__main__':

@@ -4,6 +4,7 @@ from unittest.mock import MagicMock
 
 from codelaboon import __version__
 from codelaboon.responses_bridge import ResponsesResponse, flat_name, to_chat
+from tests.release_version import VERSION
 
 BODY = {'model': 'm', 'input': [
     {'type': 'function_call', 'call_id': 'c0', 'namespace': 'mcp__agents', 'name': 'agents_list', 'arguments': '{}'},
@@ -44,7 +45,7 @@ class NamespacedToolTests(unittest.TestCase):
         self.assertEqual([(i['namespace'], i['name']) for i in items], [('mcp__agents', 'agents_list')] * 2)
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc181')
+        self.assertEqual(__version__, VERSION)
 
 
 if __name__ == '__main__':

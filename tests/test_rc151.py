@@ -2,6 +2,7 @@ import unittest
 from pathlib import Path
 
 from codelaboon import __version__, native_tui
+from tests.release_version import VERSION
 
 
 def adapt(arguments, version=(2, 6, 7)):
@@ -29,7 +30,7 @@ class OpenCodeSubcommandTests(unittest.TestCase):
         self.assertEqual(adapt(['--continue']), ['--standalone', 'project', '--continue'])
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc181')
+        self.assertEqual(__version__, VERSION)
 
 
 if __name__ == '__main__':

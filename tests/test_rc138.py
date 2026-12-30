@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from codelaboon import __version__, autonomy, news
+from tests.release_version import VERSION
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -34,7 +35,7 @@ class RestingMissionTests(unittest.TestCase):
         self.addCleanup(environment.stop)
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc181')
+        self.assertEqual(__version__, VERSION)
 
     def test_counting_offers_never_waits_for_a_crawl(self):
         with patch.object(news, 'fetch_all', side_effect=AssertionError('crawled')) as crawl, \

@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from codelaboon import __version__, security_assessment, security_reports
+from tests.release_version import VERSION
 
 
 def report(**finding):
@@ -55,7 +56,7 @@ class RetestTests(unittest.TestCase):
         self.assertEqual(self.notes.read_text(encoding='utf-8'), before)
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc181')
+        self.assertEqual(__version__, VERSION)
 
 
 if __name__ == '__main__':

@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from codelaboon import __version__, mcp_servers
+from tests.release_version import VERSION
 
 TOKEN = 'token-value-for-tests'
 
@@ -78,7 +79,7 @@ class McpServerTests(unittest.TestCase):
         self.assertEqual(mcp_servers.load(), {})
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc181')
+        self.assertEqual(__version__, VERSION)
 
 
 if __name__ == '__main__':

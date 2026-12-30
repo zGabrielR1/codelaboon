@@ -4,11 +4,12 @@ from pathlib import Path
 from unittest import mock
 
 from codelaboon import __version__, engine_tasks, external_engines, grok_engine, team
+from tests.release_version import VERSION
 
 
 class GrokBuild(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc181')
+        self.assertEqual(__version__, VERSION)
 
     def test_own_account_unless_a_codelaboon_model_is_named(self):
         with mock.patch.dict(os.environ, {}, clear=True):

@@ -27,6 +27,7 @@ from providers import browser_chat, browser_cookies, browser_headless
 from providers import browser_cdp
 from providers.browser_chat import DeepSeekProvider, MODEL
 from providers.claude import browser_provider
+from tests.release_version import VERSION
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -798,10 +799,10 @@ class ExtensionAndBundleTests(TempConfigTest):
         self.assertIn("dirtySince", patch_text)
 
     def test_version_and_release_notes(self):
-        self.assertEqual(__version__, "1.0.0rc181")
+        self.assertEqual(__version__, VERSION)
         self.assertTrue((ROOT / "RELEASE-RC90.md").is_file())
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-        self.assertIn("## 1.0.0rc181", changelog)
+        self.assertIn('## ' + VERSION, changelog)
 
 
 if __name__ == "__main__":

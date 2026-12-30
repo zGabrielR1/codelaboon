@@ -4,11 +4,12 @@ from pathlib import Path
 from unittest import mock
 
 from codelaboon import __version__, autonomy, limits
+from tests.release_version import VERSION
 
 
 class RightCulprit(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc181')
+        self.assertEqual(__version__, VERSION)
 
     def advance(self, team, resting):
         directory = tempfile.TemporaryDirectory()

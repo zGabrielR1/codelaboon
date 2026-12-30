@@ -3,6 +3,7 @@ import unittest
 
 from codelaboon import __version__
 from codelaboon.agent_sessions import OverflowRecovery
+from tests.release_version import VERSION
 
 REFUSAL = {'kind': 'error', 'text': "This model's maximum context length is exceeded."}
 
@@ -31,7 +32,7 @@ class KiloOverflowTests(unittest.TestCase):
         self.assertEqual(run(text('a'), other), ([text('a'), other], 1))
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc181')
+        self.assertEqual(__version__, VERSION)
 
 
 if __name__ == '__main__':

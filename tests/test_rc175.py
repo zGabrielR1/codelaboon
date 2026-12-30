@@ -2,6 +2,7 @@ import unittest
 
 from codelaboon import __version__
 from codelaboon.agent_sessions import CLIJob
+from tests.release_version import VERSION
 
 REFUSAL = 'Not inside a trusted directory and --skip-git-repo-check was not specified.\n'
 
@@ -23,7 +24,7 @@ class CodexFolderTests(unittest.TestCase):
         self.assertEqual(settled('omp', 1, REFUSAL)[1], REFUSAL)
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc181')
+        self.assertEqual(__version__, VERSION)
 
 
 if __name__ == '__main__':

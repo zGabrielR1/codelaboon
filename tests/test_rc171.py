@@ -4,6 +4,7 @@ from unittest.mock import patch
 import codelaboon
 from codelaboon import __version__
 from codelaboon.web import newer_install
+from tests.release_version import VERSION
 
 
 class RestartNoticeTests(unittest.TestCase):
@@ -20,7 +21,7 @@ class RestartNoticeTests(unittest.TestCase):
             self.assertEqual(newer_install(), '')
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc181')
+        self.assertEqual(__version__, VERSION)
 
 
 if __name__ == '__main__':

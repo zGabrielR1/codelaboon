@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 import requests
 
 from codelaboon import __version__, web
+from tests.release_version import VERSION
 
 
 class WorkspaceAccessTests(unittest.TestCase):
@@ -75,7 +76,7 @@ class WorkspaceAccessTests(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.directory, 'web-key')).st_mode), 0o600)
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc181')
+        self.assertEqual(__version__, VERSION)
 
 
 if __name__ == '__main__':

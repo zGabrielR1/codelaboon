@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from codelaboon import __version__, agent_acp
 from codelaboon import agent_sessions as a
+from tests.release_version import VERSION
 
 # A small ACP agent: it asks permission before its one tool.
 AGENT = r'''
@@ -98,7 +99,7 @@ class OutsideAgentTests(unittest.TestCase):
             a.send('fake', 'hi', project=str(self.folder))
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc181')
+        self.assertEqual(__version__, VERSION)
 
 
 if __name__ == '__main__':

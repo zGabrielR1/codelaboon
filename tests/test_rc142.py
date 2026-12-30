@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from codelaboon import __version__
+from tests.release_version import VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -78,7 +79,7 @@ class FurtherModelMenuTests(unittest.TestCase):
             self.assertNotIn('Effort level', result['clicks'])
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc181')
+        self.assertEqual(__version__, VERSION)
 
 
 if __name__ == '__main__':

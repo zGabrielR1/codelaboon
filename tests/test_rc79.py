@@ -13,6 +13,7 @@ from codelaboon import __version__, free_auto
 from codelaboon.paths import config_dir
 from providers import browser_chat
 from providers.browser_chat import MODEL, DeepSeekProvider, test_site
+from tests.release_version import VERSION
 
 ROOT = Path(__file__).resolve().parent.parent
 EXTENSION = ROOT / "codelaboon" / "integrations" / "chat-browser"
@@ -83,7 +84,7 @@ class DeepSeekBrowserTests(unittest.TestCase):
         self.assertIn("Browser", entry.display)
 
     def test_version_and_release_notes_exist(self):
-        self.assertEqual(__version__, "1.0.0rc181")
+        self.assertEqual(__version__, VERSION)
         self.assertTrue((ROOT / "RELEASE-RC79.md").is_file())
 
 

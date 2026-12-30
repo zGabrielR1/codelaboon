@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from codelaboon import __version__
+from tests.release_version import VERSION
 
 STATIC = Path(__file__).resolve().parent.parent / 'codelaboon' / 'static'
 
@@ -54,7 +55,7 @@ class ConvertAllTests(unittest.TestCase):
         self.assertEqual(many['left'], [1, 1, 1, 1])
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc181')
+        self.assertEqual(__version__, VERSION)
 
 
 if __name__ == '__main__':

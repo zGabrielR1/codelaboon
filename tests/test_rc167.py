@@ -11,6 +11,7 @@ from codelaboon.context_window import known, sizes, window
 from codelaboon.crush_engine import configuration
 from codelaboon.grok_engine import settings
 from codelaboon.native_tui import omp_config, opencode_config
+from tests.release_version import VERSION
 
 STATIC = Path(__file__).resolve().parent.parent / 'codelaboon' / 'static'
 PROVIDER = SimpleNamespace(catalog_rows=[
@@ -59,7 +60,7 @@ console.log(JSON.stringify(['small', 'large', 'other'].map(model => compactLimit
         self.assertEqual(json.loads(done.stdout), [16384, 60000, 60000, 16384])
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc181')
+        self.assertEqual(__version__, VERSION)
 
 
 if __name__ == '__main__':

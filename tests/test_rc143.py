@@ -3,6 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from codelaboon import __version__
+from tests.release_version import VERSION
 
 
 def task(identity):
@@ -50,7 +51,7 @@ class TaskRefreshTests(unittest.IsolatedAsyncioTestCase):
         await self.run_app(check)
 
     def test_version(self):
-        self.assertEqual(__version__, '1.0.0rc181')
+        self.assertEqual(__version__, VERSION)
 
 
 if __name__ == '__main__':
