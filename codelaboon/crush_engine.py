@@ -4,13 +4,19 @@ import json
 import os
 from pathlib import Path
 import shlex
-import subprocess
 import socket
+import sqlite3
+import subprocess
+import sys
+import tempfile
 import time
 import uuid
-import tempfile
+from contextlib import closing
 
 from codelaboon.paths import config_dir
+
+
+SESSION_NOTE = 'codelaboon-session: '
 
 
 def configuration(rows, default, profile='coding'):
@@ -61,9 +67,34 @@ def launch(binary, arguments, profile, local_only, rows, url, token):
         (Path(directory) / 'crushrc').write_text(configuration(rows, default, profile), encoding='utf-8')
         env['CRUSH_GLOBAL_CONFIG'] = directory
         if arguments[:1] in (["run"], ("run",), ["r"], ("r",)):
-            return run_with_server(binary, arguments, project, env, directory)
+            return run_and_note(lambda: run_with_server(binary, arguments, project, env, directory),
+                                project_data, arguments)
         from codelaboon.execution_policy import full_access
         return subprocess.call([binary, *(['-y','-y'] if full_access() else []), *arguments], cwd=project, env=env)
+
+
+def session_ids(data):
+    """Crush's own record of this project's sessions, without the helpers it starts."""
+    path = Path(data) / 'crush.db'
+    if not path.is_file():
+        return set()
+    try:
+        with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)) as database:
+            return {row[0] for row in database.execute('select id from sessions where parent_session_id is null')}
+    except sqlite3.Error:
+        return None
+
+
+def run_and_note(run, data, arguments):
+    """Run once, then report the session for Codelaboon to continue later."""
+    before = session_ids(data)
+    status = run()
+    after = session_ids(data)
+    # Two runs in one project at once leave two new sessions: then neither is claimed.
+    if (before is not None and after is not None and len(after - before) == 1
+            and '--session' not in arguments and os.environ.get('CODELABOON_HEADLESS_TASK') == '1'):
+        print(SESSION_NOTE + (after - before).pop(), file=sys.stderr, flush=True)
+    return status
 
 
 def server_ready(address):

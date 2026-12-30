@@ -1,3 +1,7 @@
+## 1.0.0rc185
+
+- Codelaboon's Crush can continue a session.
+
 ## 1.0.0rc184
 
 - Auto-approve now reaches Antigravity on Codelaboon's providers.

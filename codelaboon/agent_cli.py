@@ -19,7 +19,7 @@ OWN = ("codex", "crush", "omp", "hermes", "grok", "devin")
 LAUNCHED = ("claude", "codex", "crush", "kilo", "jcode", "omp", "antigravity", "hermes", "grok")
 # Run headless, these act without asking, so only the person may start them that way.
 NO_PROMPTS = ("crush", "hermes", "omp", "jcode")
-RESUMES = ("codex", "omp", "claude", "kilo", "jcode")
+RESUMES = ("codex", "omp", "claude", "kilo", "jcode", "crush")
 PREFIX = "codelaboon-"
 _ARGUMENT_PROMPT = ("crush", "hermes", "grok", "omp", "antigravity", "jcode")
 _LIMIT = 30_000  # Windows limits how long a command line can be.
@@ -94,7 +94,7 @@ def _arguments(engine, launched, session, message, model, auto, folder):
         return ["--print", "--mode", "json", *(["--resume", session] if session else []),
                 *(["--model", model] if model and not launched else []), text], ""
     if engine == "crush":
-        return ["run", "--quiet", text], ""
+        return ["run", "--quiet", *(["--session", session] if session else []), text], ""
     if engine == "hermes":
         return ["-z", text], ""
     if engine == "grok":
@@ -120,7 +120,8 @@ def prepare(name, session, message, model, auto, environment):
     label = engine_tasks.NAMES[engine]
     if engine in NO_PROMPTS and not auto:
         raise ValueError(f"{label} runs without asking before it acts. Turn on auto-approve to use it.")
-    if session and engine not in RESUMES:
+    # Crush does not say which session it used; only Codelaboon's can be looked up.
+    if session and (engine not in RESUMES or (engine == "crush" and not launched)):
         raise ValueError(f"{label} cannot continue a session here. Leave the session empty.")
     binary = find(engine)
     if not binary:

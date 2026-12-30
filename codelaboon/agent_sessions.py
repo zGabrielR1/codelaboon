@@ -21,6 +21,7 @@ from pathlib import Path
 
 from codelaboon import agent_acp, agent_cli, agent_hub
 from codelaboon.context_window import too_long
+from codelaboon.crush_engine import SESSION_NOTE
 
 AGENTS = {"opencode": "OpenCode (your setup)", "codelaboon": "OpenCode with Codelaboon's models",
           "claude": "Claude Code (your setup)"}
@@ -590,6 +591,11 @@ class CLIJob(Job):
             if self.engine == "jcode":
                 session, reply = agent_cli.parse_jcode(text)
                 self.session, text = session or self.session, reply or text
+            if self.engine == "crush":
+                noted = re.search(r"(?m)^" + SESSION_NOTE + r"([\w-]+)\s*$", "".join(self.errors))
+                if noted:
+                    self.session = noted.group(1)
+                    self.errors = ["".join(self.errors).replace(noted.group(0), "")]
             if text.strip():
                 self.events.append({"kind": "text", "text": text.strip()[:MAX_TEXT]})
             if self.stopped:
@@ -828,7 +834,8 @@ def main(argv=None):
                 break
             time.sleep(0.5)
             view = poll(view["job"], shown)
-        print(f"Session: {view['session']}", file=sys.stderr)
+        if view['session']:
+            print(f"Session: {view['session']}", file=sys.stderr)
         return 1 if failed else 0
     except ValueError as error:
         print(error, file=sys.stderr)
