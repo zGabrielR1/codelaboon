@@ -64,8 +64,10 @@ with fixture('jcode') as (project, env, observed):
         tmux('kill-session', '-t', 'qa')
         deadline = time.monotonic()+10
         def live(pid):
-            stat = Path('/proc')/str(pid)/'stat'
-            return stat.exists() and stat.read_text().split(') ',1)[1][0] != 'Z'
+            try:
+                return (Path('/proc')/str(pid)/'stat').read_text().split(') ',1)[1][0] != 'Z'
+            except (FileNotFoundError, ProcessLookupError):
+                return False  # It exited, possibly while being read.
         while any(live(pid) for pid in server_pids) and time.monotonic()<deadline:
             time.sleep(0.1)
         assert not any(live(pid) for pid in server_pids), 'Owned Jcode server leaked after UI exit'

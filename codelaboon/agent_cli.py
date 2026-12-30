@@ -19,7 +19,7 @@ OWN = ("codex", "crush", "omp", "hermes", "grok", "devin")
 LAUNCHED = ("claude", "codex", "crush", "kilo", "jcode", "omp", "antigravity", "hermes", "grok")
 # Run headless, these act without asking, so only the person may start them that way.
 NO_PROMPTS = ("crush", "hermes", "omp", "jcode")
-RESUMES = ("codex", "omp", "claude", "kilo", "jcode", "crush", "grok")
+RESUMES = ("codex", "omp", "claude", "kilo", "jcode", "crush", "grok", "antigravity")
 PREFIX = "codelaboon-"
 _ARGUMENT_PROMPT = ("crush", "hermes", "grok", "omp", "antigravity", "jcode")
 _LIMIT = 30_000  # Windows limits how long a command line can be.
@@ -103,7 +103,9 @@ def _arguments(engine, launched, session, message, model, auto, folder):
                 *(["--always-approve"] if auto and not launched else []),
                 *(["-m", model] if model and not launched else [])], ""
     if engine == "antigravity":
-        return ["-p", text], ""
+        # Without a chosen model this is agy on its own sign-in, so it is told here too.
+        return ["--output-format", "json", *(["--conversation", session] if session else []),
+                *(["--dangerously-skip-permissions"] if auto else []), "-p", text], ""
     return [*(["--resume", session] if session else []), "run", "--json", text], ""  # jcode
 
 
@@ -123,6 +125,15 @@ def parse_grok(output):
         if data.get("type") == "error":
             return "", "", True
         return str(data["sessionId"]), str(data.get("text") or "").strip(), bool(data.get("is_error"))
+    except (ValueError, KeyError, AttributeError):
+        return None
+
+
+def parse_antigravity(output):
+    """``(conversation, reply, failed)`` from agy's JSON result, or None for anything else."""
+    try:
+        data = json.loads(output[output.index("{"):output.rindex("}") + 1])
+        return str(data["conversation_id"]), str(data.get("response") or "").strip(), data.get("status") != "SUCCESS"
     except (ValueError, KeyError, AttributeError):
         return None
 

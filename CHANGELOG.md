@@ -1,3 +1,7 @@
+## 1.0.0rc187
+
+- Codelaboon's Antigravity can continue a conversation.
+
 ## 1.0.0rc186
 
 - Grok can continue a session.
